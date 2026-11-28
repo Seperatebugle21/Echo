@@ -46,14 +46,7 @@ interface UIState {
   confirm: Confirm | null;
   toasts: Toast[];
   miniMinimized: boolean;
-  /** Pages you went back from, for the forward button. */
-  forward: Record<string, Route[]>;
-  searchQuery: string;
-  sidebarCollapsed: boolean;
-  rightPanel: boolean;
   setTab(tab: AppTab): void;
-  goForward(): void;
-  search(query: string): void;
   push(route: Route): void;
   pop(): void;
   popToRoot(): void;
@@ -77,50 +70,24 @@ export const useUI = create<UIState>((set, get) => ({
   confirm: null,
   toasts: [],
   miniMinimized: false,
-  forward: {},
-  searchQuery: '',
-  sidebarCollapsed: false,
-  rightPanel: true,
   setTab(tab) {
     // Selecting the current tab again returns to its first page, like iOS.
     if (tab === get().tab && (get().stacks[tab]?.length ?? 0) > 0) { set({ stacks: { ...get().stacks, [tab]: [] } }); return; }
     set({ tab });
   },
   push(route) {
+    if (get().sheets.some((s) => s.kind === 'settings' || s.kind === 'search')) { get().sheetPush(route); return; }
     if (get().nowPlaying) set({ nowPlaying: false });
-    if (get().sheets.length) set({ sheets: [] });
     const stack = get().stacks[get().tab] ?? [];
-    const top = stack[stack.length - 1];
-    // Opening the page that is already open does nothing.
-    if (top && JSON.stringify(top) === JSON.stringify(route)) return;
-    set({ stacks: { ...get().stacks, [get().tab]: [...stack, route] }, forward: { ...get().forward, [get().tab]: [] } });
+    set({ stacks: { ...get().stacks, [get().tab]: [...stack, route] } });
   },
   pop() {
+    if (get().sheets.length && get().sheetStack.length) { get().sheetPop(); return; }
     const stack = get().stacks[get().tab] ?? [];
-    if (!stack.length) return;
-    const forward = get().forward[get().tab] ?? [];
-    set({ stacks: { ...get().stacks, [get().tab]: stack.slice(0, -1) }, forward: { ...get().forward, [get().tab]: [...forward, stack[stack.length - 1]] } });
-  },
-  goForward() {
-    const forward = get().forward[get().tab] ?? [];
-    if (!forward.length) return;
-    const stack = get().stacks[get().tab] ?? [];
-    set({ stacks: { ...get().stacks, [get().tab]: [...stack, forward[forward.length - 1]] }, forward: { ...get().forward, [get().tab]: forward.slice(0, -1) } });
-  },
-  search(query) {
-    set({ searchQuery: query });
-    const stack = get().stacks[get().tab] ?? [];
-    const top = stack[stack.length - 1];
-    if (get().tab === 'search' && !stack.length) return;
-    if (!(top?.name === 'tab' && top.tab === 'search')) get().push({ name: 'tab', tab: 'search' });
+    if (stack.length) set({ stacks: { ...get().stacks, [get().tab]: stack.slice(0, -1) } });
   },
   popToRoot() { set({ stacks: { ...get().stacks, [get().tab]: [] } }); },
-  openSheet(sheet) {
-    // Settings and search are pages in the desktop layout.
-    if (sheet.kind === 'settings') { get().push({ name: 'settings', page: 'root' }); return; }
-    if (sheet.kind === 'search') { get().search(get().searchQuery); setTimeout(() => (document.querySelector('.topbar-search input') as HTMLInputElement | null)?.focus(), 50); return; }
-    set({ sheets: [...get().sheets, sheet] });
-  },
+  openSheet(sheet) { set({ sheets: [...get().sheets, sheet], sheetStack: sheet.kind === 'settings' || sheet.kind === 'search' ? [] : get().sheetStack }); },
   closeSheet() {
     const sheets = get().sheets.slice(0, -1);
     set({ sheets, sheetStack: sheets.some((s) => s.kind === 'settings' || s.kind === 'search') ? get().sheetStack : [] });

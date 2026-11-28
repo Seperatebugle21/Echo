@@ -18,7 +18,7 @@ const page = await app.firstWindow();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await page.waitForSelector('.topbar', { timeout: 20000 });
+await page.waitForSelector('.tabbar', { timeout: 20000 });
 const shot = async (name) => { await page.waitForTimeout(900); await page.screenshot({ path: path.join(outDir, name + '.png') }); console.log('shot', name); };
 
 if (musicDir) {
@@ -35,33 +35,33 @@ if (musicDir) {
   }), files);
   console.log('imported', result);
   await page.reload();
-  await page.waitForSelector('.topbar');
+  await page.waitForSelector('.tabbar');
 }
 
 const steps = (process.env.STEPS || 'home,nowplaying,lyrics,queue,library,album,artist,playlist,fetch,podcasts,settings,customization,eq').split(',');
 for (const step of steps) {
   try {
     switch (step) {
-      case 'home': await page.click('.topbar-tab >> nth=0'); await shot('01-home'); break;
+      case 'home': await page.click('.tab-item >> nth=0'); await shot('01-home'); break;
       case 'nowplaying':
         await page.locator('.tile').first().click();
         await page.waitForTimeout(800);
         await shot('02-home-playing');
-        await page.click('.pb-cover');
+        await page.click('[data-mini-player] .mini-track');
         await page.waitForTimeout(900);
         await shot('03-now-playing');
         break;
       case 'lyrics': await page.click('.np-action[aria-pressed] >> nth=0'); await shot('04-lyrics'); break;
       case 'queue': await page.click('.np-action[aria-pressed] >> nth=1'); await shot('05-queue'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); break;
-      case 'library': await page.click('.topbar-tab >> nth=1'); await shot('06-library'); break;
+      case 'library': await page.click('.tab-item >> nth=1'); await shot('06-library'); break;
       case 'album': await page.click('.collection-card >> nth=1'); await page.waitForTimeout(500); await page.click('.grid-tile >> nth=0'); await shot('07-album'); await page.keyboard.press('Alt+ArrowLeft'); await page.keyboard.press('Alt+ArrowLeft'); break;
       case 'artist': await page.click('.collection-card >> nth=0'); await page.waitForTimeout(500); await shot('08-artists'); await page.click('.grid-tile >> nth=0'); await shot('09-artist'); await page.keyboard.press('Alt+ArrowLeft'); await page.keyboard.press('Alt+ArrowLeft'); break;
       case 'playlist': await page.click('.feature-card >> nth=1'); await page.waitForTimeout(500); await page.click('.grid-tile >> nth=0'); await shot('10-playlist'); await page.keyboard.press('Alt+ArrowLeft'); await page.keyboard.press('Alt+ArrowLeft'); break;
-      case 'fetch': await page.click('.topbar-tab >> nth=3'); await shot('11-fetch'); break;
-      case 'podcasts': await page.click('.topbar-tab >> nth=2'); await shot('12-podcasts'); break;
-      case 'settings': await page.click('.topbar-tab >> nth=0'); await page.click('[aria-label="Instellingen"], [aria-label="Settings"]'); await shot('13-settings'); break;
-      case 'customization': await page.click('.main .cell >> nth=2'); await shot('14-customization'); await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(400); break;
-      case 'eq': await page.click('.main .cell >> nth=1'); await page.waitForTimeout(300); await shot('15-equalizer'); await page.keyboard.press('Alt+ArrowLeft'); break;
+      case 'fetch': await page.click('.tab-item >> nth=3'); await shot('11-fetch'); break;
+      case 'podcasts': await page.click('.tab-item >> nth=2'); await shot('12-podcasts'); break;
+      case 'settings': await page.click('.tab-item >> nth=0'); await page.click('[aria-label="Instellingen"], [aria-label="Settings"]'); await shot('13-settings'); break;
+      case 'customization': await page.click('.sheet .cell >> nth=2'); await shot('14-customization'); await page.click('.sheet .nav-bar-row .glass >> nth=0'); await page.waitForTimeout(400); break;
+      case 'eq': await page.click('.sheet .cell >> nth=1'); await page.waitForTimeout(300); await shot('15-equalizer'); await page.keyboard.press('Escape'); break;
     }
   } catch (e) { console.log('step failed', step, e.message.split('\n')[0]); await shot('fail-' + step); }
 }

@@ -7,7 +7,7 @@ import { useUI } from '../store/ui';
 import { Page } from '../components/Page';
 import { Artwork, PlaylistArtwork } from '../components/Artwork';
 import { Icon } from '../components/Icon';
-import { Empty, Spinner } from '../components/controls';
+import { Empty, SearchField, Spinner } from '../components/controls';
 import { SongRow } from '../components/SongList';
 import { CatalogResultsView } from './Fetch';
 import { fuzzyFilter } from '../lib/search';
@@ -16,8 +16,7 @@ import { api } from '../lib/bridge';
 export function SearchView({ inSheet }: { inSheet?: boolean }) {
   useLanguage();
   const lib = useLibrary();
-  const query = useUI((s) => s.searchQuery);
-  const setQuery = (q: string) => useUI.getState().search(q);
+  const [query, setQuery] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [online, setOnline] = useState<CatalogResults | null>(null);
   const [onlineState, setOnlineState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -44,7 +43,10 @@ export function SearchView({ inSheet }: { inSheet?: boolean }) {
   const go = (route: Parameters<typeof ui.push>[0]) => { remember(q); ui.push(route); };
 
   return (
-    <Page title={q ? `“${q}”` : t('searchview_title')}>
+    <Page title={t('searchview_title')} large={!inSheet} back={false}>
+      <div className="page-pad" style={{ position: 'sticky', top: 'calc(var(--safe-top) + 4px)', zIndex: 5, marginBottom: 14 }}>
+        <SearchField value={query} onChange={setQuery} placeholder={t('searchview_placeholder')} autoFocus onSubmit={() => q && remember(q)} />
+      </div>
       {!q && (
         !musicSongs(lib).length ? <Empty icon="magnifyingglass" title={t('searchview_empty_library_title')} text={t('searchview_empty_library_description')} />
           : history.length ? (

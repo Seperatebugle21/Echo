@@ -414,10 +414,6 @@ function Shortcut({ title, icon, onClick }: { title: string; icon: string; onCli
   );
 }
 
-function greeting(): string {
-  return t('homeview_title');
-}
-
 export function HomeView() {
   useLanguage();
   const sections = useSettings((s) => s.homeSections);
@@ -473,11 +469,18 @@ export function HomeView() {
 
   return (
     <div className="tab-page">
+      <AmbientGlow />
       <Page compactTitle={t('homeview_title')}>
-        <div className="home-header reveal">
+        <div className="home-header page-pad reveal">
           <div className="col">
-            <h1 className="large-title">{greeting()}</h1>
-            <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: 3, color: 'var(--text-3)', marginTop: 4 }}>{t('home_tagline')}</span>
+            <h1 className="large-title" style={{ fontWeight: 900 }}>{t('homeview_title')}</h1>
+            <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: 3, color: 'var(--text-2)' }}>{t('home_tagline')}</span>
+          </div>
+          <span className="grow" />
+          <div className="row gap8">
+            {intelligence && <GlassIconButton icon="sparkles" label={t('ai_title')} onClick={() => ui.openSheet({ kind: 'intelligence' })} />}
+            <GlassIconButton icon="magnifyingglass" label={t('tab_search')} onClick={() => ui.openSheet({ kind: 'search' })} />
+            <GlassIconButton icon="gearshape" label={t('tab_settings')} onClick={() => ui.openSheet({ kind: 'settings' })} />
           </div>
         </div>
         {empty && (

@@ -8,8 +8,8 @@ import { useScheme } from '../lib/theme';
 import { usePlayer } from '../store/player';
 import { t } from '../i18n';
 
-// Album, artist, playlist and podcast pages: a banner with the blurred cover,
-// the cover itself, title and a round play button, then the track table.
+// Album, artist and playlist pages: the cover on top, the page washed in the
+// cover's colours, tinted title, buttons and tracks, and a search inside the page.
 
 interface Props {
   title: string;
@@ -27,7 +27,6 @@ interface Props {
   search?: boolean;
   onPlay?: (shuffle: boolean) => void;
   playLabel?: string;
-  playIcon?: string;
 }
 
 export function useCoverPalette(url?: string): ArtPalette | null {
@@ -36,42 +35,38 @@ export function useCoverPalette(url?: string): ArtPalette | null {
   return p;
 }
 
-export function CollectionPage({ title, kind, subtitle, meta, artwork, artworkURL, round, songs, actions, trailing, children, footer, search = true, onPlay, playLabel, playIcon = 'play.fill' }: Props) {
+export function CollectionPage({ title, kind, subtitle, meta, artwork, artworkURL, round, songs, actions, trailing, children, footer, search = true, onPlay, playLabel }: Props) {
   const palette = useCoverPalette(artworkURL);
   const scheme = useScheme();
   const [query, setQuery] = useState('');
   const tint = palette ? (scheme === 'dark' ? palette.accentDark : palette.accentLight) : undefined;
+  const bg = palette ? (scheme === 'dark' ? palette.darkBackground : palette.lightBackground) : null;
   const q = query.trim().toLowerCase();
   const filtered = q ? songs.filter((s) => `${s.title} ${s.artist} ${s.album ?? ''}`.toLowerCase().includes(q)) : songs;
-  const canPlay = !!onPlay || songs.length > 0;
   const play = (shuffle: boolean) => (onPlay ? onPlay(shuffle) : usePlayer.getState().playSongs(songs, 0, { shuffle }));
   return (
-    <div className="collection">
-      <Page title={title} hero compactTitle={title} trailing={trailing}>
-        <section className="banner" style={palette ? { ['--banner' as any]: palette.darkBackground[0] } : undefined}>
-          {artworkURL && <div className="banner-bg"><img src={artworkURL} alt="" /></div>}
-          <div className="banner-shade" />
-          <div className="banner-content">
-            <div className={`banner-cover ${round ? 'round' : ''}`}>{artwork}</div>
-            <div className="banner-info">
-              <span className="banner-kind">{kind}</span>
-              <h1 className="banner-title">{title}</h1>
-              {subtitle && <div className="banner-subtitle">{subtitle}</div>}
-              {meta && <div className="banner-meta">{meta}</div>}
+    <div className="collection" style={{ ['--tint' as any]: tint ?? 'var(--accent)' }}>
+      {bg && <div className="collection-bg" style={{ background: `linear-gradient(180deg, ${bg[0]} 0%, ${bg[1]} 70%, ${bg[1]} 100%)` }} />}
+      <Page title={title} back hero compactTitle={title} trailing={trailing}>
+        <div className="collection-hero">
+          <div className={`collection-cover ${round ? 'round' : ''}`}>{artwork}</div>
+          <div className="collection-info">
+            <span className="pill" style={{ color: tint ?? 'var(--accent)', background: 'color-mix(in srgb, var(--tint) 16%, transparent)' }}>{kind}</span>
+            <h1 className="collection-title">{title}</h1>
+            {subtitle && <div className="collection-subtitle" style={{ color: tint }}>{subtitle}</div>}
+            {meta && <div className="caption secondary">{meta}</div>}
+            <div className="row gap10" style={{ marginTop: 14, flexWrap: 'wrap' }}>
+              <button className="btn collection-btn" disabled={!songs.length} onClick={() => play(false)}><Icon name="play.fill" size={16} />{playLabel ?? t('home_play')}</button>
+              <button className="btn collection-btn" disabled={songs.length < 2} onClick={() => play(true)}><Icon name="shuffle" size={17} />{t('shuffle_action')}</button>
+              {actions}
             </div>
-            {canPlay && (
-              <button className="play-fab banner-play" aria-label={playLabel ?? t('home_play')} title={playLabel ?? t('home_play')} onClick={() => play(false)}>
-                <Icon name={playIcon} size={22} />
-              </button>
-            )}
           </div>
-        </section>
-        <div className="collection-toolbar">
-          {!onPlay || songs.length ? <button className="btn" disabled={songs.length < 2 && !onPlay} onClick={() => play(true)}><Icon name="shuffle" size={15} />{t('shuffle_action')}</button> : null}
-          {actions}
-          <span className="grow" />
-          {search && songs.length > 8 && <SearchField value={query} onChange={setQuery} placeholder={t('collection_search')} style={{ width: 240 }} />}
         </div>
+        {search && songs.length > 8 && (
+          <div className="page-pad" style={{ margin: '4px 0 10px', maxWidth: 420 }}>
+            <SearchField value={query} onChange={setQuery} placeholder={t('collection_search')} />
+          </div>
+        )}
         {children(filtered, tint)}
         {footer}
       </Page>

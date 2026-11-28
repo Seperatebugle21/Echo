@@ -62,8 +62,6 @@ export interface Settings {
   podcastCountry: string;
   autoplay: boolean;
   closeToMini: boolean;
-  /** Set once the desktop design has been applied to older settings. */
-  desktopDesign?: boolean;
 }
 
 export const defaultPalette: Palette = { gradient: false, first: '182235', second: '64478C', direction: 'diagonal', whiteText: true };
@@ -76,7 +74,7 @@ export const defaultSettings: Settings = {
   separatePalettes: false,
   lightPalette: defaultPalette,
   darkPalette: defaultPalette,
-  accent: '8B5CF6',
+  accent: 'FF3B30',
   accentFromArtwork: false,
   backgroundFromArtwork: false,
   fullCover: false,
@@ -107,7 +105,6 @@ export const defaultSettings: Settings = {
   podcastCountry: 'be',
   autoplay: true,
   closeToMini: false,
-  desktopDesign: true,
 };
 
 interface SettingsState extends Settings {
@@ -123,16 +120,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
   loaded: false,
   async load() {
     const saved = await api.store.load<Partial<Settings>>('settings');
-    const next = { ...defaultSettings, ...(saved ?? {}), loaded: true };
-    // The desktop design uses violet; the old default red moves along once.
-    if (saved && !saved.desktopDesign) {
-      if (!saved.accent || saved.accent === 'FF3B30') next.accent = '8B5CF6';
-      next.desktopDesign = true;
-      set(next);
-      get().set({});
-      return;
-    }
-    set(next);
+    set({ ...defaultSettings, ...(saved ?? {}), loaded: true });
   },
   set(patch) {
     set(patch);
@@ -154,7 +142,6 @@ export const tabTitle: Record<AppTab, string> = {
 };
 
 export const accentPresets: { id: string; hex: string }[] = [
-  { id: 'violet', hex: '8B5CF6' },
   { id: 'red', hex: 'FF3B30' }, { id: 'orange', hex: 'FF9500' }, { id: 'gold', hex: 'E5AC16' }, { id: 'green', hex: '248A3D' }, { id: 'mint', hex: '00A88F' },
   { id: 'teal', hex: '008B9E' }, { id: 'blue', hex: '007AFF' }, { id: 'indigo', hex: '5856D6' }, { id: 'purple', hex: 'AF52DE' }, { id: 'pink', hex: 'E83E80' },
 ];
