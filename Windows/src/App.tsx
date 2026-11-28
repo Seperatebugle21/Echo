@@ -9,8 +9,10 @@ import { toast, useUI } from './store/ui';
 import { useApplyTheme } from './lib/theme';
 import { api, fileURL, on, pathForFile, isElectron } from './lib/bridge';
 import { analyze } from './audio/loudness';
-import { TabBar } from './components/TabBar';
-import { MiniPlayer } from './components/MiniPlayer';
+import { TopBar } from './components/shell/TopBar';
+import { Sidebar } from './components/shell/Sidebar';
+import { RightPanel } from './components/shell/RightPanel';
+import { PlayerBar } from './components/shell/PlayerBar';
 import { MenuLayer } from './components/controls';
 import { Glass } from './components/glass/Glass';
 import { Icon } from './components/Icon';
@@ -20,6 +22,7 @@ import { SheetLayer, importMusic } from './views/Sheets';
 import { Onboarding } from './views/Onboarding';
 
 const NO_ROUTES: never[] = [];
+
 
 function TabStack({ tab, active }: { tab: string; active: boolean }) {
   const stack = useUI((s) => s.stacks[tab] ?? NO_ROUTES);
@@ -129,8 +132,8 @@ export function App() {
   const onboarded = useSettings((s) => s.onboarded);
   const tabs = useSettings((s) => s.tabs);
   const tab = useUI((s) => s.tab);
-  const hasSong = usePlayer((s) => s.queue.length > 0);
   const nowPlaying = useUI((s) => s.nowPlaying);
+  const rightPanel = useUI((s) => s.rightPanel);
   const [visited, setVisited] = useState<Set<string>>(new Set());
   const { background } = useApplyTheme();
 
@@ -160,6 +163,7 @@ export function App() {
 
   if (!ready) return <div className="app-bg" style={{ background }}><div className="splash"><img src="./icon.png" alt="" /></div></div>;
 
+
   return (
     <div className="app" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.relatedTarget) setDropping(false); }}
@@ -171,12 +175,15 @@ export function App() {
         if (files.length) void importMusic(files);
       }}>
       <div className="app-bg" style={{ background }} />
-      <div className="titlebar" />
-      <main className={`tabs ${hasSong ? 'with-mini' : ''}`} aria-hidden={nowPlaying}>
-        {tabs.filter((x) => visited.has(x) || x === tab).map((x) => <TabStack key={x} tab={x} active={x === tab} />)}
-      </main>
-      <MiniPlayer />
-      <TabBar />
+      <TopBar />
+      <div className="shell-body" aria-hidden={nowPlaying}>
+        <Sidebar />
+        <main className="main panel">
+          {tabs.filter((x) => visited.has(x) || x === tab).map((x) => <TabStack key={x} tab={x} active={x === tab} />)}
+        </main>
+        {rightPanel && <RightPanel />}
+      </div>
+      <PlayerBar />
       <NowPlaying />
       <SheetLayer />
       <ConfirmDialog />

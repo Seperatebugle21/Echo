@@ -226,8 +226,7 @@ function CustomizationSettings() {
         <Cell icon="photo" color="#ff9f0a" title={t('appearance_full_cover')} subtitle={t('appearance_full_cover_detail')}><Toggle on={s.fullCover} onChange={(v) => s.set({ fullCover: v })} /></Cell>
         <Cell icon="square.stack.fill" color="#64d2ff" title={t('win_show_covers')}><Toggle on={s.showCovers} onChange={(v) => s.set({ showCovers: v })} /></Cell>
       </Group>
-      <Group title="Liquid Glass" footer={t('win_glass_detail')}>
-        <div className="cell"><Segmented style={{ flex: 1 }} value={s.liquidGlass} onChange={(v) => s.set({ liquidGlass: v })} options={[{ value: 'refraction', label: t('win_glass_refraction') }, { value: 'frosted', label: t('win_glass_frosted') }]} /></div>
+      <Group>
         <Cell icon="wand.and.stars" color="#8e8e93" title={t('win_reduce_motion')}><Toggle on={s.reduceMotion} onChange={(v) => s.set({ reduceMotion: v })} /></Cell>
       </Group>
       <p className="caption secondary" style={{ padding: '0 16px' }}>{t('customization_saved_detail')}</p>
@@ -242,7 +241,7 @@ function LivePreview() {
       <div className="row gap12" style={{ flexWrap: 'wrap' }}>
         <button className="btn btn-accent"><Icon name="play.fill" size={15} />{t('home_play')}</button>
         <button className="btn btn-tinted"><Icon name="shuffle" size={16} />{t('shuffle_action')}</button>
-        <Glass radius="capsule" interactive style={{ height: 44, padding: '0 18px', display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}><Icon name="heart.fill" size={16} style={{ color: 'var(--accent)' }} />Liquid Glass</Glass>
+        <span className="chip on" style={{ display: 'inline-flex', alignItems: 'center', height: 32 }}>{t('libraryview_playlists')}</span>
         <Toggle on onChange={() => {}} />
       </div>
     </div>

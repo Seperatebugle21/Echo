@@ -121,11 +121,11 @@ function createWindow(): void {
     minWidth: 400, minHeight: 640,
     title: 'Echo',
     show: false,
-    backgroundColor: '#131417',
+    backgroundColor: '#0b0b0d',
     icon: resource('icon.png'),
     titleBarStyle: 'hidden',
     // Native Windows 11 caption buttons (snap layouts included) over Echo's own background.
-    titleBarOverlay: isWindows ? { color: '#00000000', symbolColor: '#ffffff', height: 40 } : false,
+    titleBarOverlay: isWindows ? { color: '#00000000', symbolColor: '#ffffff', height: 56 } : false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -338,7 +338,7 @@ function registerIPC(): void {
     return r.canceled ? null : r.filePaths[0];
   });
   handle('app:title-bar', (symbolColor: string) => {
-    if (win && isWindows) win.setTitleBarOverlay({ color: '#00000000', symbolColor, height: 40 });
+    if (win && isWindows) win.setTitleBarOverlay({ color: '#00000000', symbolColor, height: 56 });
     nativeTheme.themeSource = symbolColor.toLowerCase() === '#000000' ? 'light' : 'dark';
   });
   handle('app:player', (snapshot: PlayerSnapshot) => {

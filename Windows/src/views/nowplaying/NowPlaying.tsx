@@ -123,7 +123,7 @@ export function NowPlaying() {
   const [origin, setOrigin] = useState<DOMRect | null>(null);
   const [coverOrigin, setCoverOrigin] = useState<DOMRect | null>(null);
   const [wide, setWide] = useState(window.innerWidth >= 980);
-  const [idle, setIdle] = useState(false);
+  const idle = false;
   const surface = useRef<HTMLDivElement>(null);
   const bigCover = useRef<HTMLDivElement>(null);
   const flyer = useRef<HTMLImageElement>(null);
@@ -138,7 +138,7 @@ export function NowPlaying() {
     if (visible && (phase === 'closed' || phase === 'closing')) {
       const mini = document.querySelector('[data-mini-player]') as HTMLElement | null;
       setOrigin(mini?.getBoundingClientRect() ?? null);
-      setCoverOrigin((mini?.querySelector('.mini-page:not([style]) .mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
+      setCoverOrigin((mini?.querySelector('.mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
       setPhase('opening');
       const id = window.setTimeout(() => setPhase('open'), reduceMotion ? 10 : 560);
       return () => window.clearTimeout(id);
@@ -146,7 +146,7 @@ export function NowPlaying() {
     if (!visible && (phase === 'open' || phase === 'opening')) {
       const mini = document.querySelector('[data-mini-player]') as HTMLElement | null;
       if (mini) setOrigin(mini.getBoundingClientRect());
-      setCoverOrigin((mini?.querySelector('.mini-page:not([style]) .mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
+      setCoverOrigin((mini?.querySelector('.mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
       setPhase('closing');
       const id = window.setTimeout(() => setPhase('closed'), reduceMotion ? 10 : 460);
       return () => window.clearTimeout(id);
@@ -180,16 +180,7 @@ export function NowPlaying() {
     });
   }, [phase, coverOrigin]);
 
-  // Lyrics: the controls step aside after a few quiet seconds.
-  useEffect(() => {
-    if (panel !== 'lyrics' || !visible) { setIdle(false); return; }
-    let timer = window.setTimeout(() => setIdle(true), 4000);
-    const wake = () => { setIdle(false); window.clearTimeout(timer); timer = window.setTimeout(() => setIdle(true), 4000); };
-    window.addEventListener('pointermove', wake);
-    window.addEventListener('keydown', wake);
-    return () => { window.clearTimeout(timer); window.removeEventListener('pointermove', wake); window.removeEventListener('keydown', wake); };
-  }, [panel, visible]);
-
+  // On Windows the controls stay visible while the lyrics are open (no idle hiding).
   useEffect(() => { if (song && panel === 'lyrics') void ensureLyrics(song); }, [song?.id, panel]);
   useEffect(() => { if (!song && visible) useUI.getState().closeNowPlaying(); }, [song, visible]);
   // The Windows caption buttons stay white over the dark player in every theme.
@@ -205,7 +196,7 @@ export function NowPlaying() {
   const compactHeader = !!panel && !sideBySide;
   const W = window.innerWidth, H = window.innerHeight;
   const clip = !expanded && origin
-    ? `inset(${origin.top}px ${W - origin.right}px ${H - origin.bottom}px ${origin.left}px round 26px)`
+    ? `inset(${origin.top}px ${W - origin.right}px ${H - origin.bottom}px ${origin.left}px round 12px)`
     : 'inset(0px 0px 0px 0px round 0px)';
   const flying = (phase === 'opening' || phase === 'closing') && !!coverOrigin && !!src && !compactHeader && !fullCover;
   const scale = playing || preparing ? 1 : 0.86;
