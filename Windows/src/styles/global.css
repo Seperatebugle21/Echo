@@ -95,6 +95,7 @@ a { color: var(--accent); text-decoration: none; }
 /* Draggable title bar area (Windows caption buttons sit on the right). */
 .titlebar { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); -webkit-app-region: drag; z-index: 5; display: flex; align-items: center; padding-left: 16px; pointer-events: none; }
 .titlebar * { -webkit-app-region: no-drag; }
+button, input, select, textarea, a, [role="button"], [role="slider"], .glass-interactive { -webkit-app-region: no-drag; }
 .titlebar-title { font-size: 12px; font-weight: 600; color: var(--text-2); opacity: 0; transition: opacity 0.2s; }
 
 /* MARK: Liquid Glass */

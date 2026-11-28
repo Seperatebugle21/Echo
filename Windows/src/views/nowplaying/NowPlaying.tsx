@@ -4,7 +4,7 @@ import { usePlayer, usePlaybackTime } from '../../store/player';
 import { fold, songArtists, useLibrary } from '../../store/library';
 import { useSettings } from '../../store/settings';
 import { useUI } from '../../store/ui';
-import { artURL } from '../../lib/bridge';
+import { api, artURL } from '../../lib/bridge';
 import { time } from '../../lib/format';
 import { t, useLanguage } from '../../i18n';
 import { Icon } from '../../components/Icon';
@@ -192,6 +192,8 @@ export function NowPlaying() {
 
   useEffect(() => { if (song && panel === 'lyrics') void ensureLyrics(song); }, [song?.id, panel]);
   useEffect(() => { if (!song && visible) useUI.getState().closeNowPlaying(); }, [song, visible]);
+  // The Windows caption buttons stay white over the dark player in every theme.
+  useEffect(() => { void api.app.titleBar(visible || document.documentElement.dataset.scheme === 'dark' ? '#ffffff' : '#000000'); }, [visible]);
 
   if (phase === 'closed' || !song) return null;
 
