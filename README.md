@@ -6,6 +6,10 @@ Echo brings your local music collection, podcast subscriptions, and audio discov
 
 This README describes the **Widget** branch. Echo requires **iOS or iPadOS 26.0 or later**.
 
+## Echo for Windows
+
+A Windows 11 version of Echo with the same design (Liquid Glass, Now Playing, Home, Library, Fetch with yt-dlp, Podcasts and Settings) lives in [`Windows/`](Windows/README.md). The [Windows build workflow](https://github.com/Seperatebugle21/Echo/actions/workflows/WindowsBuild.yml) produces an installer and a portable `.exe`.
+
 ## Features
 
 ### Personalized Home

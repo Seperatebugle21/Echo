@@ -1,0 +1,136 @@
+{
+  "name": "echo-windows",
+  "productName": "Echo",
+  "version": "1.0.0",
+  "description": "Echo music and podcast player for Windows 11",
+  "author": "Echo",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "npm run build:main && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env ECHO_DEV_URL=http://localhost:5173 electron .\"",
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "start": "electron .",
+    "strings": "node scripts/build-strings.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dist:win": "npm run build && node scripts/fetch-ytdlp.mjs && electron-builder --win --x64",
+    "dist:dir": "npm run build && electron-builder --dir"
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.2.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.1.0",
+    "@types/node": "22.10.2",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@types/yauzl": "2.10.3",
+    "@types/yazl": "2.4.5",
+    "@vitejs/plugin-react": "4.7.0",
+    "concurrently": "9.1.0",
+    "cross-env": "7.0.3",
+    "electron": "45.3.2",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2",
+    "fast-xml-parser": "5.12.1",
+    "lucide-react": "0.468.0",
+    "music-metadata": "12.5.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "5.7.2",
+    "vite": "6.4.6",
+    "wait-on": "8.0.1",
+    "yauzl": "3.2.0",
+    "yazl": "2.5.1",
+    "zustand": "5.0.2"
+  },
+  "build": {
+    "appId": "com.echomusic.windows",
+    "productName": "Echo",
+    "copyright": "Echo",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/covers",
+        "to": "covers"
+      },
+      {
+        "from": "resources/thumbar",
+        "to": "thumbar"
+      },
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "resources/bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icon.ico",
+      "artifactName": "Echo-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Echo",
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
+      "artifactName": "Echo-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Echo-Portable-${version}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "mp3",
+          "m4a",
+          "flac",
+          "wav",
+          "ogg",
+          "opus",
+          "aac"
+        ],
+        "name": "Audio",
+        "description": "Audio file",
+        "role": "Viewer"
+      }
+    ]
+  }
+}

@@ -1,0 +1,128 @@
+import { create } from 'zustand';
+import type { FetchItem, FetchSettings, OnlineTrack, Song, TrackCollection } from '../../shared/types';
+import { api, on } from '../lib/bridge';
+import { fold, useLibrary } from './library';
+import { toast } from './ui';
+import { t } from '../i18n';
+
+interface FetchState {
+  items: FetchItem[];
+  settings: FetchSettings;
+  load(): Promise<void>;
+  download(tracks: OnlineTrack[], options?: { playlist?: { id: string; offset: number } }): Promise<{ queued: number; skipped: number }>;
+  status(track: OnlineTrack): 'library' | 'queued' | 'failed' | null;
+  setSettings(s: Partial<FetchSettings>): Promise<void>;
+}
+
+const key = (title: string, artist: string) => `${fold(title).replace(/\(.*?\)|\[.*?\]/g, '').trim()}|${fold(artist.split(/,|&/)[0])}`;
+
+let sessionAdded = 0;
+let sessionFailed = 0;
+
+export const useFetch = create<FetchState>((set, get) => ({
+  items: [],
+  settings: { bitrate: 320, artwork: true, concurrency: 2 },
+
+  async load() {
+    const [items, settings] = await Promise.all([api.fetch.list(), api.fetch.settings()]);
+    set({ items, settings });
+    on('fetch:changed', (items: FetchItem[]) => {
+      const wasActive = get().items.some((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
+      const failedBefore = new Set(get().items.filter((i) => i.status === 'failed').map((i) => i.id));
+      sessionFailed += items.filter((i) => i.status === 'failed' && !failedBefore.has(i.id)).length;
+      set({ items });
+      const active = items.some((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
+      if (wasActive && !active && (sessionAdded || sessionFailed)) {
+        void api.app.notify(t('fetch_notification_done_title'), sessionFailed ? t('fetch_notification_partial_body', sessionAdded, sessionFailed) : t('fetch_notification_done_body', sessionAdded));
+        sessionAdded = 0; sessionFailed = 0;
+      }
+    });
+    on('fetch:added', async (itemId: string, song: Song) => {
+      sessionAdded++;
+      const lib = useLibrary.getState();
+      lib.addSongs([song]);
+      const item = get().items.find((i) => i.id === itemId);
+      if (item?.playlist) insertOrdered(item.playlist.id, song.id, item.playlist.position);
+      await api.fetch.claim([itemId]);
+    });
+  },
+
+  async download(tracks, options) {
+    const lib = useLibrary.getState();
+    let skipped = 0;
+    const requests: Partial<FetchItem>[] = [];
+    const known = new Set(lib.songs.map((s) => key(s.title, s.artist)));
+    const sources = new Set(lib.songs.map((s) => s.source?.id).filter(Boolean));
+    const queued = new Set(get().items.filter((i) => !['failed', 'cancelled'].includes(i.status)).map((i) => i.source ?? key(i.title, i.artist)));
+    tracks.forEach((track, i) => {
+      const source = track.provider === 'spotify' ? undefined : track.id;
+      if ((source && (sources.has(source) || queued.has(source))) || known.has(key(track.title, track.artist)) || queued.has(key(track.title, track.artist))) {
+        // Spotify transfers keep the order: an existing song is placed right away.
+        if (options?.playlist) {
+          const existing = lib.songs.find((s) => key(s.title, s.artist) === key(track.title, track.artist) || (source && s.source?.id === source));
+          if (existing) insertOrdered(options.playlist.id, existing.id, options.playlist.offset + i);
+        }
+        skipped++;
+        return;
+      }
+      requests.push({
+        title: track.title, artist: track.artist, album: track.album, artwork: track.artwork, durationMS: track.durationMS, year: track.year,
+        source, playlist: options?.playlist ? { id: options.playlist.id, position: options.playlist.offset + i } : undefined,
+      });
+    });
+    if (requests.length) await api.fetch.enqueue(requests);
+    return { queued: requests.length, skipped };
+  },
+
+  status(track) {
+    const lib = useLibrary.getState();
+    const k = key(track.title, track.artist);
+    if (lib.songs.some((s) => s.source?.id === track.id || key(s.title, s.artist) === k)) return 'library';
+    const item = get().items.find((i) => i.source === track.id || key(i.title, i.artist) === k);
+    if (!item || item.status === 'cancelled') return null;
+    if (item.status === 'failed') return 'failed';
+    if (item.status === 'done') return 'library';
+    return 'queued';
+  },
+
+  async setSettings(s) { set({ settings: await api.fetch.setSettings(s) }); },
+}));
+
+/** Transfers keep the original order: each song remembers its position and later downloads slot in between. */
+function insertOrdered(playlistId: string, songId: string, original: number) {
+  const lib = useLibrary.getState();
+  const playlist = lib.playlists.find((p) => p.id === playlistId);
+  if (!playlist) return;
+  const order = { ...(playlist.order ?? {}), [songId]: original };
+  let index = playlist.songIds.findIndex((id) => (order[id] ?? Infinity) > original);
+  if (index < 0) index = playlist.songIds.length;
+  lib.addToPlaylist(playlistId, [songId], index);
+  lib.updatePlaylist(playlistId, { order });
+}
+
+export async function transferCollection(collection: TrackCollection, name?: string): Promise<{ playlistId: string; queued: number; existing: number }> {
+  const lib = useLibrary.getState();
+  const playlist = lib.createPlaylist({ name: name ?? collection.title, description: collection.artist });
+  if (collection.artwork) {
+    try {
+      const data = await (await fetch('echo://remote/?u=' + encodeURIComponent(collection.artwork))).arrayBuffer();
+      const file = await api.library.saveCover(`${playlist.id}.jpg`, Array.from(new Uint8Array(data)));
+      lib.updatePlaylist(playlist.id, { cover: { kind: 'custom', name: file } });
+    } catch { /* keep the collage */ }
+  }
+  const result = await useFetch.getState().download(collection.tracks, { playlist: { id: playlist.id, offset: 0 } });
+  toast(t('fetchurlviews_transfer_result'), 'checkmark.circle.fill');
+  return { playlistId: playlist.id, queued: result.queued, existing: result.skipped };
+}
+
+export function etaText(items: FetchItem[]): string | null {
+  const active = items.filter((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
+  if (!active.length) return null;
+  const recent = items.filter((i) => i.status === 'done' && i.elapsedMS).slice(-10);
+  const per = recent.length ? recent.reduce((a, i) => a + (i.elapsedMS ?? 0), 0) / recent.length : 25000;
+  const concurrency = Math.max(1, Math.min(active.length, useFetch.getState().settings.concurrency));
+  const remaining = (active.reduce((a, i) => a + (1 - i.progress), 0) * per) / concurrency;
+  if (remaining < 60000) return t('fetch_eta_under_minute');
+  const minutes = Math.round(remaining / 60000);
+  return t('fetch_eta', new Intl.NumberFormat(undefined, { style: 'unit', unit: minutes >= 60 ? 'hour' : 'minute', unitDisplay: 'long', maximumFractionDigits: minutes >= 60 ? 1 : 0 }).format(minutes >= 60 ? minutes / 60 : minutes));
+}
