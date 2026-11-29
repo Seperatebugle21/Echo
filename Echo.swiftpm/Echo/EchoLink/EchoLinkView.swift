@@ -232,7 +232,7 @@ struct EchoLinkView: View {
                     Spacer()
                     controlButton("forward.fill", label: "next_track_action") { link.command("next") }
                     Spacer()
-                    controlButton(player.repeat == "one" ? "repeat.1" : "repeat", label: "repeat_action", active: player.repeat != nil && player.repeat != "off") { link.command("repeat") }
+                    controlButton(player.`repeat` == "one" ? "repeat.1" : "repeat", label: "repeat_action", active: player.`repeat` != nil && player.`repeat` != "off") { link.command("repeat") }
                 }
                 .buttonStyle(.plain)
                 HStack {
