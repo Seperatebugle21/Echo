@@ -55,7 +55,7 @@ enum PythonSelfTest {
         do {
 
             let python =
-                try await PythonRuntime.run {
+                try await PythonSafety.run {
 
                     () throws -> [String: String] in
 

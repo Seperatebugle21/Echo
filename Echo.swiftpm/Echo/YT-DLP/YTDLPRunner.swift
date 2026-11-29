@@ -110,7 +110,7 @@ actor YTDLPRunner {
                 .ensurePythonModule()
 
 
-            return try await PythonRuntime.run {
+            return try await PythonSafety.run {
 
                 () throws -> String? in
 
@@ -189,7 +189,7 @@ actor YTDLPRunner {
                 .ensurePythonModule()
 
 
-            return try await PythonRuntime.run {
+            return try await PythonSafety.run {
 
                 () throws -> SearchResult in
 
@@ -511,7 +511,7 @@ actor YTDLPRunner {
                 .ensurePythonModule()
 
 
-            return try await PythonRuntime.run {
+            return try await PythonSafety.run {
 
                 () throws -> Result in
 
@@ -1229,5 +1229,78 @@ enum YTDLPRunnerError:
             return
                 "yt-dlp vond een resultaat, maar kon geen geldige YouTube-URL bepalen."
         }
+    }
+}
+
+
+// MARK: - Python Safety
+
+/// Runs work on the embedded Python thread and makes sure no Python object
+/// leaves it inside an error.
+///
+/// PythonKit throws `PythonError`, which holds references to the Python
+/// exception and traceback. When such an error travels back to the caller
+/// (for example `FetchManager` on the main thread) and is freed there,
+/// Python decrements the reference without a thread state and aborts the
+/// whole app ("PyThreadState_Get: no current thread", SIGABRT). This
+/// happens whenever yt-dlp fails, which is more likely with several
+/// downloads at once. The error is turned into plain text here, on the
+/// Python thread, and the Python error is released there as well.
+enum PythonSafety {
+
+    static func run<T: Sendable>(
+        _ work: @escaping () throws -> T
+    ) async throws -> T {
+
+        try await PythonRuntime.run {
+
+            () throws -> T in
+
+            do {
+                return try work()
+            } catch {
+                throw plain(error)
+            }
+        }
+    }
+
+
+    /// Errors that only hold Swift values pass through unchanged; anything
+    /// else (PythonError and errors that may wrap one) becomes text.
+    static func plain(
+        _ error: Error
+    ) -> Error {
+
+        switch error {
+        case let error as YTDLPRunnerError:
+            return error
+        case let error as YTDLPPythonFailure:
+            return error
+        case is CancellationError:
+            return CancellationError()
+        default:
+            return YTDLPPythonFailure(
+                message:
+                    String(describing: error)
+            )
+        }
+    }
+}
+
+
+/// A yt-dlp / Python failure as plain text, safe to pass to any thread.
+struct YTDLPPythonFailure:
+    LocalizedError,
+    CustomStringConvertible,
+    Sendable {
+
+    let message: String
+
+    var errorDescription: String? {
+        message
+    }
+
+    var description: String {
+        message
     }
 }
