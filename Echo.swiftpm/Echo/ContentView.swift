@@ -135,6 +135,13 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showTabSettings) { SettingsView() }
+        // Opened by the Echo Link QR code on Echo for Windows.
+        .sheet(isPresented: Binding(
+            get: { EchoLink.shared.showSheet },
+            set: { EchoLink.shared.showSheet = $0 }
+        )) {
+            NavigationStack { EchoLinkView() }
+        }
         .onChange(of: storedTabs) {
             if !tabConfiguration.tabs.contains(selectedTab) {
                 selectedTab = tabConfiguration.startTab

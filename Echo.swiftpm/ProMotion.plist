@@ -14,5 +14,9 @@
     <true/>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array><string>com.echomusic.app.podcast-refresh</string></array>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Echo connects to Echo for Windows on your network to transfer music and control playback.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
 </plist>

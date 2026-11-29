@@ -17,6 +17,10 @@ enum EchoWidgetDeepLink {
         case "play":
             return playSong(from: url)
 
+        case "link":
+            // Echo Link QR code from Echo for Windows.
+            return EchoLink.shared.handle(url)
+
         default:
             return false
         }

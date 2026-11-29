@@ -102,5 +102,12 @@
         <!-- SideStore appends a team ID to the bundle ID; continued tasks use the bundle ID as prefix. -->
         <string>com.echomusic.app.*</string>
     </array>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Echo connects to Echo for Windows on your network to transfer music and control playback.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
 </dict>
 </plist>

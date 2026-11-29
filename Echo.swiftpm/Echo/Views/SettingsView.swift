@@ -174,6 +174,9 @@ struct SettingsView: View {
 
     private var connections: some View {
         Section("settingsview_connections") {
+            NavigationLink { EchoLinkView() } label: {
+                SettingsRow(title: "echolink_title", subtitle: "echolink_settings_detail", symbol: "laptopcomputer.and.iphone", color: .blue)
+            }
             NavigationLink { SettingsLyricsServicesView() } label: {
                 SettingsRow(title: "settingsview_lyrics_services", subtitle: "settingsview_lyrics_services_detail", symbol: "text.quote", color: .teal)
             }

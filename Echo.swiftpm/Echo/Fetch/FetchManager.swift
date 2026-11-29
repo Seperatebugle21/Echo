@@ -718,9 +718,33 @@ final class FetchManager {
     }
 
 
-    // MARK: - Sequential Queue
+    // MARK: - Parallel Queue
+
+    /// How many songs download at the same time (Settings → Developer, 1–10, default 5).
+    /// yt-dlp itself still runs one request at a time on its Python executor and MP3
+    /// encoding goes through FetchEncodingGate; downloads overlap with both.
+    nonisolated static let parallelDownloadsKey = "developerParallelDownloads"
+    nonisolated static let defaultParallelDownloads = 5
+
+    nonisolated static var parallelDownloads: Int {
+        let stored = UserDefaults.standard.object(forKey: parallelDownloadsKey) as? Int ?? defaultParallelDownloads
+        return min(10, max(1, stored))
+    }
 
     private func processQueue()
+        async {
+
+        let workers = Self.parallelDownloads
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<workers {
+                group.addTask { @MainActor in
+                    await self.runWorker()
+                }
+            }
+        }
+    }
+
+    private func runWorker()
         async {
 
         while let next =

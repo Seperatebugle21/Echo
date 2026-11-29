@@ -4,6 +4,9 @@ import UIKit
 struct DeveloperView: View {
     @AppStorage("developerShowLyricsSources") private var showLyricsSources = false
     @AppStorage(EchoHitchMonitor.enabledKey) private var hitchMonitor = false
+    @AppStorage(FetchManager.parallelDownloadsKey)
+    private var parallelDownloads: Int = FetchManager.defaultParallelDownloads
+
     @AppStorage("developerMaxDownloadChunks")
     private var maxDownloadChunks: Int = 4
 
@@ -50,6 +53,25 @@ struct DeveloperView: View {
                 } label: {
                     Text(verbatim: "Background App Refresh")
                 }
+            }
+
+            Section {
+                Stepper(value: $parallelDownloads, in: 1...10) {
+                    HStack {
+                        Text("developerview_parallel_downloads")
+                        Spacer()
+                        Text(verbatim: "\(parallelDownloads)")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+                if parallelDownloads != FetchManager.defaultParallelDownloads {
+                    Button("developerview_reset_default") {
+                        parallelDownloads = FetchManager.defaultParallelDownloads
+                    }
+                }
+            } footer: {
+                Text("developerview_parallel_downloads_detail")
             }
 
             Section {
