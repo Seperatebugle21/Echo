@@ -10,8 +10,8 @@
   --smooth: cubic-bezier(0.32, 0.72, 0, 1);
   --safe-top: 40px;
   --tabbar-h: 62px;
-  --page-pad: 20px;
-  --content-max: 1180px;
+  --page-pad: clamp(20px, 2.6vw, 44px);
+  --content-max: 1640px;
   color-scheme: dark;
 }
 
@@ -329,3 +329,19 @@ button.cell:active, .cell.link:active { background: var(--fill); }
 .drop-overlay { position: fixed; inset: 12px; z-index: 120; border-radius: 30px; border: 2px dashed rgba(var(--accent-rgb), 0.8); background: rgba(var(--accent-rgb), 0.12); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; font-size: 20px; font-weight: 700; pointer-events: none; animation: fade-in 0.2s both; backdrop-filter: blur(10px); }
 
 .kbd { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--fill); color: var(--text-2); font-family: inherit; }
+
+/* MARK: Wide windows
+   The same views, but they use the room: lists get columns, Home places
+   sections side by side, settings show the list and the page together. */
+.scroll { container-type: inline-size; }
+.wide-col { display: none; }
+.song-head { display: none; height: 34px !important; font-size: 12px; font-weight: 600; color: var(--text-3); pointer-events: none; }
+@container (min-width: 820px) {
+  .wide-col { display: block; }
+  .song-row .song-main { flex: 1.25 1 0; }
+  .song-row .col-album { flex: 1 1 0; min-width: 0; text-align: left; font-size: 13.5px; color: var(--text-2); }
+  button.col-album:hover { color: var(--text); text-decoration: underline; }
+  .song-row .col-date { width: 120px; flex-shrink: 0; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+  .song-head { display: flex; }
+  .song-list .song-row::after { left: var(--page-pad); }
+}

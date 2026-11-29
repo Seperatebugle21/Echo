@@ -112,7 +112,8 @@ export function splitArtists(artist: string): string[] {
 
 // MARK: Import
 
-export async function importFiles(files: string[], existing: Song[], onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
+export async function importFiles(files: string[], existing: Song[], onProgress?: (done: number, total: number) => void, options: { checkDuplicates?: boolean } = {}): Promise<ImportResult> {
+  const checkDuplicates = options.checkDuplicates !== false;
   const result: ImportResult = { added: [], duplicates: [], failed: [] };
   const known = new Set(existing.map((s) => `${normalizeKey(s.title)}|${normalizeKey(s.artist)}|${Math.round(s.duration)}`));
   const knownFiles = new Set(existing.map((s) => path.resolve(s.file).toLowerCase()));
@@ -121,13 +122,13 @@ export async function importFiles(files: string[], existing: Song[], onProgress?
   let done = 0;
   for (const file of expanded) {
     try {
-      if (knownFiles.has(path.resolve(file).toLowerCase())) { result.duplicates.push(path.basename(file)); continue; }
+      if (checkDuplicates && knownFiles.has(path.resolve(file).toLowerCase())) { result.duplicates.push(path.basename(file)); continue; }
       const tags = await readTags(file);
       const guess = guessFromFileName(file);
       const title = tags.title ?? guess.title;
       const artist = tags.artist ?? tags.albumArtist ?? guess.artist ?? 'Unknown Artist';
       const key = `${normalizeKey(title)}|${normalizeKey(artist)}|${Math.round(tags.duration)}`;
-      if (known.has(key)) { result.duplicates.push(title); continue; }
+      if (checkDuplicates && known.has(key)) { result.duplicates.push(title); continue; }
       known.add(key);
       const id = crypto.randomUUID();
       let destination = file;

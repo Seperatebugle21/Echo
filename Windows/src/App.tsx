@@ -9,6 +9,7 @@ import { toast, useUI } from './store/ui';
 import { useApplyTheme } from './lib/theme';
 import { api, fileURL, on, pathForFile, isElectron } from './lib/bridge';
 import { analyze } from './audio/loudness';
+import { wireLink } from './lib/link';
 import { TabBar } from './components/TabBar';
 import { MiniPlayer } from './components/MiniPlayer';
 import { MenuLayer } from './components/controls';
@@ -142,6 +143,7 @@ export function App() {
       await useLibrary.getState().load();
       await Promise.all([usePodcasts.getState().load(), useFetch.getState().load()]);
       wirePlayer();
+      wireLink();
       await restorePlayer().catch(() => {});
       setReady(true);
       const info = await api.app.info().catch(() => null);

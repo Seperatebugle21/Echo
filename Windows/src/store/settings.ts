@@ -62,6 +62,8 @@ export interface Settings {
   podcastCountry: string;
   autoplay: boolean;
   closeToMini: boolean;
+  /** A short-lived desktop design switched the accent to violet; it is undone once. */
+  desktopDesign?: boolean;
 }
 
 export const defaultPalette: Palette = { gradient: false, first: '182235', second: '64478C', direction: 'diagonal', whiteText: true };
@@ -120,7 +122,15 @@ export const useSettings = create<SettingsState>((set, get) => ({
   loaded: false,
   async load() {
     const saved = await api.store.load<Partial<Settings>>('settings');
-    set({ ...defaultSettings, ...(saved ?? {}), loaded: true });
+    const next = { ...defaultSettings, ...(saved ?? {}), loaded: true };
+    if (saved?.desktopDesign) {
+      if (saved.accent === '8B5CF6') next.accent = defaultSettings.accent;
+      next.desktopDesign = undefined;
+      set(next);
+      get().set({});
+      return;
+    }
+    set(next);
   },
   set(patch) {
     set(patch);

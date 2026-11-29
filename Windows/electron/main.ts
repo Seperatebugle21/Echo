@@ -14,6 +14,7 @@ import * as spotify from './spotify';
 import * as lyrics from './lyrics';
 import * as podcasts from './podcasts';
 import * as backup from './backup';
+import * as link from './link';
 
 app.setName('Echo');
 // A separate profile for tests and previews.
@@ -354,6 +355,14 @@ function registerIPC(): void {
     await session.defaultSession.clearCache();
     fs.rmSync(dirs.tmp, { recursive: true, force: true });
   });
+  // Echo Link (phone ↔ PC)
+  handle('link:status', () => link.status());
+  handle('link:set-enabled', async (on: boolean) => { link.setEnabled(on); return link.status(); });
+  handle('link:renew', async () => { link.renewCode(); return link.status(); });
+  handle('link:forget', async (id: string) => { link.forget(id); return link.status(); });
+  handle('link:rename', async (name: string) => { link.rename(name); return link.status(); });
+  handle('link:player', (snapshot) => link.updatePlayer(snapshot));
+
   handle('app:file-url', (file: string) => pathToFileURL(file).href);
   handle('app:log', (...args: unknown[]) => log('renderer', ...args));
   handle('app:read-log', () => { try { return fs.readFileSync(path.join(dirs.logs, 'echo.log'), 'utf8').slice(-20000); } catch { return ''; } });
@@ -380,6 +389,12 @@ app.whenReady().then(() => {
     }
   });
   createWindow();
+  link.init({
+    command: (cmd) => send('link:command', cmd),
+    addSongs: (songs) => send('link:songs-added', songs),
+    apply: (change) => send('link:apply', change),
+    changed: () => send('link:changed'),
+  });
   // Make sure yt-dlp is there before the first download, quietly in the background.
   setTimeout(() => { if (!fs.existsSync(ytdlp.ytdlpPath())) ytdlp.install().catch((e) => log('yt-dlp install failed', e)); }, 4000);
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });

@@ -21,7 +21,7 @@ let unclaimed: Record<string, Song> = {};
 const running = new Map<string, { cancel: () => void }>();
 let listener: Listener = () => {};
 
-export const defaultSettings: FetchSettings = { bitrate: 320, artwork: true, concurrency: 2 };
+export const defaultSettings: FetchSettings = { bitrate: 320, artwork: true, concurrency: 4 };
 
 export function settings(): FetchSettings {
   return { ...defaultSettings, ...(store.load<Partial<FetchSettings>>('fetch-settings') ?? {}) };
@@ -96,7 +96,7 @@ export function claim(ids?: string[]): Record<string, Song> {
 }
 
 function pump(): void {
-  const limit = Math.max(1, Math.min(4, settings().concurrency));
+  const limit = Math.max(1, Math.min(12, settings().concurrency));
   while (running.size < limit) {
     const next = items.find((i) => i.status === 'queued');
     if (!next) break;

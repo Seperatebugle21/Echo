@@ -4,10 +4,11 @@ import { Artwork } from './Artwork';
 import { Icon } from './Icon';
 import { showSongMenu } from './SongMenu';
 import { usePlayer } from '../store/player';
-import { useLibrary } from '../store/library';
+import { albumKey, useLibrary } from '../store/library';
+import { useUI } from '../store/ui';
 import { time } from '../lib/format';
 import { EqualizerBars } from './Visualizer';
-import { t } from '../i18n';
+import { currentLanguage, t } from '../i18n';
 
 interface RowProps {
   song: Song;
@@ -50,11 +51,16 @@ export const SongRow = memo(function SongRow({ song, index, context, showArt = t
             {current && <div className="center" style={{ position: 'absolute', inset: 0, borderRadius: 8, background: 'rgba(0,0,0,0.45)', color: '#fff' }}>{playing ? <EqualizerBars size={20} color="#fff" /> : <Icon name="play.fill" size={16} />}</div>}
           </div>
         )}
-      <div className="col grow" style={{ gap: 2 }}>
+      <div className="col grow song-main" style={{ gap: 2 }}>
         <span className="song-title truncate">{song.title}</span>
         <span className="song-sub truncate">{subtitle ?? song.artist}</span>
       </div>
-      {favorite && <Icon name="star.fill" size={13} style={{ color: tint ?? 'var(--accent)', flexShrink: 0 }} />}
+      {/* Extra columns on wide windows (hidden by a container query when narrow). */}
+      {song.album
+        ? <button className="wide-col col-album truncate" onClick={(e) => { e.stopPropagation(); useUI.getState().push({ name: 'album', id: albumKey(song.album!, song.albumArtist?.trim() || song.artist.split(/,| & | feat\.? /i)[0].trim()) }); }}>{song.album}</button>
+        : <span className="wide-col col-album" />}
+      <span className="wide-col col-date">{song.dateAdded && !song.podcastEpisodeID ? shortDate(song.dateAdded) : ''}</span>
+      <span style={{ width: 13, flexShrink: 0, display: 'flex' }}>{favorite && <Icon name="star.fill" size={13} style={{ color: tint ?? 'var(--accent)' }} />}</span>
       <span className="caption secondary mono-digits" style={{ width: 44, textAlign: 'right', flexShrink: 0 }}>{time(song.duration)}</span>
       <button className="icon-btn row-actions" style={{ width: 34, height: 34 }} aria-label={t('home_song_options')}
         onClick={(e) => { e.stopPropagation(); showSongMenu(e, song, { context, playlistId, playlistIndex: playlistId ? index : undefined }); }}>
@@ -63,6 +69,28 @@ export const SongRow = memo(function SongRow({ song, index, context, showArt = t
     </div>
   );
 });
+
+const dateFormatter = new Map<string, Intl.DateTimeFormat>();
+function shortDate(ms: number): string {
+  const lang = currentLanguage();
+  if (!dateFormatter.has(lang)) dateFormatter.set(lang, new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }));
+  return dateFormatter.get(lang)!.format(ms);
+}
+
+/** Column titles, shown above lists on wide windows. */
+export function SongListHeader() {
+  return (
+    <div className="song-row song-head" aria-hidden>
+      <span style={{ width: 48, flexShrink: 0, textAlign: 'center' }}>#</span>
+      <span className="grow song-main">{t('song_title_placeholder')}</span>
+      <span className="wide-col col-album">{t('catalog_album')}</span>
+      <span className="wide-col col-date">{t('songsview_sort_date_added')}</span>
+      <span style={{ width: 13 }} />
+      <span style={{ width: 44, textAlign: 'right', flexShrink: 0 }}><Icon name="clock" size={14} /></span>
+      <span style={{ width: 34, flexShrink: 0 }} />
+    </div>
+  );
+}
 
 /** Renders only the visible rows, so libraries with thousands of songs stay smooth. */
 export function SongList({ songs, scrollParent, ...rest }: { songs: Song[]; scrollParent?: () => HTMLElement | null } & Omit<RowProps, 'song' | 'index' | 'context'> & { numbered?: boolean; subtitleFor?: (s: Song) => string }) {
@@ -88,6 +116,8 @@ export function SongList({ songs, scrollParent, ...rest }: { songs: Song[]; scro
   }, [songs.length, scrollParent]);
   const visible = songs.slice(range.start, range.end);
   return (
+    <div className="song-list">
+    <SongListHeader />
     <div ref={ref} style={{ position: 'relative', height: songs.length * ROW }}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: range.start * ROW }}>
         {visible.map((song, i) => (
@@ -95,6 +125,7 @@ export function SongList({ songs, scrollParent, ...rest }: { songs: Song[]; scro
             trackNumber={numbered ? range.start + i + 1 : undefined} subtitle={subtitleFor?.(song)} {...rowProps} />
         ))}
       </div>
+    </div>
     </div>
   );
 }

@@ -123,7 +123,7 @@ export function NowPlaying() {
   const [origin, setOrigin] = useState<DOMRect | null>(null);
   const [coverOrigin, setCoverOrigin] = useState<DOMRect | null>(null);
   const [wide, setWide] = useState(window.innerWidth >= 980);
-  const [idle, setIdle] = useState(false);
+  const idle = false;
   const surface = useRef<HTMLDivElement>(null);
   const bigCover = useRef<HTMLDivElement>(null);
   const flyer = useRef<HTMLImageElement>(null);
@@ -180,16 +180,7 @@ export function NowPlaying() {
     });
   }, [phase, coverOrigin]);
 
-  // Lyrics: the controls step aside after a few quiet seconds.
-  useEffect(() => {
-    if (panel !== 'lyrics' || !visible) { setIdle(false); return; }
-    let timer = window.setTimeout(() => setIdle(true), 4000);
-    const wake = () => { setIdle(false); window.clearTimeout(timer); timer = window.setTimeout(() => setIdle(true), 4000); };
-    window.addEventListener('pointermove', wake);
-    window.addEventListener('keydown', wake);
-    return () => { window.clearTimeout(timer); window.removeEventListener('pointermove', wake); window.removeEventListener('keydown', wake); };
-  }, [panel, visible]);
-
+  // On Windows the controls stay visible while the lyrics are open (no idle hiding).
   useEffect(() => { if (song && panel === 'lyrics') void ensureLyrics(song); }, [song?.id, panel]);
   useEffect(() => { if (!song && visible) useUI.getState().closeNowPlaying(); }, [song, visible]);
   // The Windows caption buttons stay white over the dark player in every theme.

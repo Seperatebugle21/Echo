@@ -11,6 +11,7 @@ import { Artwork, Mosaic, PlaylistArtwork } from '../components/Artwork';
 import { ArtworkSurface, CoverTile, Rail, SectionTitle, SongRail } from '../components/Cards';
 import { Icon } from '../components/Icon';
 import { Waveform } from '../components/Visualizer';
+import { showSongMenu } from '../components/SongMenu';
 import { useArtPalette } from '../lib/theme';
 import { time } from '../lib/format';
 import * as rec from '../lib/recommend';
@@ -19,15 +20,16 @@ import { api, artURL } from '../lib/bridge';
 function useWidth(): number {
   const [w, setW] = useState(window.innerWidth);
   useEffect(() => { const r = () => setW(window.innerWidth); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r); }, []);
-  return Math.min(w, 1180);
+  // The main area minus the page padding; capped by the content width.
+  return Math.min(w, 1640);
 }
 
 function layout(width: number) {
   return {
-    song: Math.min(180, Math.max(120, (width - 64) / 5.2)),
+    song: Math.min(200, Math.max(120, (width - 64) / 6.2)),
     access: Math.min(150, Math.max(104, (width - 70) / 6.5)),
-    mix: Math.min(260, Math.max(190, (width - 52) / 3.6)),
-    discovery: Math.min(360, Math.max(260, (width - 40) / 2.6)),
+    mix: Math.min(300, Math.max(190, (width - 52) / 4.4)),
+    discovery: Math.min(380, Math.max(260, (width - 40) / 3.4)),
   };
 }
 
@@ -80,13 +82,13 @@ function NowPlayingSpotlight({ fallback }: { fallback?: Song }) {
   );
 }
 
-function QuickAccess({ width }: { width: number }) {
+function QuickAccess({ width, grid }: { width: number; grid?: boolean }) {
   const lib = useLibrary();
   const favs = favoriteSongs(lib), recent = recentlyPlayed(lib), added = recentlyAdded(lib);
   const push = useUI((s) => s.push);
   const firstPlaylist = lib.playlists[0];
   const card = (title: string, symbol: string, count: number, playlists: boolean, song: Song | undefined, onClick: () => void, accent = false) => (
-    <button className="access-card press" style={{ width, height: 112 }} onClick={onClick}>
+    <button className="access-card press" style={grid ? { height: '100%', minHeight: 104 } : { width, height: 112 }} onClick={onClick}>
       <ArtworkSurface song={song} accent={accent} />
       <span className="access-icon" style={{ color: accent ? 'var(--accent)' : '#000' }}><Icon name={symbol} size={16} weight={2.5} /></span>
       <span className="grow" />
@@ -97,13 +99,39 @@ function QuickAccess({ width }: { width: number }) {
   return (
     <section>
       <SectionTitle title={t('home_quick_access')} />
-      <Rail>
-        {card(t('libraryview_favorites'), 'heart.fill', favs.length, false, favs[0], () => push({ name: 'favorites' }), true)}
-        {card(t('home_recent'), 'clock', recent.length, false, recent[0], () => push({ name: 'recentPlayed' }))}
-        {card(t('tab_songs'), 'music.note', musicSongs(lib).length, false, added[0], () => push({ name: 'songs' }))}
-        {card(t('libraryview_playlists'), 'music.note.list', lib.playlists.length, true, firstPlaylist ? playlistSongs(lib, firstPlaylist)[0] : undefined, () => push({ name: 'playlists' }))}
-      </Rail>
+      {(() => {
+        const cards = [
+          card(t('libraryview_favorites'), 'heart.fill', favs.length, false, favs[0], () => push({ name: 'favorites' }), true),
+          card(t('home_recent'), 'clock', recent.length, false, recent[0], () => push({ name: 'recentPlayed' })),
+          card(t('tab_songs'), 'music.note', musicSongs(lib).length, false, added[0], () => push({ name: 'songs' })),
+          card(t('libraryview_playlists'), 'music.note.list', lib.playlists.length, true, firstPlaylist ? playlistSongs(lib, firstPlaylist)[0] : undefined, () => push({ name: 'playlists' })),
+        ].map((c, i) => <div key={i} style={{ display: 'contents' }}>{c}</div>);
+        return grid ? <div className="access-grid page-pad">{cards}</div> : <Rail>{cards}</Rail>;
+      })()}
     </section>
+  );
+}
+
+/** Quick picks on wide windows: three columns of rows, like a desktop music app. */
+function QuickPickGrid({ songs }: { songs: Song[] }) {
+  const current = usePlayer((p) => p.queue[p.index]?.id);
+  const playing = usePlayer((p) => p.playing);
+  return (
+    <div className="pick-grid page-pad">
+      {songs.map((song) => (
+        <button key={song.id} className={`pick-row ${current === song.id ? 'playing' : ''}`} onClick={() => usePlayer.getState().playSong(song, songs)} onContextMenu={(e) => showSongMenu(e, song, { context: songs })}>
+          <span className="pick-cover">
+            <Artwork song={song} size={52} radius={8} />
+            <span className="pick-play"><Icon name={current === song.id && playing ? 'waveform' : 'play.fill'} size={16} /></span>
+          </span>
+          <span className="col grow" style={{ minWidth: 0, textAlign: 'left' }}>
+            <span className="truncate" style={{ fontWeight: 600 }}>{song.title}</span>
+            <span className="truncate caption secondary">{song.artist}</span>
+          </span>
+          <span className="caption tertiary mono-digits">{time(song.duration)}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -429,6 +457,7 @@ export function HomeView() {
   const gems = useMemo(() => rec.hiddenGems(), [Math.floor(lib.revision / 20)]);
   const revisit = useMemo(() => rec.revisitAlbums(), [Math.floor(lib.revision / 20)]);
   const ui = useUI.getState();
+  const wide = width >= 1060;
 
   const render = (section: HomeSection) => {
     switch (section) {
@@ -437,7 +466,7 @@ export function HomeView() {
       case 'quickPicks': return picks.length ? (
         <section>
           <div className="section-title"><h2 className="title2">{t('home_quick_picks')}</h2><button className="icon-btn" aria-label={t('home_refresh_picks')} onClick={() => setRefresh((r) => r + 1)}><Icon name="arrow.clockwise" size={18} /></button></div>
-          <SongRail songs={picks} width={L.song} />
+          {wide ? <QuickPickGrid songs={picks} /> : <SongRail songs={picks} width={L.song} />}
         </section>
       ) : null;
       case 'forYou': return <ForYou width={L.mix} />;
@@ -465,6 +494,27 @@ export function HomeView() {
       case 'favoriteAlbums': return <Shortcut title={t('library_favorite_albums')} icon="heart.fill" onClick={() => ui.push({ name: 'favoriteAlbums' })} />;
       default: return null;
     }
+  };
+
+  // Wide windows place related sections next to each other.
+  const pairable: HomeSection[] = ['listeningWeek', 'vibe', 'surprise', 'flow', 'upNext', 'playlists', 'favoriteAlbums'];
+  const blocks = (list: HomeSection[]) => {
+    const out: React.ReactNode[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], b = list[i + 1];
+      if (wide && b && ((a === 'nowPlaying' && b === 'quickAccess') || (a === 'quickAccess' && b === 'nowPlaying'))) {
+        out.push(<div className="home-duo page-pad">{render('nowPlaying') ?? <div />}<QuickAccess width={L.access} grid /></div>);
+        i++;
+        continue;
+      }
+      if (wide && b && pairable.includes(a) && pairable.includes(b)) {
+        const na = render(a), nb = render(b);
+        if (na && nb) { out.push(<div className="home-pair">{na}{nb}</div>); i++; continue; }
+      }
+      const node = render(a);
+      if (node) out.push(node);
+    }
+    return out;
   };
 
   return (
@@ -497,7 +547,7 @@ export function HomeView() {
           </div>
         )}
         <div className="col" style={{ gap: 26, marginTop: 6 }}>
-          {sections.map((s, i) => { const node = render(s); return node ? <div key={s} className="reveal" style={{ ['--i' as any]: Math.min(i + 1, 8) }}>{node}</div> : null; })}
+          {blocks(sections).map((node, i) => <div key={i} className="reveal" style={{ ['--i' as any]: Math.min(i + 1, 8) }}>{node}</div>)}
         </div>
       </Page>
     </div>

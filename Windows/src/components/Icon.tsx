@@ -39,6 +39,7 @@ const map: Record<string, Entry> = {
   'eye': [L.Eye], 'eye.slash': [L.EyeOff], 'arrow.uturn.backward': [L.Undo2], 'keyboard': [L.Keyboard], 'monitor': [L.Monitor],
   'cpu': [L.Cpu], 'bolt.fill': [L.Zap, true], 'lock.fill': [L.Lock, true], 'key.fill': [L.KeyRound], 'film': [L.Film],
   'rectangle.portrait.and.arrow.right': [L.LogOut], 'calendar': [L.Calendar], 'square.and.pencil': [L.SquarePen],
+  'iphone': [L.Smartphone], 'laptopcomputer.and.iphone': [L.MonitorSmartphone], 'qrcode': [L.QrCode], 'wifi': [L.Wifi],
   'music.mic': [L.MicVocal], 'radio': [L.Radio], 'flame.fill': [L.Flame, true], 'leaf.fill': [L.Leaf, true],
 };
 

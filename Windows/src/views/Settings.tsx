@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { AppInfo, BackupSummary, ToolStatus } from '../../shared/types';
 import { languages, setLanguage, t, useLanguage } from '../i18n';
 import { useSettings, accentPresets, allHomeSections, allTabs, eqFrequencies, eqPresets, tabSymbol, tabTitle, type EqPreset, type HomeSection, type Palette } from '../store/settings';
@@ -8,13 +8,42 @@ import { Page } from '../components/Page';
 import { Icon } from '../components/Icon';
 import { Cell, Group, Segmented, Slider, Spinner, Toggle } from '../components/controls';
 import { Glass } from '../components/glass/Glass';
-import { api, on } from '../lib/bridge';
+import { api, on, type LinkStatus } from '../lib/bridge';
 import { paletteBackground, useSystemDark } from '../lib/theme';
-import { dateString } from '../lib/format';
+import { dateString, relativeDate } from '../lib/format';
 
-const go = (page: SettingsPage) => useUI.getState().push({ name: 'settings', page });
+// On wide windows settings show the list and the chosen page side by side.
+const parentPage: Partial<Record<SettingsPage, SettingsPage>> = { appearance: 'customization', homeLayout: 'customization', tabBar: 'customization' };
+const SplitContext = createContext<{ open: (p: SettingsPage) => void; selected: SettingsPage } | null>(null);
+let splitOpen: ((p: SettingsPage) => void) | null = null;
+const go = (page: SettingsPage) => (splitOpen ? splitOpen(page) : useUI.getState().push({ name: 'settings', page }));
+
+function useWideWindow(min = 1080): boolean {
+  const [wide, setWide] = useState(window.innerWidth >= min);
+  useEffect(() => { const r = () => setWide(window.innerWidth >= min); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r); }, [min]);
+  return wide;
+}
 
 export function SettingsView({ inSheet }: { inSheet?: boolean }) {
+  const wide = useWideWindow();
+  const [selected, setSelected] = useState<SettingsPage>('audio');
+  useEffect(() => {
+    if (!wide) return;
+    splitOpen = setSelected;
+    return () => { if (splitOpen === setSelected) splitOpen = null; };
+  }, [wide]);
+  if (!wide) return <SettingsList />;
+  return (
+    <SplitContext.Provider value={{ open: setSelected, selected }}>
+      <div className="tab-page settings-split">
+        <div className="split-list"><SettingsList /></div>
+        <div className="split-detail" key={selected}><SettingsPageView page={selected} /></div>
+      </div>
+    </SplitContext.Provider>
+  );
+}
+
+function SettingsList() {
   useLanguage();
   const s = useSettings();
   const lib = useLibrary();
@@ -43,6 +72,7 @@ export function SettingsView({ inSheet }: { inSheet?: boolean }) {
           <Cell icon="slider.horizontal.3" color="#ff9f0a" title={t('ai_settings')} chevron onClick={() => go('ai')} />
         </Group>
         <Group title={t('settingsview_connections')}>
+          <Cell icon="laptopcomputer.and.iphone" color="#0a84ff" title={t('win_link_title')} subtitle={t('win_link_subtitle')} chevron onClick={() => go('link')} />
           <Cell icon="text.quote" color="#30b0c7" title={t('settingsview_lyrics_services')} subtitle={t('settingsview_lyrics_services_detail')} chevron onClick={() => go('lyrics')} />
           <Cell icon="externaldrive" color="#5e5ce6" title={t('settings_backup_title')} subtitle={t('settings_backup_detail')} chevron onClick={() => go('backup')} />
           <Cell icon="folder" color="#64d2ff" title={t('win_storage')} subtitle={info?.musicFolder} chevron onClick={() => go('storage')} />
@@ -82,12 +112,19 @@ export function SettingsPageView({ page }: { page: SettingsPage }) {
     case 'developer': return <DeveloperSettings />;
     case 'storage': return <StorageSettings />;
     case 'ai': return <AISettings />;
+    case 'link': return <LinkSettings />;
     default: return <SettingsView />;
   }
 }
 
 function Sub({ title, children }: { title: string; children: React.ReactNode }) {
   useLanguage();
+  const split = useContext(SplitContext);
+  if (split) {
+    // Inside the split view: a back button only for pages one level deeper.
+    const parent = parentPage[split.selected];
+    return <Page title={title} back={!!parent} onBack={parent ? () => split.open(parent) : undefined}><div className="settings-col page-pad">{children}</div></Page>;
+  }
   return <Page title={title} back><div className="settings-col page-pad">{children}</div></Page>;
 }
 
@@ -526,6 +563,75 @@ function AISettings() {
         {s.aiProvider === 'custom' && <div className="cell"><input className="field" placeholder={t('ai_server_url')} value={s.aiBaseURL} onChange={(e) => s.set({ aiBaseURL: e.target.value.trim() })} /></div>}
         <div className="cell"><input className="field" placeholder={t('ai_model')} value={s.aiModel} onChange={(e) => s.set({ aiModel: e.target.value.trim() })} /></div>
         <div className="cell"><input className="field" type="password" placeholder={t('ai_key')} value={s.aiKey} onChange={(e) => s.set({ aiKey: e.target.value.trim() })} /></div>
+      </Group>
+    </Sub>
+  );
+}
+
+// MARK: Echo Link (phone ↔ PC)
+
+function LinkSettings() {
+  const [status, setStatus] = useState<LinkStatus | null>(null);
+  const [mode, setMode] = useState<'app' | 'web'>('app');
+  const [name, setName] = useState('');
+  useEffect(() => {
+    const refresh = () => void api.link.status().then((s) => { setStatus(s); setName((n) => n || s.name); });
+    refresh();
+    const off = on('link:changed', refresh);
+    const id = window.setInterval(refresh, 8000);
+    return () => { off(); window.clearInterval(id); };
+  }, []);
+  if (!status) return <Sub title={t('win_link_title')}><div className="empty"><Spinner /></div></Sub>;
+  const features = ['to_phone', 'to_pc', 'lists', 'remote', 'handoff'];
+  return (
+    <Sub title={t('win_link_title')}>
+      <div className="row gap16" style={{ padding: '0 4px 24px' }}>
+        <span className="cell-icon" style={{ width: 60, height: 60, borderRadius: 18, background: 'rgba(10,132,255,0.14)', color: '#0a84ff' }}><Icon name="laptopcomputer.and.iphone" size={30} /></span>
+        <div className="col gap4"><span className="title2">{t('win_link_intro_title')}</span><span className="subhead secondary">{t('win_link_intro_detail')}</span></div>
+      </div>
+      <Group footer={t('win_link_enable_detail')}>
+        <Cell icon="wifi" color="#0a84ff" title={t('win_link_enable')} subtitle={status.enabled ? (status.running ? t('win_link_running') : t('win_link_starting')) : undefined}>
+          <Toggle on={status.enabled} onChange={async (v) => setStatus(await api.link.setEnabled(v))} />
+        </Cell>
+      </Group>
+      {status.enabled && (
+        <>
+          <Group title={t('win_link_connect')}>
+            <div className="link-pair">
+              <Segmented value={mode} onChange={setMode} options={[{ value: 'app', label: t('win_link_mode_app') }, { value: 'web', label: t('win_link_mode_web') }]} />
+              <div className="link-pair-body">
+                {(mode === 'app' ? status.appQR : status.webQR)
+                  ? <img className="link-qr" src={mode === 'app' ? status.appQR : status.webQR} alt="QR" />
+                  : <div className="link-qr center secondary caption">{t('win_link_no_network')}</div>}
+                <div className="col gap10" style={{ minWidth: 0 }}>
+                  <span className="secondary subhead" style={{ lineHeight: 1.45 }}>{t(mode === 'app' ? 'win_link_steps_app' : 'win_link_steps_web')}</span>
+                  <div>
+                    <div className="caption secondary">{t('win_link_code')}</div>
+                    <div className="link-code mono-digits">{status.code.slice(0, 3)} {status.code.slice(3)}</div>
+                  </div>
+                  <div>
+                    <div className="caption secondary">{t('win_link_address')}</div>
+                    {status.addresses.length ? status.addresses.map((a) => <div key={a} className="mono-digits" style={{ fontWeight: 600, userSelect: 'text' }}>{mode === 'web' ? `http://${a}` : a}</div>) : <div className="secondary">—</div>}
+                  </div>
+                  <button className="btn btn-small" style={{ alignSelf: 'flex-start' }} onClick={async () => setStatus(await api.link.renew())}><Icon name="arrow.clockwise" size={14} />{t('win_link_new_code')}</button>
+                </div>
+              </div>
+            </div>
+          </Group>
+          <Group title={t('win_link_devices')} footer={t('win_link_devices_detail')}>
+            {status.devices.length ? status.devices.map((d) => (
+              <Cell key={d.id} icon="iphone" color="#30d158" title={d.name} subtitle={t('win_link_last_seen', relativeDate(d.lastSeen))}>
+                <button className="btn btn-small btn-destructive" onClick={async () => setStatus(await api.link.forget(d.id))}>{t('win_link_forget')}</button>
+              </Cell>
+            )) : <div className="cell secondary">{t('win_link_no_devices')}</div>}
+          </Group>
+          <Group title={t('win_link_pc_name')}>
+            <div className="cell"><input className="field" value={name} onChange={(e) => setName(e.target.value)} onBlur={async () => setStatus(await api.link.rename(name))} /></div>
+          </Group>
+        </>
+      )}
+      <Group title={t('win_link_features')}>
+        {features.map((f) => <Cell key={f} icon={f === 'remote' ? 'slider.horizontal.3' : f === 'handoff' ? 'airplay.audio' : f === 'lists' ? 'music.note.list' : 'arrow.up.arrow.down'} color="#0a84ff" title={t('win_link_feature_' + f)} subtitle={t('win_link_feature_' + f + '_detail')} />)}
       </Group>
     </Sub>
   );

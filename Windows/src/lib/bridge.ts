@@ -12,6 +12,12 @@ interface Bridge {
 
 declare global { interface Window { echo?: Bridge } }
 
+export interface LinkStatus {
+  enabled: boolean; running: boolean; port: number; code: string; name: string; addresses: string[];
+  devices: { id: string; name: string; pairedAt: number; lastSeen: number }[];
+  appLink: string; webLink: string; appQR: string; webQR: string;
+}
+
 /** A stand-in when the interface runs in a plain browser (design previews, tests). */
 const memory = new Map<string, unknown>();
 const fallback: Bridge = {
@@ -88,6 +94,14 @@ export const api = {
     claim: (ids?: string[]) => invoke<Record<string, Song>>('fetch:claim', ids),
     settings: () => invoke<FetchSettings>('fetch:settings'),
     setSettings: (s: Partial<FetchSettings>) => invoke<FetchSettings>('fetch:set-settings', s),
+  },
+  link: {
+    status: () => invoke<LinkStatus>('link:status'),
+    setEnabled: (on: boolean) => invoke<LinkStatus>('link:set-enabled', on),
+    renew: () => invoke<LinkStatus>('link:renew'),
+    forget: (id: string) => invoke<LinkStatus>('link:forget', id),
+    rename: (name: string) => invoke<LinkStatus>('link:rename', name),
+    player: (snapshot: unknown) => invoke<void>('link:player', snapshot),
   },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: { find: (q: { title: string; artist: string; album?: string; duration?: number }) => invoke<LyricsResult | null>('lyrics:find', q) },
