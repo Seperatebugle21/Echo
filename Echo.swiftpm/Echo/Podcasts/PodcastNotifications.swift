@@ -16,6 +16,18 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
     private(set) var busy: Set<Int> = []
     var errorKey: String?
     var permissionDenied = false
+    /// Set after following a show while iOS Background App Refresh is off for Echo.
+    var backgroundRefreshOff = false
+    /// When iOS last woke Echo to check feeds while the app was closed.
+    var lastBackgroundCheck: Date? { UserDefaults.standard.object(forKey: Self.lastBackgroundCheckKey) as? Date }
+    static let lastBackgroundCheckKey = "podcastLastBackgroundCheck"
+    /// How often Echo asks iOS to wake it. iOS decides the exact moment; it never wakes apps earlier
+    /// and may wait longer when the phone is in Low Power Mode or Echo is rarely used.
+    static let refreshInterval: TimeInterval = 15 * 60
+    static let processingInterval: TimeInterval = 60 * 60
+    /// Even with nothing scheduled in between, a show is never left unchecked longer than this
+    /// when Echo gets background time (for example while music plays).
+    static let maximumAge: TimeInterval = 6 * 3600
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var ingesting: Set<Int> = []
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
@@ -35,12 +47,15 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
         for (identifier, budget) in [(Self.taskID, 25.0), (Self.processingTaskID, 120.0)] {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
                 Task { @MainActor in
+                    // Ask for the next wake-up first, so a run that iOS cuts short still leaves one.
+                    self.schedule()
                     let work = Task { await self.refresh(force: true) }
                     // App refresh gets about 30 seconds; finish cleanly before iOS stops the app.
                     let deadline = Task { try await Task.sleep(for: .seconds(budget)); work.cancel() }
                     task.expirationHandler = { work.cancel() }
                     await work.value
                     deadline.cancel()
+                    if !work.isCancelled { UserDefaults.standard.set(Date(), forKey: Self.lastBackgroundCheckKey) }
                     task.setTaskCompleted(success: !work.isCancelled)
                     self.schedule()
                 }
@@ -50,16 +65,33 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
         checkWhileRunningInBackground()
     }
     func schedule() {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.processingTaskID)
-        guard !follows.isEmpty else { return }
+        guard !follows.isEmpty else {
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.processingTaskID)
+            return
+        }
+        // Submitting again replaces the pending request with the same identifier.
+        scheduleError = nil
         let refresh = BGAppRefreshTaskRequest(identifier: Self.taskID)
-        refresh.earliestBeginDate = Date().addingTimeInterval(15 * 60)
-        try? BGTaskScheduler.shared.submit(refresh)
+        refresh.earliestBeginDate = Date().addingTimeInterval(Self.refreshInterval)
+        do { try BGTaskScheduler.shared.submit(refresh) } catch { scheduleError = "\(error)" }
         let processing = BGProcessingTaskRequest(identifier: Self.processingTaskID)
         processing.requiresNetworkConnectivity = true
-        processing.earliestBeginDate = Date().addingTimeInterval(60 * 60)
-        try? BGTaskScheduler.shared.submit(processing)
+        processing.earliestBeginDate = Date().addingTimeInterval(Self.processingInterval)
+        do { try BGTaskScheduler.shared.submit(processing) } catch { scheduleError = "\(error)" }
+    }
+    /// Shown in Developer settings, to see why iOS would never wake Echo.
+    @ObservationIgnored private(set) var scheduleError: String?
+    var backgroundStatus: String {
+        let refresh: String
+        switch UIApplication.shared.backgroundRefreshStatus {
+        case .available: refresh = ProcessInfo.processInfo.isLowPowerModeEnabled ? "Low Power Mode" : "On"
+        case .denied: refresh = "Background App Refresh off"
+        case .restricted: refresh = "Restricted"
+        @unknown default: refresh = "Unknown"
+        }
+        let last = lastBackgroundCheck.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "never"
+        return "\(follows.count) followed · \(refresh) · last background check: \(last)" + (scheduleError.map { " · \($0)" } ?? "")
     }
     /// Background audio keeps Echo running; use that time instead of waiting for iOS to wake it.
     private func checkWhileRunningInBackground() {
@@ -67,6 +99,7 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
             while true {
                 do { try await Task.sleep(for: .seconds(20 * 60)) } catch { return }
                 if UIApplication.shared.applicationState == .background { await refresh() }
+                else if follows.values.contains(where: { Date().timeIntervalSince($0.lastChecked) >= Self.maximumAge }) { await refresh() }
             }
         }
     }
@@ -95,16 +128,26 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
                 knownIDs: Set(feed.episodes.filter { ($0.published ?? now) <= now }.map(\.id)), lastChecked: now)
             persist()
             schedule()
+            // Without Background App Refresh iOS never wakes Echo, so new episodes only show up when it opens.
+            if UIApplication.shared.backgroundRefreshStatus != .available { backgroundRefreshOff = true }
         } catch { if !Task.isCancelled { errorKey = "podcast_notifications_error" } }
     }
     func refresh(force: Bool = false) async {
-        guard !refreshing, !follows.isEmpty else { return }
+        // When iOS wakes Echo for a background check, the launch check may already be running.
+        // Wait for it instead of returning at once: reporting the background task as finished
+        // early lets iOS suspend Echo before the feeds are checked and the notification is sent.
+        while refreshing {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        guard !follows.isEmpty else { return }
         refreshing = true
         defer { refreshing = false; schedule() }
         let permission = await center.notificationSettings()
         guard [.authorized, .provisional, .ephemeral].contains(permission.authorizationStatus) else { return }
+        // Background runs check everything not checked in the last few minutes.
+        let minimumAge: TimeInterval = force ? 5 * 60 : 3600
         let due = Array(follows.values).sorted(by: { $0.lastChecked < $1.lastChecked }).filter {
-            !busy.contains($0.show.id) && (force || Date().timeIntervalSince($0.lastChecked) >= 3600)
+            !busy.contains($0.show.id) && Date().timeIntervalSince($0.lastChecked) >= minimumAge
         }
         busy.formUnion(due.map(\.show.id))
         defer { busy.subtract(due.map(\.show.id)) }

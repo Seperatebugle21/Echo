@@ -51990,76 +51990,76 @@
     "lyrics_missing_key" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add an API key for this source in Settings → Lyrics services. Your current lyrics have been kept."
-          }
-        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voeg een API-sleutel voor deze bron toe via Instellingen → Lyricsdiensten. Je huidige lyrics zijn behouden."
+            "value" : "Voeg een Musixmatch-token of API-sleutel toe via Instellingen → Songtekstdiensten. Je huidige lyrics zijn behouden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a Musixmatch token or API key in Settings → Lyrics services. Your current lyrics have been kept."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoutez une clé API pour cette source dans Réglages → Services de paroles. Vos paroles actuelles sont conservées."
+            "value" : "Ajoutez un jeton ou une clé API Musixmatch dans Réglages → Services de paroles. Vos paroles actuelles ont été conservées."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Füge unter Einstellungen → Songtextdienste einen API-Schlüssel für diese Quelle hinzu. Der aktuelle Songtext bleibt erhalten."
+            "value" : "Füge in Einstellungen → Songtext-Dienste ein Musixmatch-Token oder einen API-Schlüssel hinzu. Deine aktuellen Songtexte wurden behalten."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añade una clave de API para esta fuente en Ajustes → Servicios de letras. Se ha conservado tu letra actual."
+            "value" : "Añade un token o clave de API de Musixmatch en Ajustes → Servicios de letras. Se han conservado tus letras actuales."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aggiungi una chiave API per questa fonte in Impostazioni → Servizi testi. Il testo attuale è stato mantenuto."
+            "value" : "Aggiungi un token o una chiave API Musixmatch in Impostazioni → Servizi testi. I testi attuali sono stati mantenuti."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adiciona uma chave de API para esta fonte em Definições → Serviços de letras. A letra atual foi mantida."
+            "value" : "Adicione um token ou chave de API do Musixmatch em Definições → Serviços de letras. As suas letras atuais foram mantidas."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dodaj klucz API dla tego źródła w Ustawienia → Usługi tekstów. Bieżący tekst został zachowany."
+            "value" : "Dodaj token lub klucz API Musixmatch w Ustawienia → Usługi tekstów. Obecne teksty zostały zachowane."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ayarlar → Şarkı sözü hizmetleri bölümünde bu kaynak için bir API anahtarı ekle. Mevcut sözlerin korundu."
+            "value" : "Ayarlar → Şarkı sözü hizmetleri bölümünden bir Musixmatch belirteci veya API anahtarı ekle. Mevcut şarkı sözlerin korundu."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 → 歌詞サービス で、このソースのAPIキーを追加してください。現在の歌詞はそのまま残っています。"
+            "value" : "設定 → 歌詞サービスで Musixmatch のトークンまたは API キーを追加してください。現在の歌詞はそのまま残っています。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정 → 가사 서비스에서 이 소스의 API 키를 추가하세요. 현재 가사는 유지되었습니다."
+            "value" : "설정 → 가사 서비스에서 Musixmatch 토큰 또는 API 키를 추가하세요. 현재 가사는 유지되었습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“设置 → 歌词服务”中为此来源添加 API 密钥。当前歌词已保留。"
+            "value" : "请在“设置 → 歌词服务”中添加 Musixmatch 令牌或 API 密钥。当前歌词已保留。"
           }
         }
       }
@@ -64312,77 +64312,78 @@
       }
     },
     "settings.genius.footer" : {
+      "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter your Genius or Musixmatch API keys to search via these services as well. If left empty, only LRCLIB will be used to fetch lyrics."
-          }
-        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voer je Genius- of Musixmatch-API-sleutels in om ook via deze diensten te zoeken. Als je deze leeg laat, wordt alleen LRCLIB gebruikt om songteksten op te halen."
+            "value" : "Genius werkt zonder token via de openbare zoekfunctie; de volledige songtekst komt van de Genius-pagina. Voeg alleen je eigen API-token toe als je liever de officiële API gebruikt. LRCLIB heeft geen account nodig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genius works without a token through its public search; the full lyrics come from the Genius page. Add your own API token only if you prefer the official API. LRCLIB needs no account."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entrez vos clés d'accès API Genius ou Musixmatch pour rechercher également via ces services. Si vous laissez ces champs vides, seul LRCLIB sera utilisé pour récupérer les paroles."
+            "value" : "Genius fonctionne sans jeton grâce à sa recherche publique ; les paroles complètes viennent de la page Genius. Ajoutez votre propre jeton API seulement si vous préférez l'API officielle. LRCLIB ne nécessite aucun compte."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geben Sie Ihre Genius- oder Musixmatch-API-Schlüssel ein, um auch über diese Dienste zu suchen. Wenn diese Felder leer bleiben, wird nur LRCLIB verwendet, um Songtexte abzurufen."
+            "value" : "Genius funktioniert ohne Token über die öffentliche Suche; der vollständige Songtext kommt von der Genius-Seite. Füge nur dann ein eigenes API-Token hinzu, wenn du die offizielle API bevorzugst. LRCLIB braucht kein Konto."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduce tus claves de API de Genius o Musixmatch para buscar también con estos servicios. Si lo dejas vacío, solo se usará LRCLIB para obtener letras."
+            "value" : "Genius funciona sin token mediante su búsqueda pública; la letra completa viene de la página de Genius. Añade tu propio token de API solo si prefieres la API oficial. LRCLIB no necesita cuenta."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inserisci le chiavi API di Genius o Musixmatch per cercare anche con questi servizi. Se lasci vuoto, per i testi verrà usato solo LRCLIB."
+            "value" : "Genius funziona senza token tramite la ricerca pubblica; il testo completo arriva dalla pagina Genius. Aggiungi un tuo token API solo se preferisci l'API ufficiale. LRCLIB non richiede un account."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduz as tuas chaves de API do Genius ou do Musixmatch para pesquisar também com estes serviços. Se ficar vazio, só o LRCLIB será usado para obter letras."
+            "value" : "O Genius funciona sem token através da pesquisa pública; a letra completa vem da página do Genius. Adicione o seu próprio token de API apenas se preferir a API oficial. O LRCLIB não precisa de conta."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wpisz klucze API Genius lub Musixmatch, aby wyszukiwać również przez te usługi. Jeśli pozostawisz puste, teksty będą pobierane tylko z LRCLIB."
+            "value" : "Genius działa bez tokenu dzięki publicznej wyszukiwarce; pełny tekst pochodzi ze strony Genius. Dodaj własny token API tylko wtedy, gdy wolisz oficjalne API. LRCLIB nie wymaga konta."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu hizmetlerle de arama yapmak için Genius veya Musixmatch API anahtarlarını gir. Boş bırakılırsa sözler yalnızca LRCLIB’den alınır."
+            "value" : "Genius, herkese açık araması sayesinde belirteç olmadan çalışır; tam şarkı sözleri Genius sayfasından gelir. Resmî API'yi tercih ediyorsan kendi API belirtecini ekle. LRCLIB hesap gerektirmez."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GeniusまたはMusixmatchのAPIキーを入力すると、これらのサービスでも検索できます。空欄の場合は、歌詞の取得にLRCLIBのみを使用します。"
+            "value" : "Genius は公開検索を使うためトークンなしで動作し、歌詞全文は Genius のページから取得します。公式 API を使いたい場合のみ自分の API トークンを追加してください。LRCLIB はアカウント不要です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Genius 또는 Musixmatch API 키를 입력하면 이 서비스로도 검색합니다. 비워 두면 가사는 LRCLIB에서만 가져옵니다."
+            "value" : "Genius는 공개 검색을 통해 토큰 없이 작동하며 전체 가사는 Genius 페이지에서 가져옵니다. 공식 API를 원할 때만 직접 API 토큰을 추가하세요. LRCLIB는 계정이 필요 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "输入 Genius 或 Musixmatch 的 API 密钥，以便同时通过这些服务搜索。如果留空，将仅使用 LRCLIB 获取歌词。"
+            "value" : "Genius 通过公开搜索即可在无令牌时使用，完整歌词来自 Genius 页面。只有在你更想使用官方 API 时才需要添加自己的 API 令牌。LRCLIB 无需账户。"
           }
         }
       }
@@ -100265,6 +100266,930 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Herhaal"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_token" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch-gebruikerstoken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch user token"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeton utilisateur Musixmatch"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch-Benutzertoken"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token de usuario de Musixmatch"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token utente Musixmatch"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token de utilizador do Musixmatch"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token użytkownika Musixmatch"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch kullanıcı belirteci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch ユーザートークン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch 사용자 토큰"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch 用户令牌"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_token_placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plak je token of debug-info"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste your token or debug info"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collez votre jeton ou les infos de débogage"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token oder Debug-Info einfügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pega tu token o la información de depuración"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incolla il token o le info di debug"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cole o seu token ou as informações de depuração"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wklej token lub informacje debugowania"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belirtecini veya hata ayıklama bilgisini yapıştır"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トークンまたはデバッグ情報を貼り付け"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "토큰 또는 디버그 정보 붙여넣기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴你的令牌或调试信息"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_generate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token genereren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate token"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Générer un jeton"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token erzeugen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generar token"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genera token"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerar token"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wygeneruj token"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belirteç oluştur"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トークンを生成"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "토큰 생성"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成令牌"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_generating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genereren…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generating…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Génération…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird erzeugt…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generando…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generazione…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A gerar…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generowanie…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oluşturuluyor…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "생성 중…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在生成…"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_generated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo heeft dit token aangemaakt en vernieuwt het als dat nodig is."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo made this token and renews it when needed."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo a créé ce jeton et le renouvelle si nécessaire."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo hat dieses Token erzeugt und erneuert es bei Bedarf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo creó este token y lo renueva cuando hace falta."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo ha creato questo token e lo rinnova quando serve."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Echo criou este token e renova-o quando necessário."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo utworzyło ten token i odnawia go w razie potrzeby."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu belirteci Echo oluşturdu ve gerektiğinde yeniler."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このトークンは Echo が作成し、必要に応じて更新します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo가 이 토큰을 만들었으며 필요할 때 갱신합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此令牌由 Echo 生成，需要时会自动更新。"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je eigen token wordt gebruikt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own token is used."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre propre jeton est utilisé."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein eigenes Token wird verwendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usa tu propio token."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viene usato il tuo token."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "É usado o seu próprio token."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używany jest Twój własny token."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kendi belirtecin kullanılıyor."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのトークンを使用しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "직접 입력한 토큰을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用你自己的令牌。"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit lijkt geen Musixmatch-token."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This doesn't look like a Musixmatch token."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cela ne ressemble pas à un jeton Musixmatch."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das sieht nicht wie ein Musixmatch-Token aus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto no parece un token de Musixmatch."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non sembra un token Musixmatch."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto não parece um token do Musixmatch."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To nie wygląda na token Musixmatch."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bir Musixmatch belirtecine benzemiyor."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch のトークンではないようです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch 토큰이 아닌 것 같습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这看起来不像 Musixmatch 令牌。"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_generate_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch gaf nu geen token. Probeer het over een paar minuten opnieuw, of plak je eigen token."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch didn't give a token right now. Try again in a few minutes, or paste your own token."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch n'a pas fourni de jeton pour l'instant. Réessayez dans quelques minutes ou collez votre propre jeton."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch hat gerade kein Token ausgegeben. Versuche es in ein paar Minuten erneut oder füge dein eigenes Token ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch no ha dado un token ahora. Vuelve a intentarlo en unos minutos o pega tu propio token."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch non ha fornito un token. Riprova tra qualche minuto o incolla il tuo token."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Musixmatch não deu um token agora. Tente novamente daqui a alguns minutos ou cole o seu próprio token."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch nie wydał teraz tokenu. Spróbuj ponownie za kilka minut lub wklej własny token."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch şu anda belirteç vermedi. Birkaç dakika sonra tekrar dene veya kendi belirtecini yapıştır."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch からトークンを取得できませんでした。数分後にもう一度試すか、自分のトークンを貼り付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금은 Musixmatch에서 토큰을 받지 못했습니다. 몇 분 후 다시 시도하거나 직접 토큰을 붙여넣으세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musixmatch 暂时没有提供令牌。请几分钟后重试，或粘贴你自己的令牌。"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token verwijderen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove token"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le jeton"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token entfernen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar token"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi token"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover token"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuń token"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belirteci kaldır"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トークンを削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "토큰 삭제"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除令牌"
+          }
+        }
+      }
+    },
+    "settingsview_musixmatch_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met een gebruikerstoken krijg je volledige, meelopende songteksten van Musixmatch, net als bij EeveeSpotify. Plak je eigen token (of de debug-info uit de Musixmatch-app), of laat Echo een anoniem token genereren. De API-sleutel hieronder is optioneel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a user token you get full, time-synced lyrics from Musixmatch, just like EeveeSpotify. Paste your own token (or the debug info from the Musixmatch app), or let Echo generate an anonymous one. The API key below is optional."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un jeton utilisateur, vous obtenez des paroles complètes et synchronisées de Musixmatch, comme avec EeveeSpotify. Collez votre propre jeton (ou les infos de débogage de l'app Musixmatch) ou laissez Echo en générer un anonyme. La clé API ci-dessous est facultative."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einem Benutzertoken bekommst du vollständige, synchronisierte Songtexte von Musixmatch, genau wie bei EeveeSpotify. Füge dein eigenes Token (oder die Debug-Info aus der Musixmatch-App) ein oder lass Echo ein anonymes erzeugen. Der API-Schlüssel unten ist optional."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con un token de usuario obtienes letras completas y sincronizadas de Musixmatch, igual que en EeveeSpotify. Pega tu propio token (o la información de depuración de la app de Musixmatch) o deja que Echo genere uno anónimo. La clave de API de abajo es opcional."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con un token utente ottieni testi completi e sincronizzati da Musixmatch, proprio come EeveeSpotify. Incolla il tuo token (o le info di debug dell'app Musixmatch) oppure lascia che Echo ne generi uno anonimo. La chiave API qui sotto è facoltativa."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com um token de utilizador obtém letras completas e sincronizadas do Musixmatch, tal como no EeveeSpotify. Cole o seu próprio token (ou as informações de depuração da app Musixmatch) ou deixe o Echo gerar um anónimo. A chave de API abaixo é opcional."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z tokenem użytkownika dostajesz pełne, zsynchronizowane teksty z Musixmatch, tak jak w EeveeSpotify. Wklej własny token (lub informacje debugowania z aplikacji Musixmatch) albo pozwól Echo wygenerować anonimowy. Klucz API poniżej jest opcjonalny."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kullanıcı belirteciyle Musixmatch'ten EeveeSpotify'daki gibi tam ve senkronize şarkı sözleri alırsın. Kendi belirtecini (veya Musixmatch uygulamasındaki hata ayıklama bilgisini) yapıştır ya da Echo'nun anonim bir belirteç oluşturmasına izin ver. Aşağıdaki API anahtarı isteğe bağlıdır."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザートークンがあれば、EeveeSpotify と同じように Musixmatch から全文の同期歌詞を取得できます。自分のトークン（または Musixmatch アプリのデバッグ情報）を貼り付けるか、Echo に匿名トークンを生成させてください。下の API キーは任意です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 토큰이 있으면 EeveeSpotify처럼 Musixmatch에서 전체 동기화 가사를 받을 수 있습니다. 직접 토큰(또는 Musixmatch 앱의 디버그 정보)을 붙여넣거나 Echo가 익명 토큰을 생성하게 하세요. 아래 API 키는 선택 사항입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有了用户令牌，就能像 EeveeSpotify 一样从 Musixmatch 获取完整的同步歌词。粘贴你自己的令牌（或 Musixmatch 应用中的调试信息），或让 Echo 生成一个匿名令牌。下方的 API 密钥为可选项。"
+          }
+        }
+      }
+    },
+    "podcast_background_refresh_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achtergrondverversing staat uit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background App Refresh is off"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'actualisation en arrière-plan est désactivée"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hintergrundaktualisierung ist aus"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La actualización en segundo plano está desactivada"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'aggiornamento in background è disattivato"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A atualização em segundo plano está desativada"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odświeżanie w tle jest wyłączone"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arka Planda Yenileme kapalı"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appのバックグラウンド更新がオフです"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백그라운드 앱 새로 고침이 꺼져 있음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台 App 刷新已关闭"
+          }
+        }
+      }
+    },
+    "podcast_background_refresh_off_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zonder achtergrondverversing kan iOS Echo niet wekken om naar nieuwe afleveringen te zoeken terwijl de app dicht is, dus krijg je pas een melding als je Echo opent. Zet Achtergrondverversing voor Echo aan in Instellingen, en veeg Echo niet weg in de appkiezer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without it, iOS can't wake Echo to look for new episodes while the app is closed, so you only get notified when you open Echo. Turn on Background App Refresh for Echo in Settings, and don't swipe Echo away in the app switcher."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans elle, iOS ne peut pas réveiller Echo pour chercher de nouveaux épisodes quand l'app est fermée : vous n'êtes averti qu'en ouvrant Echo. Activez l'actualisation en arrière-plan pour Echo dans Réglages et ne fermez pas Echo depuis le sélecteur d'apps."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne sie kann iOS Echo nicht wecken, um bei geschlossener App nach neuen Folgen zu suchen. Du wirst dann erst benachrichtigt, wenn du Echo öffnest. Aktiviere die Hintergrundaktualisierung für Echo in den Einstellungen und wische Echo nicht im App-Umschalter weg."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin ella, iOS no puede despertar a Echo para buscar episodios nuevos con la app cerrada, así que solo recibes el aviso al abrir Echo. Activa la actualización en segundo plano para Echo en Ajustes y no cierres Echo desde el selector de apps."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senza di esso, iOS non può riattivare Echo per cercare nuovi episodi ad app chiusa, quindi ricevi la notifica solo aprendo Echo. Attiva l'aggiornamento in background per Echo in Impostazioni e non chiudere Echo dal selettore app."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem ela, o iOS não consegue acordar o Echo para procurar novos episódios com a app fechada, por isso só recebe a notificação ao abrir o Echo. Ative a atualização em segundo plano para o Echo nas Definições e não feche o Echo no seletor de apps."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez tego iOS nie może wybudzić Echo, by szukać nowych odcinków przy zamkniętej aplikacji, więc powiadomienie pojawi się dopiero po otwarciu Echo. Włącz odświeżanie w tle dla Echo w Ustawieniach i nie zamykaj Echo w przełączniku aplikacji."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu olmadan iOS, uygulama kapalıyken yeni bölümleri aramak için Echo'yu uyandıramaz; bildirimi ancak Echo'yu açtığında alırsın. Ayarlar'dan Echo için Arka Planda Yenileme'yi aç ve Echo'yu uygulama değiştiriciden kaydırıp kapatma."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフのままだと、Echo を閉じている間に iOS が新しいエピソードを確認するため Echo を起動できず、通知は Echo を開いたときにしか届きません。設定で Echo の「Appのバックグラウンド更新」をオンにし、Appスイッチャーで Echo を上にスワイプして終了しないでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기능이 꺼져 있으면 앱이 닫혀 있을 때 iOS가 Echo를 깨워 새 에피소드를 확인할 수 없어 Echo를 열 때만 알림을 받습니다. 설정에서 Echo의 백그라운드 앱 새로 고침을 켜고, 앱 전환기에서 Echo를 쓸어 올려 닫지 마세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后，iOS 无法在 App 关闭时唤醒 Echo 检查新单集，你只会在打开 Echo 时收到通知。请在“设置”中为 Echo 打开“后台 App 刷新”，并且不要在 App 切换器中划掉 Echo。"
           }
         }
       }

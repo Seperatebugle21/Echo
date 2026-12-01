@@ -135,3 +135,62 @@ test('Podcasts: RSS feed with enclosures, durations and transcripts', async () =
     assert.equal(feed.episodes[0].id, '42:ep2');
   } finally { server.close(); }
 });
+
+test('Lyrics: Musixmatch user token, renewal and Genius without a token', async () => {
+  process.env.ECHO_TEST_USER_DATA = fs.mkdtempSync(path.join(tmp, 'userdata-'));
+  // Not load(): src/lib/lyrics.ts has the same file name and is already cached.
+  const out = path.join(tmp, 'electron-lyrics.cjs');
+  await bundle('electron/lyrics.ts', out);
+  const lyrics = require(out);
+  const token = 'a1'.repeat(27), renewed = 'b'.repeat(54);
+  assert.equal(lyrics.extractMusixmatchToken(`  ${token} `), token);
+  assert.equal(lyrics.extractMusixmatchToken(`---- Debug Info ----\n[UserToken]: ${token}\n[Device]: iPhone`), token);
+  assert.equal(lyrics.extractMusixmatchToken('not a token'), null);
+  assert.equal(lyrics.musixmatchLRC('[{"text":"One","time":{"total":1.5}},{"text":"Two","time":{"total":62.25}}]'), '[00:01.50]One\n[01:02.25]Two');
+
+  const dataDir = path.join(process.env.ECHO_TEST_USER_DATA, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ musixmatchUserToken: token, musixmatchTokenGenerated: true }));
+  const macro = { message: { header: { status_code: 200 }, body: { macro_calls: {
+    'matcher.track.get': { message: { header: { status_code: 200 }, body: { track: { track_name: 'Paper Lantern', artist_name: 'Example', track_length: 180, instrumental: 0 } } } },
+    'track.lyrics.get': { message: { header: { status_code: 404 }, body: '' } },
+    'track.subtitles.get': { message: { header: { status_code: 200 }, body: { subtitle_list: [{ subtitle: { subtitle_body: '[{"text":"One","time":{"total":1.5}}]' } }] } } },
+  } } } };
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    seen.push(u.host + u.pathname);
+    const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (u.host === 'lrclib.net') return new Response('[]', { status: u.pathname.endsWith('/get') ? 404 : 200 });
+    if (u.pathname === '/ws/1.1/token.get') return json({ message: { header: { status_code: 200 }, body: { user_token: renewed } } });
+    if (u.pathname === '/ws/1.1/macro.subtitles.get') {
+      return u.searchParams.get('usertoken') === renewed ? json(macro) : json({ message: { header: { status_code: 401 }, body: '' } });
+    }
+    return new Response('', { status: 404 });
+  };
+  try {
+    const result = await lyrics.find({ title: 'Paper Lantern', artist: 'Example', duration: 180 });
+    assert.equal(result?.source, 'Musixmatch');
+    assert.equal(result?.synced, '[00:01.50]One');
+    assert.ok(seen.includes('apic.musixmatch.com/ws/1.1/token.get'), 'expired generated token renewed');
+
+    // Genius without a token: public search, then the song page.
+    fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({}));
+    globalThis.fetch = async (url, init) => {
+      const u = new URL(String(url));
+      assert.equal(new Headers(init?.headers).get('Authorization'), null);
+      if (u.host === 'lrclib.net') return new Response('[]', { status: u.pathname.endsWith('/get') ? 404 : 200 });
+      if (u.host === 'genius.com' && u.pathname === '/api/search/song') {
+        return new Response(JSON.stringify({ response: { sections: [{ hits: [{ type: 'song', result: { url: 'https://genius.com/example-lyrics' } }] }] } }), { status: 200 });
+      }
+      if (u.href === 'https://genius.com/example-lyrics') return new Response('<div data-lyrics-container="true">Line one<br>Line two</div><div></div>', { status: 200 });
+      return new Response('', { status: 404 });
+    };
+    const genius = await lyrics.find({ title: 'Paper Lantern', artist: 'Example', duration: 180 });
+    assert.equal(genius?.source, 'Genius');
+    assert.equal(genius?.plain, 'Line one\nLine two');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

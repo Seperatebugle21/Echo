@@ -4,6 +4,8 @@ import XCTest
 final class EchoLyricsTests: XCTestCase {
     private var previousMusixmatch: Any?
     private var previousGenius: Any?
+    private var previousToken: [String: Any?] = [:]
+    private let tokenKeys = [MusixmatchUserToken.tokenKey, MusixmatchUserToken.generatedTokenKey, MusixmatchUserToken.appIDKey]
 
     override func setUp() {
         super.setUp()
@@ -11,11 +13,16 @@ final class EchoLyricsTests: XCTestCase {
         previousGenius = UserDefaults.standard.object(forKey: "geniusAccessToken")
         UserDefaults.standard.set("test-key", forKey: "musixmatchApiKey")
         UserDefaults.standard.set("test-token", forKey: "geniusAccessToken")
+        for key in tokenKeys {
+            previousToken[key] = UserDefaults.standard.object(forKey: key)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     override func tearDown() {
         UserDefaults.standard.set(previousMusixmatch, forKey: "musixmatchApiKey")
         UserDefaults.standard.set(previousGenius, forKey: "geniusAccessToken")
+        for key in tokenKeys { UserDefaults.standard.set(previousToken[key] ?? nil, forKey: key) }
         LyricsURLProtocol.handler = nil
         super.tearDown()
     }
@@ -102,11 +109,75 @@ final class EchoLyricsTests: XCTestCase {
         XCTAssertEqual(result?.plainLyrics, "Test line\nSecond line")
     }
 
-    func testMissingKeySkipsManualProvider() async {
+    func testGeniusWithoutTokenUsesPublicSearch() async {
         UserDefaults.standard.removeObject(forKey: "geniusAccessToken")
-        LyricsURLProtocol.handler = { _ in XCTFail("No request expected"); return (500, "{}") }
+        LyricsURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.host, "genius.com")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            if request.url?.path == "/api/search/song" {
+                return (200, #"{"response":{"sections":[{"type":"song","hits":[{"type":"article","result":{"id":1}},{"result":{"title":"Paper Lantern","artist_names":"Example Artist","full_title":"Paper Lantern","url":"https://genius.com/example-lyrics"}}]}]}}"#)
+            }
+            return (200, "<div data-lyrics-container='true'>Full line one<br>Full line two</div>")
+        }
         let result = await manager().fetchLyrics(for: song, duration: 180, provider: .genius)
+        XCTAssertEqual(result?.source, .genius)
+        XCTAssertEqual(result?.plainLyrics, "Full line one\nFull line two")
+    }
+
+    func testMusixmatchUserTokenGivesSyncedLyrics() async {
+        UserDefaults.standard.removeObject(forKey: "musixmatchApiKey")
+        UserDefaults.standard.set(Self.userToken, forKey: MusixmatchUserToken.tokenKey)
+        LyricsURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.host, "apic.musixmatch.com")
+            XCTAssertEqual(request.url?.path, "/ws/1.1/macro.subtitles.get")
+            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            XCTAssertEqual(items.first { $0.name == "usertoken" }?.value, Self.userToken)
+            XCTAssertEqual(items.first { $0.name == "app_id" }?.value, "mac-ios-v2.0")
+            return (200, Self.macroJSON)
+        }
+        let result = await manager().fetchLyrics(for: song, duration: 180, provider: .musixmatch)
+        XCTAssertEqual(result?.source, .musixmatch)
+        XCTAssertEqual(result?.syncedLyrics, "[00:01.50]First line\n[01:02.25]Second line")
+        XCTAssertEqual(result?.plainLyrics, "First line\nSecond line")
+    }
+
+    func testGeneratedTokenIsRenewedOnce() async {
+        UserDefaults.standard.removeObject(forKey: "musixmatchApiKey")
+        UserDefaults.standard.set(Self.userToken, forKey: MusixmatchUserToken.tokenKey)
+        UserDefaults.standard.set(Self.userToken, forKey: MusixmatchUserToken.generatedTokenKey)
+        let renewed = String(repeating: "b", count: 54)
+        LyricsURLProtocol.handler = { request in
+            let token = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "usertoken" }?.value
+            switch request.url!.path {
+            case "/ws/1.1/token.get": return (200, #"{"message":{"header":{"status_code":200},"body":{"user_token":"\#(renewed)"}}}"#)
+            case "/ws/1.1/macro.subtitles.get":
+                return token == renewed ? (200, Self.macroJSON) : (200, #"{"message":{"header":{"status_code":401,"hint":"renew"},"body":""}}"#)
+            default: XCTFail("Unexpected request: \(request.url!.path)"); return (404, "{}")
+            }
+        }
+        let result = await manager().fetchLyrics(for: song, duration: 180, provider: .musixmatch)
+        XCTAssertNotNil(result?.syncedLyrics)
+        XCTAssertEqual(MusixmatchUserToken.token, renewed)
+        XCTAssertTrue(MusixmatchUserToken.isGenerated)
+    }
+
+    func testOwnTokenIsNeverReplaced() async {
+        UserDefaults.standard.removeObject(forKey: "musixmatchApiKey")
+        UserDefaults.standard.set(Self.userToken, forKey: MusixmatchUserToken.tokenKey)
+        LyricsURLProtocol.handler = { request in
+            XCTAssertNotEqual(request.url?.path, "/ws/1.1/token.get")
+            return (200, #"{"message":{"header":{"status_code":401},"body":""}}"#)
+        }
+        let result = await manager().fetchLyrics(for: song, duration: 180, provider: .musixmatch)
         XCTAssertNil(result)
+        XCTAssertEqual(MusixmatchUserToken.token, Self.userToken)
+    }
+
+    func testTokenExtractionAcceptsDebugInfo() {
+        XCTAssertEqual(MusixmatchUserToken.extract("  \(Self.userToken) "), Self.userToken)
+        XCTAssertEqual(MusixmatchUserToken.extract("---- Debug Info ----\n[Device]: iPhone\n[UserToken]: \(Self.userToken)\n[Other]: x"), Self.userToken)
+        XCTAssertNil(MusixmatchUserToken.extract("not a token"))
+        XCTAssertEqual(LyricsManager.cleanMusixmatch("Line\n\n******* This Lyrics is NOT for Commercial use *******\n(123)"), "Line")
     }
 
     func testGeniusBlockedPageDoesNotBecomeLyrics() async {
@@ -143,6 +214,14 @@ final class EchoLyricsTests: XCTestCase {
         XCTAssertEqual(decoded.id, song.id)
     }
 
+    private static let userToken = String(repeating: "a1", count: 27)
+    private static let macroJSON = #"""
+    {"message":{"header":{"status_code":200},"body":{"macro_calls":{
+      "matcher.track.get":{"message":{"header":{"status_code":200},"body":{"track":{"track_id":1,"track_name":"Paper Lantern","artist_name":"Example Artist","track_length":180,"instrumental":0}}}},
+      "track.lyrics.get":{"message":{"header":{"status_code":404},"body":""}},
+      "track.subtitles.get":{"message":{"header":{"status_code":200},"body":{"subtitle_list":[{"subtitle":{"subtitle_body":"[{\"text\":\"First line\",\"time\":{\"total\":1.5}},{\"text\":\"Second line\",\"time\":{\"total\":62.25}}]","subtitle_language":"en"}}]}}}
+    }}}}
+    """#
     private static let trackJSON = #"{"message":{"header":{"status_code":200},"body":{"track":{"track_id":1,"track_name":"Paper Lantern","artist_name":"Example Artist","track_length":180}}}}"#
     private static let plainJSON = #"{"message":{"header":{"status_code":200},"body":{"lyrics":{"lyrics_body":"Musixmatch fixture"}}}}"#
     private static func lrclibJSON(synced: String?) -> String {

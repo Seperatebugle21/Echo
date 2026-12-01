@@ -1028,9 +1028,9 @@ class AudioPlayerManager:
                 return
             }
         }
-        let key = provider == .musixmatch ? "musixmatchApiKey" : "geniusAccessToken"
-        if (provider == .musixmatch || provider == .genius),
-           (UserDefaults.standard.string(forKey: key) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        // Genius works without a token (public search); Musixmatch needs a user token or an API key.
+        if provider == .musixmatch, MusixmatchUserToken.token.isEmpty,
+           (UserDefaults.standard.string(forKey: "musixmatchApiKey") ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lyricsStatusKey = "lyrics_missing_key"
             return
         }

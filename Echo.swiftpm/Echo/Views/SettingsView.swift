@@ -227,8 +227,57 @@ private struct SettingsRow: View {
 private struct SettingsLyricsServicesView: View {
     @AppStorage("geniusAccessToken") private var geniusToken = ""
     @AppStorage("musixmatchApiKey") private var musixmatchApiKey = ""
+    @AppStorage(MusixmatchUserToken.tokenKey) private var musixmatchToken = ""
+    @AppStorage(MusixmatchUserToken.generatedTokenKey) private var generatedToken = ""
+    @State private var tokenInput = ""
+    @State private var generating = false
+    @State private var generateFailed = false
+
+    private var deviceAppID: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? MusixmatchUserToken.padAppID : MusixmatchUserToken.phoneAppID
+    }
+    private var inputIsInvalid: Bool {
+        let text = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !text.isEmpty && MusixmatchUserToken.extract(text) == nil
+    }
+
     var body: some View {
         Form {
+            Section {
+                TextField("settingsview_musixmatch_token_placeholder", text: $tokenInput, axis: .vertical)
+                    .font(.system(.footnote, design: .monospaced))
+                    .lineLimit(1...3)
+                    .onChange(of: tokenInput) { _, value in useTypedToken(value) }
+                if inputIsInvalid {
+                    Label("settingsview_musixmatch_invalid", systemImage: "exclamationmark.circle")
+                        .font(.footnote).foregroundStyle(.red)
+                } else if !musixmatchToken.isEmpty {
+                    Label(musixmatchToken == generatedToken ? "settingsview_musixmatch_generated" : "settingsview_musixmatch_own",
+                          systemImage: "checkmark.seal.fill")
+                        .font(.footnote).foregroundStyle(.green)
+                }
+                Button {
+                    Task { await generate() }
+                } label: {
+                    HStack {
+                        Label(generating ? "settingsview_musixmatch_generating" : "settingsview_musixmatch_generate",
+                              systemImage: "wand.and.stars")
+                        Spacer()
+                        if generating { ProgressView() }
+                    }
+                }
+                .disabled(generating)
+                if generateFailed {
+                    Text("settingsview_musixmatch_generate_failed").font(.footnote).foregroundStyle(.secondary)
+                }
+                if !musixmatchToken.isEmpty {
+                    Button("settingsview_musixmatch_remove", role: .destructive) {
+                        tokenInput = ""
+                        musixmatchToken = ""
+                    }
+                }
+            } header: { Text("settingsview_musixmatch_token") }
+              footer: { Text("settingsview_musixmatch_footer") }
             Section("settingsview_provider_musixmatch") {
                 SecureField("settingsview_musixmatch_key", text: $musixmatchApiKey)
             }
@@ -237,10 +286,39 @@ private struct SettingsLyricsServicesView: View {
             } header: { Text("settingsview_provider_genius") }
               footer: { Text("settings.genius.footer") }
         }
+        .onAppear { if tokenInput.isEmpty { tokenInput = musixmatchToken } }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .echoBackground()
         .navigationTitle("settingsview_lyrics_services")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Accepts a bare token or pasted debug info; the field then shows just the token.
+    private func useTypedToken(_ value: String) {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != musixmatchToken else { return }
+        if text.isEmpty { musixmatchToken = ""; return }
+        guard let token = MusixmatchUserToken.extract(text) else { return }
+        generateFailed = false
+        MusixmatchUserToken.save(token, appID: deviceAppID, generated: false)
+        musixmatchToken = token
+        if token != value { tokenInput = token }
+    }
+
+    private func generate() async {
+        generating = true
+        generateFailed = false
+        defer { generating = false }
+        let appID = deviceAppID
+        do {
+            let token = try await MusixmatchUserToken.requestAnonymous(appID: appID)
+            MusixmatchUserToken.save(token, appID: appID, generated: true)
+            generatedToken = token
+            musixmatchToken = token
+            tokenInput = token
+        } catch {
+            generateFailed = true
+        }
     }
 }

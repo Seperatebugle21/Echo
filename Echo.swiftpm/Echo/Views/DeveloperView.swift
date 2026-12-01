@@ -53,6 +53,13 @@ struct DeveloperView: View {
                 } label: {
                     Text(verbatim: "Background App Refresh")
                 }
+                LabeledContent {
+                    Text(verbatim: PodcastNotifications.shared.backgroundStatus)
+                        .multilineTextAlignment(.trailing)
+                        .textSelection(.enabled)
+                } label: {
+                    Text(verbatim: "Podcast checks")
+                }
             }
 
             Section {

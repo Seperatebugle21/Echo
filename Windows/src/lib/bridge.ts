@@ -104,7 +104,10 @@ export const api = {
     player: (snapshot: unknown) => invoke<void>('link:player', snapshot),
   },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
-  lyrics: { find: (q: { title: string; artist: string; album?: string; duration?: number }) => invoke<LyricsResult | null>('lyrics:find', q) },
+  lyrics: {
+    find: (q: { title: string; artist: string; album?: string; duration?: number }) => invoke<LyricsResult | null>('lyrics:find', q),
+    musixmatchToken: () => invoke<string>('lyrics:musixmatch-token'),
+  },
   podcasts: {
     search: (term: string, country: string) => invoke<PodcastShow[]>('podcasts:search', term, country),
     top: (country: string) => invoke<PodcastShow[]>('podcasts:top', country),

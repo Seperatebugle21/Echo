@@ -430,11 +430,44 @@ function TabBarSettings() {
 
 // MARK: Lyrics services
 
+/** A bare Musixmatch token, or the debug info text that contains one ("[UserToken]: …"). */
+function extractToken(input: string): string | null {
+  const text = input.trim();
+  const debug = text.match(/\[UserToken\]:\s*([A-Za-z0-9]+)/);
+  const token = debug ? debug[1] : text;
+  return /^[A-Za-z0-9]{30,80}$/.test(token) ? token : null;
+}
+
 function LyricsSettings() {
   const s = useSettings();
+  const [input, setInput] = useState(s.musixmatchUserToken);
+  const [generating, setGenerating] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setInput(s.musixmatchUserToken); }, [s.musixmatchUserToken]);
+  const invalid = input.trim() !== '' && !extractToken(input);
+  const type = (value: string) => {
+    setInput(value);
+    if (!value.trim()) { s.set({ musixmatchUserToken: '', musixmatchTokenGenerated: false }); return; }
+    const token = extractToken(value);
+    if (token && token !== s.musixmatchUserToken) { setFailed(false); s.set({ musixmatchUserToken: token, musixmatchTokenGenerated: false }); }
+  };
+  const generate = async () => {
+    setGenerating(true); setFailed(false);
+    try { s.set({ musixmatchUserToken: await api.lyrics.musixmatchToken(), musixmatchTokenGenerated: true }); }
+    catch { setFailed(true); }
+    finally { setGenerating(false); }
+  };
   return (
     <Sub title={t('settingsview_lyrics_services')}>
       <Group title="LRCLIB" footer={t('win_lrclib_detail')}><Cell icon="text.quote" color="#30d158" title="LRCLIB" value={t('developerview_available')} /></Group>
+      <Group title={t('settingsview_musixmatch_token')} footer={t('settingsview_musixmatch_footer')}>
+        <div className="cell"><input className="field" style={{ fontFamily: 'ui-monospace, Consolas, monospace' }} spellCheck={false} placeholder={t('settingsview_musixmatch_token_placeholder')} value={input} onChange={(e) => type(e.target.value)} /></div>
+        {invalid
+          ? <Cell icon="exclamationmark.triangle.fill" color="#ff453a" title={t('settingsview_musixmatch_invalid')} />
+          : s.musixmatchUserToken && <Cell icon="checkmark.circle.fill" color="#30d158" title={t(s.musixmatchTokenGenerated ? 'settingsview_musixmatch_generated' : 'settingsview_musixmatch_own')} />}
+        <Cell icon="wand.and.stars" title={t(generating ? 'settingsview_musixmatch_generating' : 'settingsview_musixmatch_generate')} subtitle={failed ? t('settingsview_musixmatch_generate_failed') : undefined} onClick={generating ? undefined : generate}>{generating && <Spinner />}</Cell>
+        {s.musixmatchUserToken && <Cell icon="trash.fill" color="#ff453a" destructive title={t('settingsview_musixmatch_remove')} onClick={() => { setInput(''); s.set({ musixmatchUserToken: '', musixmatchTokenGenerated: false }); }} />}
+      </Group>
       <Group title={t('settingsview_provider_musixmatch')}>
         <div className="cell"><input className="field" type="password" placeholder={t('settingsview_musixmatch_key')} value={s.musixmatchApiKey} onChange={(e) => s.set({ musixmatchApiKey: e.target.value.trim() })} /></div>
       </Group>

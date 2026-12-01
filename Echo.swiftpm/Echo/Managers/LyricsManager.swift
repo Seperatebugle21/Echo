@@ -95,7 +95,103 @@ final class LyricsManager {
     }
 
     private func fetchMusixmatch(for song: Song, duration: Double) async -> LyricsResponse? {
+        if !MusixmatchUserToken.token.isEmpty {
+            if let result = await fetchMusixmatchWithUserToken(for: song, duration: duration) { return result }
+            guard !Task.isCancelled else { return nil }
+        }
         guard !musixmatchApiKey.isEmpty else { return nil }
+        return await fetchMusixmatchWithApiKey(for: song, duration: duration)
+    }
+
+    private enum MusixmatchTokenResult { case lyrics(LyricsResponse), notFound, invalidToken }
+
+    /// The way the Musixmatch app (and EeveeSpotify) asks for lyrics: one macro call that returns
+    /// the match, the synced subtitles and the plain lyrics. An anonymous token that Echo made
+    /// itself is renewed once when Musixmatch no longer accepts it.
+    private func fetchMusixmatchWithUserToken(for song: Song, duration: Double) async -> LyricsResponse? {
+        switch await musixmatchMacro(for: song, duration: duration, token: MusixmatchUserToken.token) {
+        case .lyrics(let result): return result
+        case .notFound: return nil
+        case .invalidToken:
+            guard MusixmatchUserToken.isGenerated, !Task.isCancelled else { return nil }
+            let appID = MusixmatchUserToken.appID
+            guard let fresh = try? await MusixmatchUserToken.requestAnonymous(appID: appID, session: session) else { return nil }
+            MusixmatchUserToken.save(fresh, appID: appID, generated: true)
+            if case .lyrics(let result) = await musixmatchMacro(for: song, duration: duration, token: fresh) { return result }
+            return nil
+        }
+    }
+
+    private func musixmatchMacro(for song: Song, duration: Double, token: String) async -> MusixmatchTokenResult {
+        var query = [
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "subtitle_format", value: "mxm"),
+            URLQueryItem(name: "q_track", value: song.title),
+            URLQueryItem(name: "q_artist", value: song.artist),
+            URLQueryItem(name: "app_id", value: MusixmatchUserToken.appID),
+            URLQueryItem(name: "usertoken", value: token)
+        ]
+        if let album = song.album, !album.isEmpty { query.append(URLQueryItem(name: "q_album", value: album)) }
+        if duration.isFinite && duration > 0 { query.append(URLQueryItem(name: "q_duration", value: String(Int(duration.rounded())))) }
+        guard let url = url(MusixmatchUserToken.apiURL + "macro.subtitles.get", query) else { return .notFound }
+        do {
+            try Task.checkCancellation()
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            let (data, response) = try await session.data(for: request)
+            try Task.checkCancellation()
+            if (response as? HTTPURLResponse)?.statusCode == 401 { return .invalidToken }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let message = json["message"] as? [String: Any] else { return .notFound }
+            if Self.status(message) == 401 { return .invalidToken }
+            guard let calls = (message["body"] as? [String: Any])?["macro_calls"] as? [String: Any] else { return .notFound }
+            func callMessage(_ name: String) -> [String: Any]? { (calls[name] as? [String: Any])?["message"] as? [String: Any] }
+            func callBody(_ name: String) -> [String: Any]? { callMessage(name)?["body"] as? [String: Any] }
+
+            var page: URL?
+            if let track = callBody("matcher.track.get")?["track"] as? [String: Any] {
+                let title = track["track_name"] as? String ?? "", artist = track["artist_name"] as? String ?? ""
+                let length = (track["track_length"] as? NSNumber)?.doubleValue
+                guard LyricsMatching.score(title: song.title, artist: song.artist, duration: duration,
+                    candidateTitle: title, candidateArtist: artist, candidateDuration: length) != nil else { return .notFound }
+                if (track["instrumental"] as? NSNumber)?.intValue == 1 { return .notFound }
+                page = (track["track_share_url"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+            } else if Self.status(callMessage("matcher.track.get")) == 401 {
+                return .invalidToken
+            }
+
+            var synced: String?
+            if let list = callBody("track.subtitles.get")?["subtitle_list"] as? [[String: Any]],
+               let subtitle = list.first?["subtitle"] as? [String: Any],
+               (subtitle["restricted"] as? NSNumber)?.boolValue != true,
+               let body = subtitle["subtitle_body"] as? String {
+                synced = MusixmatchUserToken.lrc(fromSubtitleBody: body)
+            }
+            var plain: String?
+            if let lyrics = callBody("track.lyrics.get")?["lyrics"] as? [String: Any],
+               (lyrics["restricted"] as? NSNumber)?.boolValue != true,
+               let body = lyrics["lyrics_body"] as? String {
+                plain = Self.cleanMusixmatch(body)
+            }
+            if plain == nil, let synced {
+                plain = MusixmatchUserToken.plainText(fromLRC: synced)
+            }
+            guard Self.hasText(synced) || Self.hasText(plain) else { return .notFound }
+            return .lyrics(LyricsResponse(plainLyrics: plain, syncedLyrics: synced, source: .musixmatch, sourceURL: page))
+        } catch { return .notFound }
+    }
+
+    private static func status(_ message: [String: Any]?) -> Int? {
+        ((message?["header"] as? [String: Any])?["status_code"] as? NSNumber)?.intValue
+    }
+
+    /// The free API adds a notice under the lyrics; it is not part of the song.
+    static func cleanMusixmatch(_ text: String) -> String? {
+        let clean = text.replacingOccurrences(of: #"(?s)\n*\*{7}.*$"#, with: "", options: [.regularExpression])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? nil : clean
+    }
+
+    private func fetchMusixmatchWithApiKey(for song: Song, duration: Double) async -> LyricsResponse? {
         guard let matchURL = url("https://api.musixmatch.com/ws/1.1/matcher.track.get", [
             URLQueryItem(name: "apikey", value: musixmatchApiKey),
             URLQueryItem(name: "q_track", value: song.title), URLQueryItem(name: "q_artist", value: song.artist)
@@ -110,7 +206,8 @@ final class LyricsManager {
                     URLQueryItem(name: "apikey", value: musixmatchApiKey), URLQueryItem(name: "track_id", value: String(track.track_id))
                   ]) else { return nil }
             let response = try JSONDecoder().decode(MusixmatchResponse.self, from: await data(from: lyricsURL))
-            guard response.message.header.statusCode == 200, let text = response.message.body?.lyrics?.lyricsBody, Self.hasText(text) else { return nil }
+            guard response.message.header.statusCode == 200, let body = response.message.body?.lyrics?.lyricsBody,
+                  let text = Self.cleanMusixmatch(body) else { return nil }
             let page = track.track_share_url.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
             return LyricsResponse(plainLyrics: text, syncedLyrics: nil, source: .musixmatch, sourceURL: page)
         } catch { return nil }
@@ -121,12 +218,19 @@ final class LyricsManager {
     }
 
     private func fetchGenius(for song: Song, duration: Double) async -> LyricsResponse? {
-        guard !geniusToken.isEmpty, let searchURL = url("https://api.genius.com/search", [
-            URLQueryItem(name: "q", value: "\(song.artist) \(song.title)")
-        ]) else { return nil }
+        let query = URLQueryItem(name: "q", value: "\(song.artist) \(song.title)")
         do {
-            let search = try JSONDecoder().decode(GeniusSearchResponse.self, from: await data(from: searchURL, token: geniusToken))
-            let matches = search.response.hits.compactMap { hit -> (GeniusSong, Double)? in
+            let hits: [GeniusHit]
+            if !geniusToken.isEmpty {
+                guard let searchURL = url("https://api.genius.com/search", [query]) else { return nil }
+                hits = try JSONDecoder().decode(GeniusSearchResponse.self, from: await data(from: searchURL, token: geniusToken)).response.hits
+            } else {
+                // Without a token: the public search that genius.com itself uses. No credentials are sent.
+                guard let searchURL = url("https://genius.com/api/search/song", [query, URLQueryItem(name: "per_page", value: "5")]) else { return nil }
+                hits = try JSONDecoder().decode(GeniusWebSearchResponse.self, from: await data(from: searchURL))
+                    .response.sections.flatMap(\.hits)
+            }
+            let matches = hits.compactMap { hit -> (GeniusSong, Double)? in
                 guard let score = LyricsMatching.score(title: song.title, artist: song.artist, duration: duration,
                     candidateTitle: hit.result.title, candidateArtist: hit.result.artist_names, candidateDuration: nil) else { return nil }
                 return (hit.result, score)
@@ -208,6 +312,21 @@ struct GeniusSearchResponse: Codable {
 
 struct GeniusResponse: Codable {
     let hits: [GeniusHit]
+}
+
+struct GeniusWebSearchResponse: Decodable {
+    let response: Response
+    struct Response: Decodable { let sections: [Section] }
+    struct Section: Decodable {
+        private let items: [Item]
+        /// Hits of other types (articles, albums) lack song fields; only songs are kept.
+        var hits: [GeniusHit] { items.compactMap(\.hit) }
+        private enum CodingKeys: String, CodingKey { case items = "hits" }
+    }
+    private struct Item: Decodable {
+        let hit: GeniusHit?
+        init(from decoder: Decoder) throws { hit = try? GeniusHit(from: decoder) }
+    }
 }
 
 struct GeniusHit: Codable {

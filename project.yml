@@ -145,6 +145,7 @@ targets:
       - path: Echo.swiftpm/Echo/Managers/LyricsManager.swift
       - path: Echo.swiftpm/Echo/Managers/LyricsSupport.swift
       - path: Echo.swiftpm/Echo/Managers/GeniusLyricsParser.swift
+      - path: Echo.swiftpm/Echo/Managers/MusixmatchUserToken.swift
       - path: Echo.swiftpm/Echo/Models/Song.swift
     dependencies:
       - package: SwiftSoup

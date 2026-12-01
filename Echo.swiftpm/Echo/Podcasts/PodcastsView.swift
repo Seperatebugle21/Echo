@@ -896,6 +896,10 @@ struct PodcastDetailView: View {
             Button("action_cancel", role: .cancel) {}
             Button("podcast_notifications_settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
         } message: { Text("podcast_notifications_permission_detail") }
+        .alert("podcast_background_refresh_off", isPresented: Binding(get: { notifications.backgroundRefreshOff }, set: { notifications.backgroundRefreshOff = $0 })) {
+            Button("action_cancel", role: .cancel) {}
+            Button("podcast_notifications_settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+        } message: { Text("podcast_background_refresh_off_detail") }
         .alert("podcasts_error_title", isPresented: Binding(get: { notifications.errorKey != nil }, set: { if !$0 { notifications.errorKey = nil } })) {
             Button("podcasts_ok") { notifications.errorKey = nil }
         } message: { Text(LocalizedStringKey(notifications.errorKey ?? "podcast_notifications_error")) }

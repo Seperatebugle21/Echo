@@ -291,6 +291,7 @@ function registerIPC(): void {
   handle('fetch:set-settings', (s) => { store.save('fetch-settings', { ...fetchQueue.settings(), ...s }, 0); return fetchQueue.settings(); });
 
   handle('lyrics:find', (q) => lyrics.find(q));
+  handle('lyrics:musixmatch-token', () => lyrics.requestMusixmatchToken());
 
   // Echo Intelligence: an OpenAI-compatible Chat Completions request with tools.
   handle('ai:chat', async (base: string, key: string, body: unknown) => {

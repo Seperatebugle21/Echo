@@ -129,8 +129,8 @@ Local music playback works with imported files. Online features use external ser
 | Spotify | Catalog search, library access, and playlist transfer | Spotify authentication for account features |
 | Apple podcast search and public RSS feeds | Podcast discovery and episodes | Internet access; episode availability is determined by the publisher |
 | LRCLIB | Plain and synchronized lyrics | Availability depends on the matching track |
-| Musixmatch | Lyrics lookup | API key |
-| Genius | Lyrics lookup | Access token |
+| Musixmatch | Lyrics lookup, synced | User token (paste your own or generate one in Settings → Lyrics services) or API key |
+| Genius | Lyrics lookup | None (public search); access token optional |
 | Apify | Provider-backed audio resolution | Account and provider configuration |
 | yt-dlp | Audio source resolution | Embedded Python runtime and a supported source |
 
