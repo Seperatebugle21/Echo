@@ -9,9 +9,6 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
 
 @MainActor @Observable final class PodcastNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = PodcastNotifications()
-    static let taskID = "com.echomusic.app.podcast-refresh"
-    /// Longer runs that iOS usually grants while charging; a second chance besides app refresh.
-    static let processingTaskID = "com.echomusic.app.podcast-processing"
     private(set) var follows: [Int: PodcastFollow] = [:]
     private(set) var busy: Set<Int> = []
     var errorKey: String?
@@ -44,44 +41,115 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
     /// charging), and Echo checks the followed feeds itself. While Echo plays in the background it
     /// also checks every 20 minutes. iOS decides the exact timing and skips apps swiped away.
     func registerBackgroundTask() {
-        for (identifier, budget) in [(Self.taskID, 25.0), (Self.processingTaskID, 120.0)] {
-            BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
-                Task { @MainActor in
-                    // Ask for the next wake-up first, so a run that iOS cuts short still leaves one.
-                    self.schedule()
-                    let work = Task { await self.refresh(force: true) }
-                    // App refresh gets about 30 seconds; finish cleanly before iOS stops the app.
-                    let deadline = Task { try await Task.sleep(for: .seconds(budget)); work.cancel() }
-                    task.expirationHandler = { work.cancel() }
-                    await work.value
-                    deadline.cancel()
-                    if !work.isCancelled { UserDefaults.standard.set(Date(), forKey: Self.lastBackgroundCheckKey) }
-                    task.setTaskCompleted(success: !work.isCancelled)
-                    self.schedule()
-                }
+        let kinds: [(BackgroundKind, Double)] = [(.refresh, 25), (.processing, 120)]
+        for (kind, budget) in kinds {
+            for identifier in Self.candidates(kind) {
+                if register(identifier, budget: budget) { registered[kind, default: []].append(identifier) }
             }
         }
         schedule()
         checkWhileRunningInBackground()
     }
+
+    /// App refresh (about 30 seconds), and processing: longer runs iOS usually grants while charging.
+    enum BackgroundKind: String { case refresh = "podcast-refresh", processing = "podcast-processing" }
+    @ObservationIgnored private var registered: [BackgroundKind: [String]] = [:]
+    /// Per kind: the identifier iOS accepted, or why every form was refused.
+    @ObservationIgnored private var scheduleResult: [BackgroundKind: String] = [:]
+
+    /// SideStore installs Echo under a changed bundle ID (a team ID is added) and may rewrite the
+    /// identifiers in Info.plist, so iOS can refuse the plain name ("Unrecognized Identifier").
+    /// Try every form that Info.plist permits: its own entries, then the actual bundle ID as prefix.
+    static func candidates(_ kind: BackgroundKind) -> [String] {
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        var list = permitted.filter { !$0.hasSuffix(".*") && $0.hasSuffix("." + kind.rawValue) }
+        if let bundle = Bundle.main.bundleIdentifier, !bundle.isEmpty { list.append("\(bundle).\(kind.rawValue)") }
+        list.append("com.echomusic.app.\(kind.rawValue)")
+        var seen = Set<String>()
+        return list.filter { seen.insert($0).inserted && isPermitted($0, in: permitted) }
+    }
+
+    /// A trailing ".*" entry permits any identifier with that prefix.
+    static func isPermitted(_ identifier: String, in permitted: [String]) -> Bool {
+        permitted.contains { entry in
+            entry.hasSuffix(".*") ? identifier.hasPrefix(String(entry.dropLast())) && identifier.count > entry.count - 1
+                                  : entry == identifier
+        }
+    }
+
+    private func register(_ identifier: String, budget: Double) -> Bool {
+        // iOS can stop the app with an uncatchable exception for an identifier it does not accept.
+        // If that happened before, skip this form instead of crashing at every launch.
+        let guardKey = "podcast.backgroundTask.registering.\(identifier)"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: guardKey) else { return false }
+        defaults.set(true, forKey: guardKey)
+        defaults.synchronize()
+        let accepted = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+            Task { @MainActor in self.run(task, budget: budget) }
+        }
+        defaults.set(false, forKey: guardKey)
+        return accepted
+    }
+
+    private func run(_ task: BGTask, budget: Double) {
+        Task { @MainActor in
+            // Ask for the next wake-up first, so a run that iOS cuts short still leaves one.
+            self.schedule()
+            let work = Task { await self.refresh(force: true) }
+            // App refresh gets about 30 seconds; finish cleanly before iOS stops the app.
+            let deadline = Task { try await Task.sleep(for: .seconds(budget)); work.cancel() }
+            task.expirationHandler = { work.cancel() }
+            await work.value
+            deadline.cancel()
+            if !work.isCancelled { UserDefaults.standard.set(Date(), forKey: Self.lastBackgroundCheckKey) }
+            task.setTaskCompleted(success: !work.isCancelled)
+            self.schedule()
+        }
+    }
+
     func schedule() {
         guard !follows.isEmpty else {
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.processingTaskID)
+            for identifier in registered.values.joined() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
             return
         }
         // Submitting again replaces the pending request with the same identifier.
-        scheduleError = nil
-        let refresh = BGAppRefreshTaskRequest(identifier: Self.taskID)
-        refresh.earliestBeginDate = Date().addingTimeInterval(Self.refreshInterval)
-        do { try BGTaskScheduler.shared.submit(refresh) } catch { scheduleError = "\(error)" }
-        let processing = BGProcessingTaskRequest(identifier: Self.processingTaskID)
-        processing.requiresNetworkConnectivity = true
-        processing.earliestBeginDate = Date().addingTimeInterval(Self.processingInterval)
-        do { try BGTaskScheduler.shared.submit(processing) } catch { scheduleError = "\(error)" }
+        submit(.refresh) { identifier in
+            let request = BGAppRefreshTaskRequest(identifier: identifier)
+            request.earliestBeginDate = Date().addingTimeInterval(Self.refreshInterval)
+            return request
+        }
+        submit(.processing) { identifier in
+            let request = BGProcessingTaskRequest(identifier: identifier)
+            request.requiresNetworkConnectivity = true
+            request.earliestBeginDate = Date().addingTimeInterval(Self.processingInterval)
+            return request
+        }
     }
+
+    private func submit(_ kind: BackgroundKind, _ make: (String) -> BGTaskRequest) {
+        let identifiers = registered[kind] ?? []
+        guard !identifiers.isEmpty else {
+            scheduleResult[kind] = "not registered (\(Self.candidates(kind).joined(separator: ", ")))"
+            return
+        }
+        var problems: [String] = []
+        for identifier in identifiers {
+            do {
+                try BGTaskScheduler.shared.submit(make(identifier))
+                scheduleResult[kind] = "OK as \(identifier)"
+                // Only one form may be pending, or iOS would wake Echo twice for the same check.
+                for other in identifiers where other != identifier { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: other) }
+                return
+            } catch {
+                let code = (error as NSError).code
+                problems.append("\(identifier): code \(code)")
+            }
+        }
+        scheduleResult[kind] = "refused: " + problems.joined(separator: "; ")
+    }
+
     /// Shown in Developer settings, to see why iOS would never wake Echo.
-    @ObservationIgnored private(set) var scheduleError: String?
     var backgroundStatus: String {
         let refresh: String
         switch UIApplication.shared.backgroundRefreshStatus {
@@ -91,7 +159,9 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
         @unknown default: refresh = "Unknown"
         }
         let last = lastBackgroundCheck.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "never"
-        return "\(follows.count) followed · \(refresh) · last background check: \(last)" + (scheduleError.map { " · \($0)" } ?? "")
+        let bundle = Bundle.main.bundleIdentifier ?? "?"
+        return "\(follows.count) followed · \(refresh) · last background check: \(last) · bundle \(bundle)"
+            + " · refresh: \(scheduleResult[.refresh] ?? "-") · processing: \(scheduleResult[.processing] ?? "-")"
     }
     /// Background audio keeps Echo running; use that time instead of waiting for iOS to wake it.
     private func checkWhileRunningInBackground() {
