@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 // MARK: - Registry
 
@@ -684,9 +685,16 @@ struct SourceTrackRow: View {
     let queued: Bool
     let download: () -> Void
     @State private var showInfo = false
+    @State private var previewPlayer: AVPlayer?
+    @State private var previewLoading = false
+    @State private var previewError: String?
+
+    private var supportsDeferredPreview: Bool {
+        entry.installed?.manifest.requiredRuntimeFeatures.contains("deferredPreview@1") == true
+    }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             CatalogArtwork(url: track.artworkURL, size: 48)
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title).font(.headline).lineLimit(1)
@@ -708,7 +716,22 @@ struct SourceTrackRow: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
+            if supportsDeferredPreview {
+                previewButton
+            }
             downloadButton
+        }
+        .onDisappear {
+            previewPlayer?.pause()
+            previewPlayer = nil
+        }
+        .alert("Preview unavailable", isPresented: Binding(
+            get: { previewError != nil },
+            set: { if !$0 { previewError = nil } }
+        )) {
+            Button("OK", role: .cancel) { previewError = nil }
+        } message: {
+            Text(previewError ?? "")
         }
         .contextMenu {
             if entry.installed != nil {
@@ -720,6 +743,43 @@ struct SourceTrackRow: View {
                 NavigationStack { SourceTrackInfoView(installed: installed, track: track) }
             }
         }
+    }
+
+    private var previewButton: some View {
+        Button {
+            if let previewPlayer {
+                previewPlayer.pause()
+                self.previewPlayer = nil
+                return
+            }
+            guard let installed = entry.installed, !previewLoading else { return }
+            previewLoading = true
+            Task {
+                defer { previewLoading = false }
+                do {
+                    guard let url = try await ExtensionHost.shared.resolvePreview(track, in: installed) else {
+                        previewError = "This extension did not return an allowed preview URL."
+                        return
+                    }
+                    let player = AVPlayer(url: url)
+                    previewPlayer = player
+                    player.play()
+                } catch {
+                    previewError = error.localizedDescription
+                }
+            }
+        } label: {
+            if previewLoading {
+                ProgressView()
+            } else {
+                Image(systemName: previewPlayer == nil ? "play.circle" : "stop.circle")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(previewLoading)
+        .accessibilityLabel(Text(previewPlayer == nil ? "Play preview" : "Stop preview"))
     }
 
     @ViewBuilder
