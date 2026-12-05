@@ -123,9 +123,35 @@ final class FetchAudioProcessor {
             )[0]
 
 
+        // ALAC and FLAC need a lossless source; anything else is written as
+        // MP3 at the chosen bitrate.
+        let wantedFormat =
+            FetchSettings.shared.format
+
+        let sourceAudio =
+            wantedFormat == .mp3
+            ? nil
+            : await FetchAudioEncoders.probe(sourceURL)
+
+        let format =
+            wantedFormat.resolved(
+                for: sourceAudio
+            )
+
+        if format != wantedFormat {
+            print(
+                "FETCH FORMAT:",
+                wantedFormat.title,
+                "needs a lossless source, saving",
+                item.title,
+                "as MP3"
+            )
+        }
+
+
         let finalName =
             safeFileName(
-                "\(item.title) - \(item.artist).mp3"
+                "\(item.title) - \(item.artist).\(format.fileExtension)"
             )
 
 
@@ -162,7 +188,7 @@ final class FetchAudioProcessor {
         let temporaryMP3URL =
             temporaryDirectory
                 .appendingPathComponent(
-                    "\(UUID().uuidString).mp3"
+                    "\(UUID().uuidString).\(format.fileExtension)"
                 )
 
 
@@ -176,8 +202,8 @@ final class FetchAudioProcessor {
             .embedArtwork {
 
             originalArtwork =
-                await downloadArtwork(
-                    item.artworkURL
+                await loadArtwork(
+                    for: item
                 )
 
         } else {
@@ -188,8 +214,15 @@ final class FetchAudioProcessor {
 
 
         let id3Artwork =
-            prepareArtworkForID3(
+            format == .mp3
+            && !FetchSettings.shared.bestArtwork
+            ? prepareArtworkForID3(
                 originalArtwork
+            )
+            : artworkForEmbedding(
+                originalArtwork,
+                best:
+                    FetchSettings.shared.bestArtwork
             )
 
 
@@ -241,12 +274,49 @@ final class FetchAudioProcessor {
                     .utility
             ) {
 
-                try await Self
-                    .encodeInBackground(
-                        snapshot,
-                        progress:
-                            progressBridge
+                let tags =
+                    FetchAudioEncoders.Tags(
+                        title: snapshot.title,
+                        artist: snapshot.artist,
+                        album: snapshot.album,
+                        artwork: snapshot.artworkData
                     )
+
+                switch format {
+
+                case .mp3:
+                    try await Self
+                        .encodeInBackground(
+                            snapshot,
+                            progress:
+                                progressBridge
+                        )
+
+                case .aac, .alac:
+                    try await FetchAudioEncoders
+                        .encodeM4A(
+                            source: snapshot.sourceURL,
+                            destination: snapshot.temporaryMP3URL,
+                            format: format,
+                            bitrate: snapshot.bitrate,
+                            sourceAudio: sourceAudio,
+                            tags: tags,
+                            progress: progressBridge
+                        )
+
+                case .flac:
+                    guard let sourceAudio else {
+                        throw FetchAudioSourceError.unsupportedFormat
+                    }
+                    try await FetchAudioEncoders
+                        .encodeFLAC(
+                            source: snapshot.sourceURL,
+                            destination: snapshot.temporaryMP3URL,
+                            sourceAudio: sourceAudio,
+                            tags: tags,
+                            progress: progressBridge
+                        )
+                }
 
             }.value
 
@@ -1202,6 +1272,80 @@ final class FetchAudioProcessor {
 
             return nil
         }
+    }
+
+
+    // MARK: - Artwork Choice
+
+    /// The source's cover, or with "best artwork" on, the larger of it and
+    /// Apple's full-resolution cover.
+    private func loadArtwork(
+        for item: FetchItem
+    ) async -> Data? {
+
+        let own =
+            await downloadArtwork(
+                item.artworkURL
+            )
+
+        guard FetchSettings.shared.bestArtwork else {
+            return own
+        }
+
+        let apple =
+            await AppleCatalogArtwork.shared
+                .cover(
+                    title: item.title,
+                    artist: item.artist,
+                    album: item.album,
+                    size: 3000
+                )
+
+        await AppleCatalogArtwork.shared.save()
+
+        return FetchArtwork.larger(
+            own,
+            apple
+        )
+    }
+
+
+    /// Cover for M4A and FLAC tags (and MP3 with "best artwork"): kept as is
+    /// when it is small enough, otherwise scaled down at one pixel per point.
+    private func artworkForEmbedding(
+        _ data: Data?,
+        best: Bool
+    ) -> Data? {
+
+        guard
+            let data,
+            !data.isEmpty,
+            let image = UIImage(data: data)
+        else {
+            return nil
+        }
+
+        let maxDimension: CGFloat = best ? 3000 : 1000
+        let maxBytes = best ? 3_000_000 : 300_000
+        let largest = max(image.size.width * image.scale, image.size.height * image.scale)
+
+        if data.count <= maxBytes, largest <= maxDimension {
+            return data
+        }
+
+        let target = min(largest, best ? 2000 : 1000)
+        let scale = target / largest
+        let size = CGSize(
+            width: (image.size.width * image.scale * scale).rounded(),
+            height: (image.size.height * image.scale * scale).rounded()
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: best ? 0.92 : 0.85)
     }
 
 

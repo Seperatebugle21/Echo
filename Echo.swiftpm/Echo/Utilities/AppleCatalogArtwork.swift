@@ -2,9 +2,13 @@ import Foundation
 
 /// Covers from Apple's catalog (the iTunes Search API, the same data Apple Music
 /// shows). Looked up once per album, remembered on disk, and paced so Apple's
-/// rate limit is not hit. When Apple has no match, Bridge uses Echo's own cover.
-actor BridgeArtwork {
-    static let shared = BridgeArtwork()
+/// rate limit is not hit. Bridge and Fetch use it; when Apple has no match,
+/// they keep Echo's own cover.
+actor AppleCatalogArtwork {
+    static let shared = AppleCatalogArtwork()
+
+    /// The size stored URLs are written with; `cover(size:)` asks for another.
+    private static let storedSize = "1200x1200bb"
 
     private struct SearchResponse: Decodable {
         struct Item: Decodable {
@@ -28,9 +32,12 @@ actor BridgeArtwork {
         urls = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: storeURL))) ?? [:]
     }
 
-    /// Apple's cover for this song as JPEG data, or nil.
-    func cover(title: String, artist: String, album: String?) async -> Data? {
-        guard let url = await artworkURL(title: title, artist: artist, album: album) else { return nil }
+    /// Apple's cover for this song as JPEG data, or nil. `size` is the longest
+    /// side in pixels; Apple serves at most its original.
+    func cover(title: String, artist: String, album: String?, size: Int = 1200) async -> Data? {
+        guard let stored = await artworkURL(title: title, artist: artist, album: album),
+              let url = URL(string: stored.absoluteString.replacingOccurrences(of: Self.storedSize, with: "\(size)x\(size)bb"))
+        else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         guard let (data, response) = try? await URLSession.shared.data(for: request),
@@ -102,7 +109,7 @@ actor BridgeArtwork {
             return artistMatches && Self.normalize(itemName) == wantedName
         }
         guard let small = match?.artworkUrl100 else { return nil }
-        return URL(string: small.replacingOccurrences(of: "100x100bb", with: "1200x1200bb"))
+        return URL(string: small.replacingOccurrences(of: "100x100bb", with: Self.storedSize))
     }
 
     /// Lowercased, without accents, brackets ("(Remastered)", "[Live]") or punctuation.

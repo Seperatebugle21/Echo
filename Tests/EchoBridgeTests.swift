@@ -146,8 +146,8 @@ final class EchoBridgeTests: XCTestCase {
     }
 
     func testArtworkLookupNormalizesNames() {
-        XCTAssertEqual(BridgeArtwork.normalize("Café del Mar (Remastered 2011)"), "cafedelmar")
-        XCTAssertEqual(BridgeArtwork.normalize("Hello - Live at Wembley"), "hello")
-        XCTAssertEqual(BridgeArtwork.normalize("AC/DC"), "acdc")
+        XCTAssertEqual(AppleCatalogArtwork.normalize("Café del Mar (Remastered 2011)"), "cafedelmar")
+        XCTAssertEqual(AppleCatalogArtwork.normalize("Hello - Live at Wembley"), "hello")
+        XCTAssertEqual(AppleCatalogArtwork.normalize("AC/DC"), "acdc")
     }
 }

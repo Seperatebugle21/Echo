@@ -698,6 +698,50 @@ struct FetchView: View {
 
                 HStack(spacing: 14) {
 
+                    Image(systemName: "doc.badge.gearshape")
+                        .font(.headline)
+                        .foregroundStyle(.teal)
+                        .frame(
+                            width: 42,
+                            height: 42
+                        )
+                        .background(
+                            Color.teal.opacity(0.12),
+                            in: RoundedRectangle(
+                                cornerRadius: 12,
+                                style: .continuous
+                            )
+                        )
+
+                    Text("fetchview_format")
+                        .font(.body)
+
+                    Spacer()
+
+                    Picker(
+                        "fetchview_format",
+                        selection:
+                            $fetchSettings.format
+                    ) {
+
+                        ForEach(
+                            FetchFormat.allCases
+                        ) { format in
+
+                            Text(verbatim: format.title)
+                                .tag(format)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+                .padding(16)
+
+                Divider()
+                    .padding(.leading, 72)
+
+                HStack(spacing: 14) {
+
                     Image(systemName: "waveform")
                         .font(.headline)
                         .foregroundStyle(.orange)
@@ -713,8 +757,21 @@ struct FetchView: View {
                             )
                         )
 
-                    Text("fetchview_audio_quality")
-                        .font(.body)
+                    VStack(
+                        alignment: .leading,
+                        spacing: 2
+                    ) {
+
+                        Text("fetchview_audio_quality")
+                            .font(.body)
+
+                        if fetchSettings.format.isLossless {
+
+                            Text("fetchview_fallback_quality")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
 
                     Spacer()
 
@@ -766,6 +823,49 @@ struct FetchView: View {
                     }
                 }
                 .padding(16)
+
+                Divider()
+                    .padding(.leading, 72)
+
+                Toggle(
+                    isOn:
+                        $fetchSettings.bestArtwork
+                ) {
+
+                    HStack(spacing: 14) {
+
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .font(.headline)
+                            .foregroundStyle(.purple)
+                            .frame(
+                                width: 42,
+                                height: 42
+                            )
+                            .background(
+                                Color.purple.opacity(0.12),
+                                in: RoundedRectangle(
+                                    cornerRadius: 12,
+                                    style: .continuous
+                                )
+                            )
+
+                        VStack(
+                            alignment: .leading,
+                            spacing: 2
+                        ) {
+
+                            Text("fetchview_best_artwork")
+
+                            Text("fetchview_best_artwork_detail")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .disabled(
+                    !fetchSettings.embedArtwork
+                )
+                .padding(16)
             }
             .background(
                 Color.primary.opacity(0.045),
@@ -787,7 +887,13 @@ struct FetchView: View {
             }
             .padding(.horizontal)
 
-            Text("fetchview_output_footer")
+            Text(
+                LocalizedStringKey(
+                    fetchSettings.format.isLossless
+                    ? "fetchview_output_footer_lossless"
+                    : "fetchview_output_footer"
+                )
+            )
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal)

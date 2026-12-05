@@ -26,6 +26,7 @@ jobs:
           - EchoArtistTests
           - EchoLyricsTests
           - EchoBridgeTests
+          - EchoFetchFormatTests
           - EchoWidgetModelTests
           - EchoIntelligenceTests
           - EchoAudioEngineTests
@@ -41,6 +42,8 @@ jobs:
             scheme: EchoLyricsTests
           - job: EchoBridgeTests
             scheme: EchoBridgeTests
+          - job: EchoFetchFormatTests
+            scheme: EchoFetchFormatTests
           - job: EchoWidgetModelTests
             scheme: EchoWidgetModelTests
           - job: EchoIntelligenceTests

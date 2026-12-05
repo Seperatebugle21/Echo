@@ -73928,73 +73928,73 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gedownloade nummers worden als MP3-bestanden opgeslagen in je Echo-bibliotheek."
+            "value" : "Gedownloade nummers worden in het gekozen formaat opgeslagen in je Echo-bibliotheek."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloaded songs are saved as MP3 files in your Echo library."
+            "value" : "Downloaded songs are saved in your Echo library in the format you choose."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les morceaux téléchargés sont enregistrés en MP3 dans votre bibliothèque Echo."
+            "value" : "Les morceaux téléchargés sont enregistrés dans votre bibliothèque Echo au format choisi."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Heruntergeladene Titel werden als MP3-Dateien in deiner Echo-Mediathek gespeichert."
+            "value" : "Heruntergeladene Titel werden im gewählten Format in deiner Echo-Mediathek gespeichert."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las canciones descargadas se guardan como archivos MP3 en tu biblioteca de Echo."
+            "value" : "Las canciones descargadas se guardan en tu biblioteca de Echo en el formato que elijas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I brani scaricati vengono salvati come file MP3 nella tua libreria Echo."
+            "value" : "I brani scaricati vengono salvati nella tua libreria Echo nel formato scelto."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As músicas transferidas são guardadas como ficheiros MP3 na tua biblioteca do Echo."
+            "value" : "As músicas baixadas são guardadas na sua biblioteca do Echo no formato escolhido."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pobrane utwory są zapisywane jako pliki MP3 w bibliotece Echo."
+            "value" : "Pobrane utwory są zapisywane w bibliotece Echo w wybranym formacie."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İndirilen şarkılar Echo arşivine MP3 dosyası olarak kaydedilir."
+            "value" : "İndirilen şarkılar seçtiğin biçimde Echo kitaplığına kaydedilir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ダウンロードした曲はEchoのライブラリにMP3ファイルとして保存されます。"
+            "value" : "ダウンロードした曲は選んだフォーマットで Echo ライブラリに保存されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다운로드한 노래는 Echo 보관함에 MP3 파일로 저장됩니다."
+            "value" : "다운로드한 곡은 선택한 형식으로 Echo 보관함에 저장됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下载的歌曲以 MP3 文件保存在你的 Echo 资料库中。"
+            "value" : "下载的歌曲会以所选格式保存到 Echo 资料库。"
           }
         }
       }
@@ -102805,6 +102805,391 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klaar"
+          }
+        }
+      }
+    },
+    "fetchview_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formaat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biçim"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォーマット"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "형식"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "格式"
+          }
+        }
+      }
+    },
+    "fetchview_fallback_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anders MP3 in deze kwaliteit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otherwise MP3 at this quality"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinon MP3 dans cette qualité"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonst MP3 in dieser Qualität"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si no, MP3 con esta calidad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altrimenti MP3 in questa qualità"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caso contrário, MP3 nesta qualidade"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W przeciwnym razie MP3 w tej jakości"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aksi halde bu kalitede MP3"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "それ以外はこの音質の MP3"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그 외에는 이 품질의 MP3"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "否则以此音质保存为 MP3"
+          }
+        }
+      }
+    },
+    "fetchview_best_artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork in hoogste kwaliteit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highest quality artwork"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pochette en qualité maximale"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover in höchster Qualität"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portada de máxima calidad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copertina alla massima qualità"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capa na qualidade máxima"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okładka w najwyższej jakości"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En yüksek kalitede kapak"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高画質のアートワーク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최고 화질 아트워크"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高画质封面"
+          }
+        }
+      }
+    },
+    "fetchview_best_artwork_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoekt de cover op volle resolutie in Apple Music"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finds the full-resolution cover on Apple Music"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherche la pochette en pleine résolution sur Apple Music"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sucht das Cover in voller Auflösung bei Apple Music"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Busca la portada a resolución completa en Apple Music"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca la copertina a piena risoluzione su Apple Music"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procura a capa em resolução máxima no Apple Music"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szuka okładki w pełnej rozdzielczości w Apple Music"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapağı Apple Music’te tam çözünürlükte bulur"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Music でフル解像度のカバーを探します"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Music에서 원본 해상도 커버를 찾습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Apple Music 中查找全分辨率封面"
+          }
+        }
+      }
+    },
+    "fetchview_output_footer_lossless" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC en FLAC worden alleen gemaakt als de bron zelf lossless is. Is dat niet zo, dan bewaart Echo het nummer als MP3 in de gekozen kwaliteit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC and FLAC are only made when the source itself is lossless. Otherwise Echo saves the song as MP3 at the quality you chose."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC et FLAC ne sont créés que si la source est elle-même sans perte. Sinon, Echo enregistre le morceau en MP3 dans la qualité choisie."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC und FLAC entstehen nur, wenn die Quelle selbst verlustfrei ist. Sonst speichert Echo den Titel als MP3 in der gewählten Qualität."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC y FLAC solo se crean si la fuente ya es sin pérdida. Si no, Echo guarda la canción en MP3 con la calidad elegida."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC e FLAC vengono creati solo se la sorgente è già lossless. Altrimenti Echo salva il brano in MP3 nella qualità scelta."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC e FLAC só são criados quando a própria fonte é sem perdas. Caso contrário, o Echo guarda a música em MP3 na qualidade escolhida."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC i FLAC powstają tylko wtedy, gdy źródło jest bezstratne. W przeciwnym razie Echo zapisuje utwór jako MP3 w wybranej jakości."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC ve FLAC yalnızca kaynak kayıpsızsa oluşturulur. Değilse Echo şarkıyı seçtiğin kalitede MP3 olarak kaydeder."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC と FLAC は元の音源がロスレスの場合にのみ作成されます。それ以外は選んだ音質の MP3 で保存されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ALAC와 FLAC는 원본이 무손실일 때만 만들어집니다. 그렇지 않으면 Echo가 선택한 품질의 MP3로 저장합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有当音源本身为无损时才会生成 ALAC 和 FLAC，否则 Echo 会以所选音质保存为 MP3。"
           }
         }
       }

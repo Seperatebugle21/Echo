@@ -41,12 +41,12 @@ enum BridgeLibraryExport {
             progress(bridgeText("bridge_step_preparing_song", song.title), Double(index) / Double(max(ordered.count, 1)))
             guard let url = library.getURL(for: song) else { continue }
             var bridgeSong = await bridgeSong(for: song, at: url)
-            if useAppleCovers, let cover = await BridgeArtwork.shared.cover(title: song.title, artist: song.artist, album: song.album) {
+            if useAppleCovers, let cover = await AppleCatalogArtwork.shared.cover(title: song.title, artist: song.artist, album: song.album) {
                 bridgeSong.artworkData = cover
             }
             bridgeSongs.append(bridgeSong)
         }
-        await BridgeArtwork.shared.save()
+        await AppleCatalogArtwork.shared.save()
 
         let favorites = selection.includeFavorites ? Set(library.favoriteSongIDs).intersection(included) : []
         return BridgeTransferPlan(

@@ -173,10 +173,22 @@ targets:
       - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderSQLiteHelpers.swift
       - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderSchema.swift
       - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderTransfer.swift
-      - path: Echo.swiftpm/Echo/Bridge/BridgeArtwork.swift
+      - path: Echo.swiftpm/Echo/Utilities/AppleCatalogArtwork.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.bridge-tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  EchoFetchFormatTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/EchoFetchFormatTests.swift
+      - path: Echo.swiftpm/Echo/Fetch/FetchAudioFormat.swift
+      - path: Echo.swiftpm/Echo/Fetch/FetchAudioEncoders.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.fetch-format-tests
         GENERATE_INFOPLIST_FILE: YES
 
   EchoWidgetModelTests:
@@ -322,6 +334,13 @@ schemes:
     test:
       targets:
         - EchoBridgeTests
+  EchoFetchFormatTests:
+    build:
+      targets:
+        EchoFetchFormatTests: all
+    test:
+      targets:
+        - EchoFetchFormatTests
   EchoLyricsTests:
     build:
       targets:

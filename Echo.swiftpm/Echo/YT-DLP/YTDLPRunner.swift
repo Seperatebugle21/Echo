@@ -733,6 +733,11 @@ actor YTDLPRunner {
                         formats.count
 
 
+                    let prefersLossless =
+                        FetchFormat.stored()
+                            .isLossless
+
+
                     for format
                         in formats {
 
@@ -839,6 +844,26 @@ actor YTDLPRunner {
                         let compatibilityScore:
                             Int
 
+                        // With ALAC or FLAC chosen in Fetch, a lossless
+                        // stream (when the site has one) beats everything.
+                        let codec =
+                            audioCodec.lowercased()
+
+                        let isLosslessStream =
+                            codec.hasPrefix("flac")
+                            || codec.hasPrefix("alac")
+                            || codec.hasPrefix("pcm")
+                            || ["flac", "wav", "aiff", "aif"]
+                                .contains(extensionName ?? "")
+
+
+                        if prefersLossless,
+                           isLosslessStream {
+
+                            compatibilityScore =
+                                4
+
+                        } else {
 
                         switch extensionName {
 
@@ -867,6 +892,7 @@ actor YTDLPRunner {
 
                             compatibilityScore =
                                 0
+                        }
                         }
 
 
