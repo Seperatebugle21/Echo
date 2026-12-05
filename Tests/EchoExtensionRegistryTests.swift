@@ -184,7 +184,7 @@ final class EchoExtensionRegistryTests: XCTestCase {
                        .notPermitted(.thirdPartyService(["api.zarz.moe", "yt1d.io"])))
         let segments = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1","downloadSegments@1"]}"#)
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: segments, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
-                       .needsRuntimeFeatures(["downloadSegments@1"]))
+                       .direct(.declared("creative-commons")))
         let fileOnly = ExtensionCompatibility.assess(manifest: archive, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "download"])
         XCTAssertEqual(fileOnly.download, .fileOnly)
         XCTAssertEqual(fileOnly.status, .partial)
@@ -556,7 +556,8 @@ final class EchoExtensionRegistryTests: XCTestCase {
             XCTAssertTrue(features.contains { $0.hasPrefix("signedSession") }, id)
         }
         if ids.contains("soundcloud") {
-            XCTAssertEqual(try compatibility("soundcloud").download, .needsRuntimeFeatures(["downloadSegments@1"]))
+            XCTAssertFalse(try compatibility("soundcloud").downloadSupport.reason.contains("downloadSegments@1"),
+                           "The ordered, permission-checked segment downloader is implemented")
         }
         if ids.contains("jiosaavn") {
             guard case .notPermitted(.notDeclared) = try compatibility("jiosaavn").downloadSupport else {
