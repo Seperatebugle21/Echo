@@ -533,6 +533,7 @@ function BackupSettings() {
 // MARK: Developer
 
 function DeveloperSettings() {
+  const s = useSettings();
   const [tools, setTools] = useState<ToolStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string | null>(null);
@@ -541,6 +542,12 @@ function DeveloperSettings() {
   const outdated = tools?.ytdlp.latest && tools.ytdlp.version && tools.ytdlp.latest !== tools.ytdlp.version;
   return (
     <Sub title={t('developerview_title')}>
+      <Group title="Extension developer mode" footer="Enables experimental extension capabilities for testing. Only enable this for extensions and servers you trust and are authorized to use. This setting does not grant permission to download copyrighted or DRM-protected content and does not bypass provider access controls.">
+        <Cell icon="hammer" color="#ff9f0a" title="I am a developer / have permission to test extensions">
+          <Toggle on={s.extensionDeveloperMode} onChange={(v) => s.set({ extensionDeveloperMode: v })} />
+        </Cell>
+        <div className="cell caption secondary">{s.extensionDeveloperMode ? "Developer mode is enabled." : "Developer mode is off. Experimental extension features remain disabled."}</div>
+      </Group>
       <Group title={t('developerview_ytdlp')} footer={t('win_ytdlp_detail')}>
         <Cell title={t('developerview_ytdlp_installed_version')} value={tools ? tools.ytdlp.version ?? t('developerview_ytdlp_not_installed') : '…'} />
         <Cell title={t('developerview_ytdlp_latest_version')} value={busy ? <Spinner size={16} /> : tools?.ytdlp.latest ?? t('developerview_ytdlp_not_checked')} />
