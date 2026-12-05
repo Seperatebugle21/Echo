@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var showFinalDeleteAlert = false
     @State private var showDeleteLyricsAlert = false
     @State private var showClearCacheAlert = false
+    @State private var showBridge = false
 
     var body: some View {
         NavigationStack {
@@ -63,6 +64,9 @@ struct SettingsView: View {
                     }
                     NavigationLink { DeveloperView() } label: {
                         SettingsRow(title: "settingsview_developer_settings", symbol: "hammer.fill", color: .gray)
+                    }
+                    NavigationLink { BridgeLicensesView() } label: {
+                        SettingsRow(title: "bridge_licenses_title", symbol: "doc.text.fill", color: .gray)
                     }
                     Text("settings_made_with").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -177,6 +181,18 @@ struct SettingsView: View {
             NavigationLink { EchoLinkView() } label: {
                 SettingsRow(title: "echolink_title", subtitle: "echolink_settings_detail", symbol: "laptopcomputer.and.iphone", color: .blue)
             }
+            Button { showBridge = true } label: {
+                HStack {
+                    SettingsRow(title: "bridge_title", subtitle: "bridge_settings_detail", symbol: "arrow.up.forward.app.fill", color: .red)
+                    Spacer()
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .fullScreenCover(isPresented: $showBridge) { BridgeView().environment(library) }
             NavigationLink { SettingsLyricsServicesView() } label: {
                 SettingsRow(title: "settingsview_lyrics_services", subtitle: "settingsview_lyrics_services_detail", symbol: "text.quote", color: .teal)
             }

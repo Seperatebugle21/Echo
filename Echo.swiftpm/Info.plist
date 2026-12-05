@@ -103,7 +103,11 @@
         <string>com.echomusic.app.*</string>
     </array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Echo connects to Echo for Windows on your network to transfer music and control playback.</string>
+    <string>Echo connects to Echo for Windows on your network to transfer music and control playback, and Bridge uses it to reach this iPhone's Music library through LocalDevVPN.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_remotepairing._tcp</string>
+    </array>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>
