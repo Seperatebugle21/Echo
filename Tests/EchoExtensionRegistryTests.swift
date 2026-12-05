@@ -116,6 +116,13 @@ final class EchoExtensionRegistryTests: XCTestCase {
                           category: nil, tags: tags, minAppVersion: nil, updated: nil)
     }
 
+    func testDeferredPreviewFeatureVersionIsRecognized() throws {
+        let manifest = try manifest(#"{"name":"preview","requiredRuntimeFeatures":["deferredPreview@1"]}"#)
+        XCTAssertEqual(ExtensionPackage.missingFeatures(of: manifest), [])
+        let future = try manifest(#"{"name":"preview","requiredRuntimeFeatures":["deferredPreview@2"]}"#)
+        XCTAssertEqual(ExtensionPackage.missingFeatures(of: future), ["deferredPreview@2"])
+    }
+
     func testMissingRuntimeFeaturesTurnOffOnlyWhatNeedsThem() throws {
         let needs = try manifest(#"{"name":"x","type":["metadata_provider","download_provider"],"requiredRuntimeFeatures":["signedSession@3","sessionGrant@1"]}"#)
         let exports = ["searchTracks", "getAlbum", "getDownloadUrl"]
