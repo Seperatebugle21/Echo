@@ -264,11 +264,12 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     /// Exact feature versions implemented by Echo. A base feature name alone
     /// is never enough to claim compatibility with every future version.
     static let supportedRuntimeFeatureVersions: [String: Int] = [
-        "downloadSegments": 1
+        "downloadSegments": 1,
+        "preparedContext": 1
     ]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 4
+    static let rulesRevision = 5
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
