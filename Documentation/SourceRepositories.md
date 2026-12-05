@@ -147,10 +147,13 @@ through an extension when all of these hold:
    `link` (also nested in `data` or `result`, or a list in `urls`). The object may
    also carry `headers`, `format` / `actual_extension` / `container`, `audio_codec`,
    `quality`, `bit_depth` and `sample_rate`. `{success: false, error}` gives the reason.
-2. That path needs no runtime feature Echo lacks (`signedSession`,
-   `sessionGrant`, `downloadSegments`, `patternedFileTransform`). Those exist to
-   get decrypted subscription audio through a proxy, capture streams in
-   segments or decrypt files. Echo does not imitate them. `preparedContext` does not block downloading.
+2. The extension runtime supports permission-checked `file.downloadSegments`
+   for ordered, ordinary media segments when Extension Developer Mode is enabled.
+   Each segment and redirect must match the extension's declared network hosts.
+   This does not provide DRM decryption. Signed sessions, session grants and
+   patterned block transforms are not implemented; patterned transforms in the
+   upstream contract perform block-cipher decryption and are intentionally not
+   exposed for protected streams. `preparedContext` is not fully implemented.
 3. Downloading is permitted. Either the audio comes from the server you enter
    in the extension's settings (your own Jellyfin, for example), or the registry
    tags the extension `creative-commons`, `free-download`, `public-domain`,
@@ -188,8 +191,9 @@ or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
   (mostly for downloading through its proxy); Echo does not imitate them. While
   checking such an extension Echo makes a real test search; only when that fails
   is the extension marked not compatible, with the extension's own error.
-- `file.downloadSegments`, `file.transformPatternedBlocks` and `ffmpeg` answer
-  that they are unsupported.
+- `file.downloadSegments` is implemented for permitted, non-DRM segment URLs
+  and is disabled until Extension Developer Mode is enabled.
+- `file.transformPatternedBlocks` and `ffmpeg` remain unsupported.
 
 In the Mornye registry this means downloading works only through Jellyfin, from
 your own server. The other extensions are refused for these reasons:
@@ -197,7 +201,7 @@ your own server. The other extensions are refused for these reasons:
 | Extensions | Reason |
 |---|---|
 | Amazon, Deezer, Qobuz, Tidal, Beatport | They need a signed session to a decryption proxy. |
-| SoundCloud | It needs segmented stream capture. |
+| SoundCloud | Segment fetching is available, but provider download permission is still checked separately. |
 | YouTube Music | It uses third-party converters. |
 | JioSaavn | It uses the provider's streaming CDN, and nothing states that downloading is permitted. |
 
