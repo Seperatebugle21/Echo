@@ -357,12 +357,15 @@ final class EchoExtensionRegistryTests: XCTestCase {
                 }
             }, "\(listing.id) was test-searched")
         }
-        // Qobuz and Beatport fetch even their search results through the signed proxy.
-        for id in ["qobuz-web", "beatport"] {
-            let result = try compatibility(id)
-            XCTAssertEqual(result.status, .incompatible, id)
-            XCTAssertTrue(result.notes.contains { if case .searchFailed = $0 { return true }; return false }, id)
-        }
+        // Beatport fetches even its search results through the signed proxy.
+        let beatport = try compatibility("beatport")
+        XCTAssertEqual(beatport.status, .incompatible)
+        XCTAssertTrue(beatport.notes.contains { if case .searchFailed = $0 { return true }; return false })
+        // Deezer only needs the signed session for downloading.
+        let deezer = try compatibility("deezer")
+        XCTAssertEqual(deezer.status, .partial)
+        XCTAssertTrue(deezer.features.contains(.search))
+        XCTAssertFalse(deezer.features.contains(.audio))
     }
 
     @MainActor
