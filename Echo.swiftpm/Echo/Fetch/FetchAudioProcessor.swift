@@ -215,9 +215,10 @@ final class FetchAudioProcessor {
 
         let id3Artwork =
             format == .mp3
-            && !FetchSettings.shared.bestArtwork
             ? prepareArtworkForID3(
-                originalArtwork
+                originalArtwork,
+                best:
+                    FetchSettings.shared.bestArtwork
             )
             : artworkForEmbedding(
                 originalArtwork,
@@ -1179,9 +1180,11 @@ final class FetchAudioProcessor {
         }
 
 
+        // A larger cover would overflow LAME's buffer and abort the app.
         if
             let artworkData,
-            !artworkData.isEmpty {
+            !artworkData.isEmpty,
+            artworkData.count <= mp3ArtworkLimit {
 
             artworkData
                 .withUnsafeBytes {
@@ -1365,8 +1368,16 @@ final class FetchAudioProcessor {
 
     // MARK: - Artwork Compression
 
+    /// LAME writes the ID3v2 tag into its own bitstream buffer
+    /// (LAME_MAXMP3BUFFER, 147 456 bytes) and aborts on an assertion when
+    /// the tag does not fit, so MP3 covers stay well below that.
+    nonisolated static let mp3ArtworkLimit = 120_000
+
+    /// Cover for an MP3's ID3 tag: small by default, as large as LAME
+    /// allows with "Highest quality artwork".
     private func prepareArtworkForID3(
-        _ data: Data?
+        _ data: Data?,
+        best: Bool = false
     ) -> Data? {
 
         guard
@@ -1377,9 +1388,13 @@ final class FetchAudioProcessor {
             return nil
         }
 
+        let maxBytes =
+            best
+            ? Self.mp3ArtworkLimit
+            : 24_000
 
         if data.count <=
-            24_000 {
+            maxBytes {
 
             return data
         }
@@ -1397,24 +1412,17 @@ final class FetchAudioProcessor {
 
 
         let sizes:
-            [CGFloat] = [
-
-                300,
-                240,
-                200,
-                160
-            ]
+            [CGFloat] =
+            best
+            ? [1400, 1200, 1000, 800, 600, 400]
+            : [300, 240, 200, 160]
 
 
         let qualities:
-            [CGFloat] = [
-
-                0.75,
-                0.60,
-                0.50,
-                0.40,
-                0.30
-            ]
+            [CGFloat] =
+            best
+            ? [0.90, 0.80, 0.70, 0.60, 0.50]
+            : [0.75, 0.60, 0.50, 0.40, 0.30]
 
 
         for size in sizes {
@@ -1441,7 +1449,7 @@ final class FetchAudioProcessor {
 
 
                 if jpeg.count <=
-                    24_000 {
+                    maxBytes {
 
                     return jpeg
                 }
