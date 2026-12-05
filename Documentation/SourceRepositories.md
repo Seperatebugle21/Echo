@@ -153,8 +153,10 @@ through an extension when all of these hold:
    This does not provide DRM decryption. `preparedContext@1` passes the original
    search-result JSON and normalized host track metadata into the resolver and
    download options, so extensions can reuse data already fetched during search.
-   `deferredPreview@1` is implemented through the extension's `resolvePreview`
-   callback; Echo validates the returned URL against declared network hosts.
+   `deferredPreview@1` is connected to source-result rows: tapping the preview
+   button lazily calls the extension's `resolvePreview` callback, validates the
+   returned URL against declared network hosts, and plays it with AVPlayer.
+   Playback stops when the user taps stop or leaves the result row.
    Signed sessions and session grants are not implemented because their
    challenge/exchange protocol is not defined by the extension manifest.
    Patterned block transforms in the upstream contract perform block-cipher
@@ -189,11 +191,11 @@ or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
 **What is not supported, and why.**
 
 
-- An extension whose manifest lists `requiredRuntimeFeatures` Echo does not
-  provide (`signedSession`, `sessionGrant`, `preparedContext`, `downloadSegments`,
-  `patternedFileTransform`, `deferredPreview`) is used for what works without
-  them. Those are native functions of the app the extension was written for
-  (mostly for downloading through its proxy); Echo does not imitate them. While
+- An extension whose manifest requires `signedSession` or `sessionGrant` is
+  not given those capabilities. Their protocol is not defined by the manifest,
+  and Echo does not implement proxy-based decryption or bypass provider access
+  controls. `preparedContext`, `downloadSegments` and `deferredPreview` are
+  supported at the versions listed in the runtime feature table. While
   checking such an extension Echo makes a real test search; only when that fails
   is the extension marked not compatible, with the extension's own error.
 - `file.downloadSegments` is implemented for permitted, non-DRM segment URLs
