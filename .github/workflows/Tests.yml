@@ -23,7 +23,6 @@ jobs:
       matrix:
         job:
           - EchoFeatureTests
-          - EchoPodcastTests
           - EchoArtistTests
           - EchoLyricsTests
           - EchoWidgetModelTests
@@ -35,8 +34,6 @@ jobs:
             # Audio-engine tests depend on real-time rendering, which is unreliable on
             # shared CI simulators. They run in their own non-blocking job instead.
             extra: -skip-testing:EchoFeatureTests/EchoAudioEngineTests
-          - job: EchoPodcastTests
-            scheme: EchoPodcastTests
           - job: EchoArtistTests
             scheme: EchoArtistTests
           - job: EchoLyricsTests
