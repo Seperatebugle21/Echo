@@ -250,6 +250,25 @@ actor ExtensionHost {
     /// Asks the extension for a track's audio link and checks it. Called for
     /// every download attempt: links are often temporary or signed.
     /// Throws with the exact reason when Echo may not or cannot download.
+    /// Resolves an extension-owned deferred preview link only when requested by the player.
+    /// The returned URL must remain within the extension's declared network permissions.
+    func resolvePreview(_ track: SourceTrack, in installed: InstalledExtension) async throws -> URL? {
+        guard installed.manifest.requiredRuntimeFeatures.contains("deferredPreview@1") else { return nil }
+        let runtime = try await started(installed)
+        guard runtime.has("resolvePreview") else { return nil }
+        let answer = try await runtime.call("resolvePreview", [["id": track.trackID]], timeout: 30)
+        guard let object = answer as? [String: Any],
+              let raw = SourceRepositoryParser.text(object["preview_url"]),
+              let url = URL(string: raw),
+              let host = url.host,
+              ExtensionRuntime.isAllowed(url,
+                  hosts: (installed.manifest.permissions?.network ?? []).compactMap(ExtensionRuntime.hostPattern),
+                  allowHTTP: installed.manifest.permissions?.allowHttp == true)
+        else { return nil }
+        guard url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
     func resolveDownload(_ trackID: String, in installed: InstalledExtension,
                          preparedContext: [String: Any]? = nil) async throws -> ExtensionResolvedAudio {
         let support = ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed)
