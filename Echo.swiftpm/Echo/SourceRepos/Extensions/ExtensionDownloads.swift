@@ -353,7 +353,9 @@ enum ExtensionAudioAnswer {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         guard !name.isEmpty, name.count <= 64, name.unicodeScalars.allSatisfy({ allowed.contains($0) }),
               !reservedHeaders.contains(name.lowercased()),
-              value.count <= 8_192, !value.contains("\r"), !value.contains("\n")
+              value.count <= 8_192,
+              // By scalar: "\r\n" is one Character, so `contains("\n")` would miss it.
+              !value.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\t" || $0.value == 0x7F })
         else { return false }
         return true
     }

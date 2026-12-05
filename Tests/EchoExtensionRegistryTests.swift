@@ -549,7 +549,7 @@ final class EchoExtensionRegistryTests: XCTestCase {
         // Downloading, judged per extension by capability and permission.
         XCTAssertEqual(jellyfin.download, .direct(.userServer(["server_url"])))
         XCTAssertEqual(deezer.download, .needsRuntimeFeatures(["signedSession@1", "sessionGrant@1", "patternedFileTransform@1"]))
-        for id in ["amzn", "tidal-web", "qobuz-web", "beatport"] where ids.contains(id) {
+        for id in ["amazon", "amzn", "tidal-web", "qobuz-web", "beatport"] where ids.contains(id) {
             guard case .needsRuntimeFeatures(let features) = try compatibility(id).downloadSupport else {
                 return XCTFail("\(id): \(try compatibility(id).downloadSupport)")
             }
