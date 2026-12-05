@@ -4,6 +4,7 @@ struct FetchView: View {
 
     @State private var manager = FetchManager.shared
     @State private var fetchSettings = FetchSettings.shared
+    @State private var sourceStore = SourceRepositoryStore.shared
     @State private var apifySettings = ApifySettings.shared
     @State private var spotify = SpotifyManager.shared
     @State private var library = MusicLibraryManager.shared
@@ -532,6 +533,49 @@ struct FetchView: View {
                                 "music.note.list",
                             tint:
                                 .purple
+                        )
+                    }
+                    .buttonStyle(HomePressStyle())
+
+                    // Search sources from added repositories.
+                    ForEach(
+                        sourceStore.entries(
+                            for: .search
+                        )
+                    ) { entry in
+
+                        NavigationLink {
+                            SourceSearchView(
+                                entry: entry
+                            )
+                        } label: {
+                            FetchSourceCard(
+                                title:
+                                    Text(
+                                        verbatim:
+                                            entry.source.name
+                                    ),
+                                systemImage:
+                                    "puzzlepiece.extension.fill",
+                                tint:
+                                    .indigo
+                            )
+                        }
+                        .buttonStyle(HomePressStyle())
+                    }
+
+                    NavigationLink {
+                        SourcesView()
+                    } label: {
+                        FetchSourceCard(
+                            title:
+                                Text(
+                                    "sources_title"
+                                ),
+                            systemImage:
+                                "plus.app.fill",
+                            tint:
+                                .teal
                         )
                     }
                     .buttonStyle(HomePressStyle())

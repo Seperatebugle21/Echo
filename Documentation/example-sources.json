@@ -1,0 +1,64 @@
+{
+  "echoSources": 1,
+  "name": "Echo example sources",
+  "author": "Echo",
+  "description": "Public catalogs for search, covers and lyrics, and Creative Commons audio.",
+  "sources": [
+    {
+      "id": "deezer",
+      "name": "Deezer",
+      "description": "Catalog search and covers up to 1000×1000",
+      "capabilities": ["search", "artwork"],
+      "search": {
+        "url": "https://api.deezer.com/search?limit=25&q={query}",
+        "items": "data",
+        "fields": {
+          "id": "id",
+          "title": "title",
+          "artist": "artist.name",
+          "album": "album.title",
+          "artwork": "album.cover_xl",
+          "duration": "duration"
+        }
+      }
+    },
+    {
+      "id": "lrclib",
+      "name": "LRCLIB",
+      "description": "Synced and plain lyrics",
+      "capabilities": ["lyrics"],
+      "search": {
+        "url": "https://lrclib.net/api/search?track_name={title}&artist_name={artist}",
+        "fields": {
+          "id": "id",
+          "title": "trackName",
+          "artist": "artistName",
+          "album": "albumName",
+          "duration": "duration",
+          "lyrics": "plainLyrics",
+          "syncedLyrics": "syncedLyrics"
+        }
+      }
+    },
+    {
+      "id": "jamendo",
+      "name": "Jamendo",
+      "description": "Creative Commons music as FLAC (needs your own client ID)",
+      "capabilities": ["search", "audio"],
+      "search": {
+        "url": "https://api.jamendo.com/v3.0/tracks/?client_id=YOUR_CLIENT_ID&format=json&limit=20&audiodlformat=flac&search={query}",
+        "items": "results",
+        "fields": {
+          "id": "id",
+          "title": "name",
+          "artist": "artist_name",
+          "album": "album_name",
+          "artwork": "album_image",
+          "duration": "duration",
+          "audio": "audiodownload",
+          "format": "flac"
+        }
+      }
+    }
+  ]
+}

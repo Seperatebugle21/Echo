@@ -88,6 +88,10 @@ final class FetchItem: Identifiable {
     var artworkURL:
         URL?
 
+    /// Set when the song was picked in a repository source that has its audio.
+    var sourceAudioURL: URL?
+    var sourceAudioFormat: String?
+
     var destinationPlaylistPositions:
         [UUID: Int]
 

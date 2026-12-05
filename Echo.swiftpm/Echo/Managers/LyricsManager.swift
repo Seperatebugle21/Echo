@@ -15,6 +15,9 @@ final class LyricsManager {
         var sourceURL: URL? = nil
     }
 
+    /// Lyrics from repository sources; installed by the app at launch.
+    static var sourceLookup: ((_ title: String, _ artist: String, _ album: String?, _ duration: Double) async -> LyricsResponse?)?
+
     func fetchLyrics(for song: Song, duration: Double, provider: LyricsProvider = .automatic) async -> LyricsResponse? {
         var fallback: LyricsResponse?
         func process(_ result: LyricsResponse?) -> LyricsResponse? {
@@ -37,6 +40,10 @@ final class LyricsManager {
         guard !Task.isCancelled else { return nil }
         if provider == .automatic || provider == .genius {
             if let result = process(await fetchGenius(for: song, duration: duration)) { return result }
+        }
+        guard !Task.isCancelled else { return nil }
+        if provider == .automatic || provider == .sources, let lookup = Self.sourceLookup {
+            if let result = process(await lookup(song.title, song.artist, song.album, duration)) { return result }
         }
         return Task.isCancelled ? nil : fallback
     }

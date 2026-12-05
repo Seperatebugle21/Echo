@@ -1303,9 +1303,23 @@ final class FetchAudioProcessor {
 
         await AppleCatalogArtwork.shared.save()
 
+        // Artwork sources the user added count too.
+        var fromSources: Data?
+        if let url = await SourceRepositoryStore.shared
+            .findArtwork(
+                title: item.title,
+                artist: item.artist,
+                album: item.album
+            ) {
+            fromSources = await downloadArtwork(url)
+        }
+
         return FetchArtwork.larger(
-            own,
-            apple
+            FetchArtwork.larger(
+                own,
+                apple
+            ),
+            fromSources
         )
     }
 

@@ -828,70 +828,86 @@ final class FetchManager {
                 )
 
 
-            switch method {
+            // MARK: Repository sources
+            //
+            // A song picked in a source, or found by an audio source the
+            // user added, is downloaded from there; otherwise as before.
 
-            // MARK: Apify
+            if let sourced =
+                await sourcedAudio(
+                    for: item
+                ) {
 
-            case .youtube:
+                downloadResult =
+                    sourced
 
-                guard let youtubeURL =
-                    item.youtubeURL
+            } else {
 
-                else {
+                switch method {
 
-                    throw ApifyDownloadError
-                        .invalidURL
-                }
+                // MARK: Apify
+
+                case .youtube:
+
+                    guard let youtubeURL =
+                        item.youtubeURL
+
+                    else {
+
+                        throw ApifyDownloadError
+                            .invalidURL
+                    }
 
 
-                item.status =
-                    .preparing(
-                        0.05
-                    )
-
-
-                let result =
-                    try await
-                    ApifyAudioSource.shared
-                        .resolveMP3(
-                            youtubeURL:
-                                youtubeURL,
-
-                            permissionConfirmed:
-                                item.permissionConfirmed
+                    item.status =
+                        .preparing(
+                            0.05
                         )
 
 
-                downloadResult =
-                    FetchAudioResult(
-                        downloadURL:
-                            result.downloadURL,
+                    let result =
+                        try await
+                        ApifyAudioSource.shared
+                            .resolveMP3(
+                                youtubeURL:
+                                    youtubeURL,
 
-                        suggestedFileName:
-                            makeTemporaryApifyName(
+                                permissionConfirmed:
+                                    item.permissionConfirmed
+                            )
+
+
+                    downloadResult =
+                        FetchAudioResult(
+                            downloadURL:
+                                result.downloadURL,
+
+                            suggestedFileName:
+                                makeTemporaryApifyName(
+                                    item:
+                                        item
+                                )
+                        )
+
+
+                // MARK: yt-dlp
+
+                case .spotify:
+
+                    item.status =
+                        .preparing(
+                            0.05
+                        )
+
+
+                    downloadResult =
+                        try await
+                        YTDLPAudioSource.shared
+                            .resolve(
                                 item:
                                     item
                             )
-                    )
-
-
-            // MARK: yt-dlp
-
-            case .spotify:
-
-                item.status =
-                    .preparing(
-                        0.05
-                    )
-
-
-                downloadResult =
-                    try await
-                    YTDLPAudioSource.shared
-                        .resolve(
-                            item:
-                                item
-                        )
+                }
             }
 
 
@@ -1109,6 +1125,40 @@ final class FetchManager {
                 error
             )
         }
+    }
+
+
+    /// Audio from a repository source: the song's own (picked in a source's
+    /// search), else the first enabled audio source with a match.
+    private func sourcedAudio(
+        for item: FetchItem
+    ) async -> FetchAudioResult? {
+
+        var url = item.sourceAudioURL
+        var format = item.sourceAudioFormat
+
+        if url == nil,
+           let found = await SourceRepositoryStore.shared
+               .findAudio(
+                   title: item.title,
+                   artist: item.artist,
+                   album: item.album
+               ) {
+            url = found.audioURL
+            format = found.format
+            if item.artworkURL == nil { item.artworkURL = found.artworkURL }
+        }
+
+        guard let url else { return nil }
+
+        let ext = (format ?? url.pathExtension)
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+
+        return FetchAudioResult(
+            downloadURL: url,
+            suggestedFileName: "\(UUID().uuidString)-source.\(ext.isEmpty ? "m4a" : ext)"
+        )
     }
 
 

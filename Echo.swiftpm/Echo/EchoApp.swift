@@ -15,6 +15,7 @@ struct EchoApp: App {
 
     // Before anything reads "selectedLanguage": follow the iOS language until the user picks one.
     private let registeredLanguage: Void = EchoLanguage.registerDefault()
+    private let sourceLyrics: Void = SourceRepositoryStore.installLyricsLookup()
 
     @UIApplicationDelegateAdaptor(
         EchoAppDelegate.self

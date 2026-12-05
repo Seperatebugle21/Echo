@@ -2,6 +2,8 @@ import Foundation
 
 enum LyricsProvider: String, Codable, CaseIterable, Identifiable {
     case automatic, musixmatch, lrclib, genius
+    /// Lyrics sources from repositories added in Fetch.
+    case sources
     var id: String { rawValue }
     var titleKey: String { "lyrics_provider_\(rawValue)" }
 }

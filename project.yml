@@ -186,6 +186,12 @@ targets:
       - path: Tests/EchoFetchFormatTests.swift
       - path: Echo.swiftpm/Echo/Fetch/FetchAudioFormat.swift
       - path: Echo.swiftpm/Echo/Fetch/FetchAudioEncoders.swift
+      - path: Tests/EchoSourceRepositoryTests.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/SourceRepository.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/SourceRequester.swift
+      - path: Echo.swiftpm/Echo/Managers/LyricsSupport.swift
+      - path: Documentation/example-sources.json
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.fetch-format-tests
