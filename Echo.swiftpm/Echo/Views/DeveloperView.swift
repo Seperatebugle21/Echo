@@ -3,6 +3,7 @@ import UIKit
 
 struct DeveloperView: View {
     @AppStorage("developerShowLyricsSources") private var showLyricsSources = false
+    @AppStorage("extensionDeveloperMode") private var extensionDeveloperMode = false
     @AppStorage(EchoHitchMonitor.enabledKey) private var hitchMonitor = false
     @AppStorage(FetchManager.parallelDownloadsKey)
     private var parallelDownloads: Int = FetchManager.defaultParallelDownloads
@@ -37,6 +38,12 @@ struct DeveloperView: View {
                 Toggle("developer_lyrics_sources", isOn: $showLyricsSources)
             } footer: {
                 Text("developer_lyrics_sources_hint")
+            }
+
+            Section {
+                Toggle("Enable extension developer mode", isOn: $extensionDeveloperMode)
+            } footer: {
+                Text("Enables experimental extension APIs such as permitted segmented downloads. Only enable this for extensions you trust and are authorized to use. This does not grant download rights or bypass DRM, subscriptions, or provider access controls.")
             }
 
             // Diagnostics for background downloads; English like the other technical values here.
