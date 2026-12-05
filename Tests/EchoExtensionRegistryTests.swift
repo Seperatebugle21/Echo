@@ -142,6 +142,9 @@ final class EchoExtensionRegistryTests: XCTestCase {
     }
 
     func testDownloadsFollowCapabilityAndPermissionNotATag() throws {
+        let previousDeveloperMode = UserDefaults.standard.bool(forKey: "extensionDeveloperMode")
+        UserDefaults.standard.set(true, forKey: "extensionDeveloperMode")
+        defer { UserDefaults.standard.set(previousDeveloperMode, forKey: "extensionDeveloperMode") }
         let both = try manifest(#"{"name":"x","type":["metadata_provider","download_provider","lyrics_provider"],"settings":[{"key":"server","required":true}]}"#)
         let exports = ["customSearch", "getTrack", "getAlbum", "getArtist", "fetchLyrics", "getDownloadUrl"]
 
@@ -483,6 +486,9 @@ final class EchoExtensionRegistryTests: XCTestCase {
 
     @MainActor
     func testRealRegistryIsFetchedParsedAndChecked() async throws {
+        let previousDeveloperMode = UserDefaults.standard.bool(forKey: "extensionDeveloperMode")
+        UserDefaults.standard.set(true, forKey: "extensionDeveloperMode")
+        defer { UserDefaults.standard.set(previousDeveloperMode, forKey: "extensionDeveloperMode") }
         let (store, repository) = try await liveStore()
         XCTAssertEqual(repository.registryFormat, .extensionRegistry)
         let extensions = try XCTUnwrap(repository.extensions)
