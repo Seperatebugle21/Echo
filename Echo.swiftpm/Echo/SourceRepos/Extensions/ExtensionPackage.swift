@@ -275,6 +275,9 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
             let parts = feature.split(separator: "@", maxSplits: 1).map(String.init)
             guard parts.count == 2, let requiredVersion = Int(parts[1]),
                   let supportedVersion = supportedRuntimeFeatureVersions[parts[0]] else { return true }
+            if parts[0] == "downloadSegments" && !UserDefaults.standard.bool(forKey: "extensionDeveloperMode") {
+                return true
+            }
             return requiredVersion > supportedVersion
         }
     }
