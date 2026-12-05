@@ -82,22 +82,14 @@ enum ExtensionDownloadPolicy {
         let offersDownloads = manifest.types.contains("download_provider") || resolver != nil || has("download")
         guard offersDownloads else { return .unavailable }
 
-        // --- BEWERKING START ---
-        // We controleren eerst of er een resolver is. Als die er is, forceer we de download.
-        if resolver != nil {
-            return .direct(.declared("forced"))
-        }
-        
-        // Als er geen resolver is maar wel een download functie, gaan we naar fileOnly
-        if has("download") {
-            return .fileOnly
-        }
-        
-        // De originele logica voor runtime features wordt nu alleen toegepast
-        // als er géén resolver is (wat hierboven al geforceerd is).
+        // Do not advertise a download path when it depends on runtime features
+        // Echo has not implemented. A resolver's presence alone is not sufficient.
         let blocking = missing.filter { downloadFeatures.contains(baseName(of: $0)) }
         if !blocking.isEmpty { return .needsRuntimeFeatures(blocking) }
-        // --- BEWERKING EINDE ---
+
+        // A function that writes a file itself cannot be inspected and checked
+        // by Echo's direct-link download pipeline.
+        if has("download") { return .fileOnly }
 
         let networkHosts = (manifest.permissions?.network ?? []).compactMap(ExtensionRuntime.hostPattern)
         let services = networkHosts.filter(isThirdPartyService)
