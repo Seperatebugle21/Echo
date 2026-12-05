@@ -26,9 +26,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache idevice (Bridge)
+        uses: actions/cache@v4
+        with:
+          path: IDevice
+          key: idevice-${{ runner.os }}-${{ hashFiles('Scripts/build-idevice.sh') }}
+
       - name: Fetch Python and generate project
         run: |
           Scripts/fetch-python.sh
+          # idevice for Bridge (transfer to the Music app). Cached above.
+          Scripts/build-idevice.sh
           brew install xcodegen
           xcodegen generate --spec project.yml
 

@@ -16,9 +16,17 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache idevice (Bridge)
+        uses: actions/cache@v4
+        with:
+          path: IDevice
+          key: idevice-${{ runner.os }}-${{ hashFiles('Scripts/build-idevice.sh') }}
       - name: Build app for an iPhone simulator
         run: |
           Scripts/fetch-python.sh
+          # idevice for Bridge (transfer to the Music app). Cached above.
+          Scripts/build-idevice.sh
           brew install xcodegen
           xcodegen generate --spec project.yml
           SIMULATOR_ID=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); ids=[x["udid"] for r,entries in d["devices"].items() if "iOS-" in r and int(r.split("iOS-")[-1].split("-")[0]) >= 26 for x in entries if x.get("isAvailable") and "iPhone" in x["name"]]; assert ids; print(ids[0])')

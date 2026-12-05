@@ -31,6 +31,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache idevice (Bridge)
+        uses: actions/cache@v4
+        with:
+          path: IDevice
+          key: idevice-${{ runner.os }}-${{ hashFiles('Scripts/build-idevice.sh') }}
+
 
       # ============================================
       # 2. Generate Xcode project and resolve packages
@@ -41,6 +47,8 @@ jobs:
 
           # CPython 3.13 for iOS (BeeWare), needed by yt-dlp.
           Scripts/fetch-python.sh
+          # idevice for Bridge (transfer to the Music app). Cached above.
+          Scripts/build-idevice.sh
 
           brew install xcodegen
           xcodegen generate --spec project.yml

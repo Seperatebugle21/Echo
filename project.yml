@@ -60,6 +60,9 @@ targets:
       # CPython 3.13 (BeeWare). Downloaded by Scripts/fetch-python.sh.
       - framework: Python/Python.xcframework
         embed: true
+      # idevice (static), for Bridge. Built by Scripts/build-idevice.sh.
+      - framework: IDevice/IDevice.xcframework
+        embed: false
       - package: EchoNativeAudio
         product: CLame
       - target: EchoWidget
