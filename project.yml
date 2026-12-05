@@ -157,6 +157,28 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.lyrics-tests
         GENERATE_INFOPLIST_FILE: YES
 
+  EchoBridgeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/EchoBridgeTests.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeSong.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeDatabaseVersion.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilder.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderColorAnalysis.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderEntry.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderFavorites.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderInsert.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderPlaylists.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderSQLiteHelpers.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderSchema.swift
+      - path: Echo.swiftpm/Echo/Bridge/Device/BridgeLibraryBuilderTransfer.swift
+      - path: Echo.swiftpm/Echo/Bridge/BridgeArtwork.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.bridge-tests
+        GENERATE_INFOPLIST_FILE: YES
+
   EchoWidgetModelTests:
     type: bundle.unit-test
     platform: iOS
@@ -293,6 +315,13 @@ schemes:
     test:
       targets:
         - EchoArtistTests
+  EchoBridgeTests:
+    build:
+      targets:
+        EchoBridgeTests: all
+    test:
+      targets:
+        - EchoBridgeTests
   EchoLyricsTests:
     build:
       targets:

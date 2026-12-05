@@ -201,76 +201,17 @@ extension BridgeDevice {
             }
             defer { sqlite3_close(db) }
 
-            // Songs already in Music (same title, artist and album, file still there) are reused.
-            let signatures = BridgeLibraryBuilder.getExistingSongSignatures(db: db)
-            let locations = Self.locationsByPid(db: db)
-            for song in songs {
-                let signature = "\(song.title)|\(song.artist)|\(song.album)"
-                if let pid = signatures[signature], let location = locations[pid], onDeviceFiles.contains(location) {
-                    if let id = song.sourceID { pidBySource[id] = pid }
-                    result.alreadyInMusic += 1
-                } else {
-                    newSongs.append(song)
-                }
-            }
-
-            if !newSongs.isEmpty {
-                let inserted = try BridgeLibraryBuilder.insertSongsWithExisting(
-                    db: db,
-                    songs: newSongs,
-                    existingArtists: BridgeLibraryBuilder.getExistingArtists(db: db),
-                    existingAlbums: BridgeLibraryBuilder.getExistingAlbums(db: db),
-                    existingGenres: BridgeLibraryBuilder.getExistingGenres(db: db),
-                    existingAlbumArtists: BridgeLibraryBuilder.getExistingAlbumArtists(db: db),
-                    version: version,
-                    reorderSortMap: !hasExisting
-                )
-                artworkInfo = inserted.artworkInfo
-                for (song, pid) in zip(newSongs, inserted.pids) {
-                    if let id = song.sourceID { pidBySource[id] = pid }
-                }
-            }
-
-            // Playlists: add to one with the same name, or make a new one.
-            let existingPlaylists = BridgeLibraryBuilder.getPlaylists(db: db)
-            for playlist in plan.playlists {
-                let pids = playlist.songIDs.compactMap { pidBySource[$0] }
-                guard !pids.isEmpty else { continue }
-                if let existing = existingPlaylists.first(where: { $0.name == playlist.name }) {
-                    let present = Self.playlistItemPids(db: db, containerPid: existing.pid)
-                    var missing: [Int64] = []
-                    for pid in pids where !present.contains(pid) && !missing.contains(pid) {
-                        missing.append(pid)
-                    }
-                    if !missing.isEmpty {
-                        try BridgeLibraryBuilder.addToPlaylist(db: db, containerPid: existing.pid, songPids: missing)
-                        result.playlistsUpdated += 1
-                    }
-                } else {
-                    var unique: [Int64] = []
-                    for pid in pids where !unique.contains(pid) { unique.append(pid) }
-                    try BridgeLibraryBuilder.createPlaylist(db: db, playlistName: playlist.name, songPids: unique)
-                    result.playlistsCreated += 1
-                }
-            }
-
-            // Favorites.
-            let favoritePids = plan.favoriteIDs.compactMap { pidBySource[$0] }
-            if !favoritePids.isEmpty {
-                let now = Date().timeIntervalSinceReferenceDate
-                let list = favoritePids.map(String.init).joined(separator: ",")
-                try BridgeLibraryBuilder.executeSQL(db, "INSERT OR IGNORE INTO item_stats (item_pid) SELECT item_pid FROM item WHERE item_pid IN (\(list))")
-                try BridgeLibraryBuilder.executeSQL(db, """
-                    UPDATE item_stats SET liked_state = 2, liked_state_changed = 1, liked_state_changed_date = \(now)
-                    WHERE item_pid IN (\(list))
-                """)
-                result.favorites = Int(sqlite3_changes(db))
-                // Local songs need an id before the Music app shows them as favorites.
-                _ = try BridgeLibraryBuilder.fixFavoritedLocalSongs(db: db)
-                if !BridgeLibraryBuilder.hasFavoritesPlaylist(db: db) {
-                    try BridgeLibraryBuilder.createFavoritesPlaylist(db: db)
-                }
-            }
+            let applied = try BridgeLibraryBuilder.apply(
+                songs: songs, playlists: plan.playlists, favoriteIDs: plan.favoriteIDs,
+                to: db, onDeviceFiles: onDeviceFiles, version: version, freshLibrary: !hasExisting
+            )
+            newSongs = applied.newSongs
+            artworkInfo = applied.artworkInfo
+            pidBySource = applied.pidBySource
+            result.alreadyInMusic = applied.alreadyInMusic
+            result.playlistsCreated = applied.playlistsCreated
+            result.playlistsUpdated = applied.playlistsUpdated
+            result.favorites = applied.favorites
 
             try BridgeLibraryBuilder.repairAlphabeticalOrdering(db: db)
             _ = sqliteExec(db, "PRAGMA wal_checkpoint(TRUNCATE)")
@@ -335,33 +276,6 @@ extension BridgeDevice {
         BridgeLog.log("[Bridge] Done: added \(result.added), existing \(result.alreadyInMusic), playlists +\(result.playlistsCreated)/~\(result.playlistsUpdated), favorites \(result.favorites)")
         progress(bridgeText("bridge_step_done"), 1)
         return result
-    }
-
-    private static func locationsByPid(db: OpaquePointer?) -> [Int64: String] {
-        var locations: [Int64: String] = [:]
-        var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT item_pid, location FROM item_extra", -1, &stmt, nil) == SQLITE_OK {
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let text = sqlite3_column_text(stmt, 1) {
-                    locations[sqlite3_column_int64(stmt, 0)] = String(cString: text)
-                }
-            }
-        }
-        sqlite3_finalize(stmt)
-        return locations
-    }
-
-    private static func playlistItemPids(db: OpaquePointer?, containerPid: Int64) -> Set<Int64> {
-        var pids = Set<Int64>()
-        var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT item_pid FROM container_item WHERE container_pid = ?", -1, &stmt, nil) == SQLITE_OK {
-            sqlite3_bind_int64(stmt, 1, containerPid)
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                pids.insert(sqlite3_column_int64(stmt, 0))
-            }
-        }
-        sqlite3_finalize(stmt)
-        return pids
     }
 }
 

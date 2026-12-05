@@ -2,7 +2,6 @@
 // See Bridge/BridgeLicenses.swift for the full notice.
 
 import Foundation
-import IDevice
 import SQLite3
 import CommonCrypto
 import UIKit
