@@ -258,7 +258,8 @@ actor ExtensionHost {
         let runtime = try await started(installed)
         let quality = ExtensionSettings.quality(for: installed) ?? ""
         var prepared = preparedContext ?? [:]
-        if prepared["raw_track"] == nil, let raw = preparedContext {
+        if prepared["raw_track"] == nil, let raw = preparedContext,
+           raw["name"] != nil || raw["title"] != nil {
             prepared["raw_track"] = raw
         }
         if prepared["host_track"] == nil, let raw = preparedContext {
