@@ -253,8 +253,9 @@ extension BridgeDevice {
                     progress(message, nil)
                 }
             } else {
-                for upload in artworkUploads where !uploadDataToDeviceWithReconnect(upload.data, remotePath: upload.remotePath, afc: &afc, verify: false) {
-                    BridgeLog.log("[Bridge] Cover upload failed for \(upload.label)")
+                for upload in artworkUploads {
+                    let uploaded = uploadDataToDeviceWithReconnect(upload.data, remotePath: upload.remotePath, afc: &afc, verify: false)
+                    if !uploaded { BridgeLog.log("[Bridge] Cover upload failed for \(upload.label)") }
                 }
             }
         }

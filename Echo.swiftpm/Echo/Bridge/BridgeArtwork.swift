@@ -51,7 +51,10 @@ actor BridgeArtwork {
                           : "song|\(Self.normalize(artist))|\(Self.normalize(title))"
         if let known = urls[key] { return known.isEmpty ? nil : URL(string: known) }
 
-        var found = byAlbum ? await search(term: "\(artist) \(album)", entity: "album", artist: artist, name: album, field: \.collectionName) : nil
+        var found: URL?
+        if byAlbum {
+            found = await search(term: "\(artist) \(album)", entity: "album", artist: artist, name: album, field: \.collectionName)
+        }
         if found == nil {
             found = await search(term: "\(artist) \(title)", entity: "song", artist: artist, name: title, field: \.trackName)
         }
