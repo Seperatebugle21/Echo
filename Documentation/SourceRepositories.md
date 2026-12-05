@@ -150,10 +150,12 @@ through an extension when all of these hold:
 2. The extension runtime supports permission-checked `file.downloadSegments`
    for ordered, ordinary media segments when Extension Developer Mode is enabled.
    Each segment and redirect must match the extension's declared network hosts.
-   This does not provide DRM decryption. Signed sessions, session grants and
-   patterned block transforms are not implemented; patterned transforms in the
-   upstream contract perform block-cipher decryption and are intentionally not
-   exposed for protected streams. `preparedContext` is not fully implemented.
+   This does not provide DRM decryption. `preparedContext@1` passes the original
+   search-result JSON and normalized host track metadata into the resolver and
+   download options, so extensions can reuse data already fetched during search.
+   Signed sessions, session grants and deferred preview resolution are not
+   implemented. Patterned block transforms in the upstream contract perform
+   block-cipher decryption and are intentionally not exposed for protected streams.
 3. Downloading is permitted. Either the audio comes from the server you enter
    in the extension's settings (your own Jellyfin, for example), or the registry
    tags the extension `creative-commons`, `free-download`, `public-domain`,
