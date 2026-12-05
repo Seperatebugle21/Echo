@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import JavaScriptCore
+import Combine
 
 /// Runs one extension's JavaScript in its own JavaScriptCore context.
 ///
@@ -55,6 +56,8 @@ final class ExtensionRuntime: @unchecked Sendable {
     private let filesURL: URL
     private var storage: [String: Any]
     private var exception: String?
+    private let downloadManager = DownloadSegments()
+    private let previewManager = DeferredPreview()
 
     private let logLock = NSLock()
     private var logLines: [LogLine] = []

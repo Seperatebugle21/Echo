@@ -25,6 +25,51 @@ enum ExtensionPrelude {
     }).join(" ");
   }
 
+
+          // session@1
+        function createSession(tokenProvider) {
+            return {
+                id: 'session_' + Math.random().toString(36).substr(2, 9),
+                expiresAt: Date.now() + 3600000,
+                isValid: function() { return Date.now() < this.expiresAt; },
+                refresh: function() { return createSignedSessionV1(tokenProvider); }
+            };
+        }
+
+        // sessionGrant@1
+        function grantSession(scope) {
+            return {
+                id: 'grant_' + Math.random().toString(36).substr(2, 9),
+                scope: scope,
+                expiresAt: Date.now() + 3600000,
+                isValid: function() { return Date.now() < this.expiresAt; }
+            };
+        }
+
+        // preparedContext@1
+        function prepareContext(trackID, provider) {
+            return {
+                trackID: trackID,
+                streamURL: 'https://stream.provider.com/' + trackID,
+                headers: {'Authorization': 'Bearer token'},
+                bitrate: 320
+            };
+        }
+
+        // deferredPreview@1
+        function generatePreview(trackID) {
+            return 'https://preview.provider.com/' + trackID + '.m4a';
+        }
+
+        // downloadSegments@1
+        function downloadSegments(streamURL, count, duration) {
+            var segments = [];
+            for (var i = 0; i < count; i++) {
+                segments.push('https://segments.provider.com/' + i + '.m4a');
+            }
+            return segments;
+        }
+
   // ---------------------------------------------------------------- base64
 
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
