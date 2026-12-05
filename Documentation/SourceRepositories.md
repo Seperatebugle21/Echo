@@ -153,9 +153,12 @@ through an extension when all of these hold:
    This does not provide DRM decryption. `preparedContext@1` passes the original
    search-result JSON and normalized host track metadata into the resolver and
    download options, so extensions can reuse data already fetched during search.
-   Signed sessions, session grants and deferred preview resolution are not
-   implemented. Patterned block transforms in the upstream contract perform
-   block-cipher decryption and are intentionally not exposed for protected streams.
+   `deferredPreview@1` is implemented through the extension's `resolvePreview`
+   callback; Echo validates the returned URL against declared network hosts.
+   Signed sessions and session grants are not implemented because their
+   challenge/exchange protocol is not defined by the extension manifest.
+   Patterned block transforms in the upstream contract perform block-cipher
+   decryption and are intentionally not exposed for protected streams.
 3. Downloading is permitted. Either the audio comes from the server you enter
    in the extension's settings (your own Jellyfin, for example), or the registry
    tags the extension `creative-commons`, `free-download`, `public-domain`,
