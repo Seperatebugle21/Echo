@@ -236,7 +236,10 @@ actor ExtensionHost {
     /// The track with its audio link, for extensions Echo may download through; nil for others.
     func resolveAudio(_ track: SourceTrack, in installed: InstalledExtension) async throws -> SourceTrack? {
         guard installed.compatibility.features.contains(.audio) else { return nil }
-        let audio = try await resolveDownload(track.trackID, in: installed)
+        let prepared = track.extensionPayload.flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
+        let audio = try await resolveDownload(track.trackID, in: installed, preparedContext: prepared)
         var resolved = track
         resolved.audioURL = audio.url
         resolved.format = audio.format
@@ -247,13 +250,26 @@ actor ExtensionHost {
     /// Asks the extension for a track's audio link and checks it. Called for
     /// every download attempt: links are often temporary or signed.
     /// Throws with the exact reason when Echo may not or cannot download.
-    func resolveDownload(_ trackID: String, in installed: InstalledExtension) async throws -> ExtensionResolvedAudio {
+    func resolveDownload(_ trackID: String, in installed: InstalledExtension,
+                         preparedContext: [String: Any]? = nil) async throws -> ExtensionResolvedAudio {
         let support = ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed)
         guard case .direct(let permission) = support else { throw ExtensionDownloadError.unavailable(support) }
 
         let runtime = try await started(installed)
         let quality = ExtensionSettings.quality(for: installed) ?? ""
-        let options: [String: Any] = ["quality": quality, "preparedContext": [String: Any]()]
+        var prepared = preparedContext ?? [:]
+        if prepared["raw_track"] == nil, let raw = preparedContext {
+            prepared["raw_track"] = raw
+        }
+        if prepared["host_track"] == nil, let raw = preparedContext {
+            prepared["host_track"] = [
+                "id": trackID,
+                "name": SourceRepositoryParser.text(raw["name"]) ?? SourceRepositoryParser.text(raw["title"]) ?? "",
+                "artists": SourceRepositoryParser.text(raw["artists"]) ?? SourceRepositoryParser.text(raw["artist"]) ?? "",
+                "album_name": SourceRepositoryParser.text(raw["album_name"]) ?? SourceRepositoryParser.text(raw["album"]) ?? ""
+            ]
+        }
+        let options: [String: Any] = ["quality": quality, "preparedContext": prepared]
         var failure: ExtensionDownloadError?
         for function in ExtensionDownloadPolicy.resolvers where runtime.has(function) {
             do {
@@ -337,6 +353,7 @@ enum ExtensionResults {
             duration = seconds
         }
         let artist = artists(object["artists"]) ?? artists(object["artist"]) ?? text("artist_name", "album_artist", "owner") ?? ""
+        let extensionPayload = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         return SourceTrack(
             sourceKey: sourceKey,
             trackID: id,
@@ -353,7 +370,8 @@ enum ExtensionResults {
             isrc: text("isrc"),
             kind: kind,
             releaseDate: text("release_date", "year"),
-            trackCount: (object["total_tracks"] as? NSNumber)?.intValue)
+            trackCount: (object["total_tracks"] as? NSNumber)?.intValue,
+            extensionPayload: extensionPayload)
     }
 
     static func collection(_ answer: Any?, sourceKey: String, kind: SourceItemKind) -> Collection? {
