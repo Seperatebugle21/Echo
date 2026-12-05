@@ -37,10 +37,15 @@ struct RegistryExtension: Codable, Hashable, Identifiable, Sendable {
     var minAppVersion: String?
     var updated: String?
 
-    /// Downloads through an extension are only used where downloading is the
-    /// point of the service: the user's own server.
+    /// Connects to a server the user runs.
     var isSelfHosted: Bool {
         tags.contains { $0.caseInsensitiveCompare("self-hosted") == .orderedSame }
+    }
+
+    /// The registry tag stating that downloading is permitted, if it has one
+    /// (see `ExtensionDownloadPolicy.permittingTags`).
+    var downloadPermissionTag: String? {
+        tags.first { tag in ExtensionDownloadPolicy.permittingTags.contains(tag.lowercased()) }
     }
 }
 

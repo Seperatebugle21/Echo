@@ -821,6 +821,9 @@ final class FetchManager {
             let downloadResult:
                 FetchAudioResult
 
+            /// What a repository source said the file is ("" when it said nothing); nil for other downloads.
+            var sourcedFormat: String?
+
 
             item.status =
                 .preparing(
@@ -834,12 +837,17 @@ final class FetchManager {
             // user added, is downloaded from there; otherwise as before.
 
             if let sourced =
-                await sourcedAudio(
+                try await sourcedAudio(
                     for: item
                 ) {
 
                 downloadResult =
                     sourced
+
+                sourcedFormat =
+                    sourced.suggestedFileName
+                        .map { URL(fileURLWithPath: $0).pathExtension }
+                        ?? ""
 
             } else {
 
@@ -923,7 +931,7 @@ final class FetchManager {
                 )
 
 
-            let downloadedFile =
+            var downloadedFile =
                 try await
                 FetchDownloadEngine.shared
                     .download(
@@ -951,6 +959,18 @@ final class FetchManager {
                                 overall
                             )
                     }
+
+
+            // A source's file is judged by its contents, not its name:
+            // HTML or an error instead of audio fails with the reason, and
+            // a FLAC served as .m4a is processed (and labelled) as FLAC.
+            if let claimed = sourcedFormat {
+                let checked = try FetchAudioSniffer.verify(downloadedFile, claimed: claimed)
+                if checked != downloadedFile {
+                    FetchDownloadEngine.shared.moveSource(from: downloadedFile, to: checked)
+                    downloadedFile = checked
+                }
+            }
 
 
             item.status =
@@ -1130,12 +1150,28 @@ final class FetchManager {
 
     /// Audio from a repository source: the song's own (picked in a source's
     /// search), else the first enabled audio source with a match.
+    ///
+    /// A song from an installed extension is resolved again for every
+    /// attempt (links are often temporary), and fails with the exact reason
+    /// when the extension may not or cannot provide it.
     private func sourcedAudio(
         for item: FetchItem
-    ) async -> FetchAudioResult? {
+    ) async throws -> FetchAudioResult? {
 
         var url = item.sourceAudioURL
         var format = item.sourceAudioFormat
+        var headers = item.sourceAudioHeaders
+
+        if let extensionID = item.sourceExtensionID,
+           let trackID = item.sourceTrackID {
+            guard let installed = SourceRepositoryStore.shared.installedExtension(extensionID) else {
+                throw ExtensionDownloadError.unavailable(.unavailable)
+            }
+            let audio = try await ExtensionHost.shared.resolveDownload(trackID, in: installed)
+            url = audio.url
+            format = audio.format
+            headers = audio.headers
+        }
 
         if url == nil,
            let found = await SourceRepositoryStore.shared
@@ -1146,18 +1182,24 @@ final class FetchManager {
                ) {
             url = found.audioURL
             format = found.format
+            headers = found.audioHeaders
             if item.artworkURL == nil { item.artworkURL = found.artworkURL }
         }
 
         guard let url else { return nil }
 
-        let ext = (format ?? url.pathExtension)
+        FetchDownloadEngine.setHeaders(headers, for: url)
+
+        // Only a hint for the temporary name: the contents decide afterwards.
+        var ext = (format ?? url.pathExtension)
             .lowercased()
             .filter { $0.isLetter || $0.isNumber }
+        if FetchAudioSniffer.Format(fileExtension: ext) == nil { ext = "" }
 
         return FetchAudioResult(
             downloadURL: url,
-            suggestedFileName: "\(UUID().uuidString)-source.\(ext.isEmpty ? "m4a" : ext)"
+            suggestedFileName: "\(UUID().uuidString)-source.\(ext.isEmpty ? "m4a" : ext)",
+            headers: headers
         )
     }
 
@@ -1165,6 +1207,13 @@ final class FetchManager {
     /// A retry resolves a fresh source URL and clears failed temporary records.
     /// The budget lives on the queue item and is carried into background records.
     private func retryAutomatically(_ item: FetchItem, after error: Error? = nil) -> Bool {
+        // A source that may not or cannot provide the file does not change on a retry.
+        switch error {
+        case is FetchAudioSniffer.SniffError: return false
+        case let error as ExtensionDownloadError:
+            if case .failed = error {} else if error != .noLink { return false }
+        default: break
+        }
         guard !Task.isCancelled, items.contains(where: { $0.id == item.id }),
               item.consumeAutomaticRetry(after: error) else { return false }
         FetchDownloadEngine.shared.removeRecords(spotifyURL: item.spotifyURL, title: item.title)

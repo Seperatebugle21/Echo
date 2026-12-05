@@ -127,6 +127,7 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertEqual(untested.notes, [missing])
         XCTAssertEqual(untested.capabilities, [.search, .artwork])
         XCTAssertFalse(untested.features.contains(.audio))
+        XCTAssertEqual(untested.download, .needsRuntimeFeatures(["signedSession@3", "sessionGrant@1"]))
 
         let worked = ExtensionCompatibility.assess(manifest: needs, listing: listing(), script: "", exports: exports, probe: .worked(5))
         XCTAssertEqual(worked.status, .partial)
@@ -140,24 +141,201 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertTrue(failed.capabilities.isEmpty)
     }
 
-    func testDownloadsOnlyForSelfHostedExtensions() throws {
+    func testDownloadsFollowCapabilityAndPermissionNotATag() throws {
         let both = try manifest(#"{"name":"x","type":["metadata_provider","download_provider","lyrics_provider"],"settings":[{"key":"server","required":true}]}"#)
         let exports = ["customSearch", "getTrack", "getAlbum", "getArtist", "fetchLyrics", "getDownloadUrl"]
 
+        // Nothing states it may download: everything else still works.
         let service = ExtensionCompatibility.assess(manifest: both, listing: listing(), script: "", exports: exports)
         XCTAssertEqual(service.status, .partial)
         XCTAssertFalse(service.features.contains(.audio))
-        XCTAssertTrue(service.notes.contains(.downloadNotAllowed))
+        XCTAssertEqual(service.download, .notPermitted(.notDeclared([])))
         XCTAssertEqual(service.capabilities, [.search, .artwork, .lyrics])
 
         let ownServer = ExtensionCompatibility.assess(manifest: both, listing: listing(tags: ["self-hosted"]), script: "", exports: exports)
         XCTAssertEqual(ownServer.status, .compatible)
         XCTAssertEqual(ownServer.capabilities, [.search, .audio, .artwork, .lyrics])
         XCTAssertEqual(ownServer.notes, [.needsSettings(["server"])])
+        XCTAssertEqual(ownServer.download, .direct(.userServer(["server"])))
+
+        // A server the user enters, without any tag (any host may be reached).
+        let anyServer = try manifest(#"{"name":"x","type":["download_provider"],"permissions":{"network":["*"],"allowHttp":true},"settings":[{"key":"server_url"},{"key":"username"}]}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: anyServer, listing: listing(), script: "", exports: ["searchTracks", "getAudioUrl"]).download,
+                       .direct(.userServer(["server_url"])))
+
+        // Declared by the registry or the manifest, for any resolver function.
+        let archive = try manifest(#"{"name":"x","type":["download_provider"],"permissions":{"network":["files.archive.test"]}}"#)
+        let tagged = ExtensionCompatibility.assess(manifest: archive, listing: listing(tags: ["Creative-Commons"]), script: "", exports: ["searchTracks", "resolveAudio"])
+        XCTAssertEqual(tagged.download, .direct(.declared("Creative-Commons")))
+        XCTAssertTrue(tagged.features.contains(.audio))
+        XCTAssertEqual(tagged.status, .compatible)
+        let declared = try manifest(#"{"name":"x","type":["download_provider"],"downloadPermitted":true,"permissions":{"network":["files.archive.test"]}}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: declared, listing: listing(), script: "", exports: ["searchTracks", "getStreamUrl"]).download,
+                       .direct(.declared("downloadPermitted")))
+
+        // A provider's own streaming service, not declared (JioSaavn): preparedContext alone blocks nothing.
+        let streaming = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1"],"permissions":{"network":["www.jiosaavn.com","aac.saavncdn.com"]}}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: streaming, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
+                       .notPermitted(.notDeclared(["www.jiosaavn.com", "aac.saavncdn.com"])))
+
+        // Third-party converters, segmented capture, file-only downloads, none at all.
+        let proxy = try manifest(#"{"name":"x","type":["download_provider"],"permissions":{"network":["music.youtube.com","api.zarz.moe","yt1d.io"]}}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: proxy, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl", "download"]).download,
+                       .notPermitted(.thirdPartyService(["api.zarz.moe", "yt1d.io"])))
+        let segments = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1","downloadSegments@1"]}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: segments, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
+                       .needsRuntimeFeatures(["downloadSegments@1"]))
+        let fileOnly = ExtensionCompatibility.assess(manifest: archive, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "download"])
+        XCTAssertEqual(fileOnly.download, .fileOnly)
+        XCTAssertEqual(fileOnly.status, .partial)
+        let metadata = try manifest(#"{"name":"x","type":["metadata_provider"]}"#)
+        let none = ExtensionCompatibility.assess(manifest: metadata, listing: listing(), script: "", exports: ["searchTracks"])
+        XCTAssertEqual(none.download, .unavailable)
+        XCTAssertEqual(none.status, .compatible)
 
         let nothing = ExtensionCompatibility.assess(manifest: both, listing: listing(), script: "", exports: ["initialize"])
         XCTAssertEqual(nothing.status, .incompatible)
         XCTAssertTrue(nothing.notes.contains(.nothingUsable))
+    }
+
+    func testOldChecksStillDecode() throws {
+        let old = #"{"status":"partial","features":["search"],"notes":[{"downloadNotAllowed":{}}]}"#
+        let decoded = try JSONDecoder().decode(ExtensionCompatibility.self, from: json(old))
+        XCTAssertNil(decoded.download)
+        XCTAssertEqual(decoded.downloadSupport, .unavailable)
+        let current = ExtensionCompatibility(status: .compatible, features: [.audio], notes: [], download: .direct(.userServer(["server_url"])))
+        XCTAssertEqual(try JSONDecoder().decode(ExtensionCompatibility.self, from: JSONEncoder().encode(current)), current)
+    }
+
+    func testResolvedLinksAreChecked() throws {
+        let server = try manifest(#"{"name":"x","permissions":{"network":["*"],"allowHttp":true}}"#)
+        let user = ExtensionDownloadSupport.Permission.userServer(["server_url"])
+        XCTAssertNoThrow(try ExtensionDownloadPolicy.check(URL(string: "http://jellyfin.test:8096/Items/1/Download?api_key=k")!,
+                                                           permission: user, manifest: server, userServers: ["jellyfin.test"]))
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "https://cdn.other.test/a.flac")!,
+                                                               permission: user, manifest: server, userServers: ["jellyfin.test"])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .notYourServer("cdn.other.test"))
+        }
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "https://eu.api.zarz.moe/x")!,
+                                                               permission: user, manifest: server, userServers: ["eu.api.zarz.moe"])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .thirdPartyService("eu.api.zarz.moe"))
+        }
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "https://me:pw@jellyfin.test/a")!,
+                                                               permission: user, manifest: server, userServers: ["jellyfin.test"]))
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "ftp://jellyfin.test/a")!,
+                                                               permission: user, manifest: server, userServers: ["jellyfin.test"]))
+
+        let archive = try manifest(#"{"name":"x","permissions":{"network":["*.archive.test"]}}"#)
+        let declared = ExtensionDownloadSupport.Permission.declared("creative-commons")
+        XCTAssertNoThrow(try ExtensionDownloadPolicy.check(URL(string: "https://files.archive.test/a.ogg")!,
+                                                           permission: declared, manifest: archive, userServers: []))
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "http://files.archive.test/a.mp3")!,
+                                                               permission: declared, manifest: archive, userServers: [])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .insecureLink("files.archive.test"))
+        }
+        XCTAssertThrowsError(try ExtensionDownloadPolicy.check(URL(string: "https://elsewhere.test/a.mp3")!,
+                                                               permission: declared, manifest: archive, userServers: [])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .hostNotPermitted("elsewhere.test"))
+        }
+    }
+
+    func testAudioAnswersOfDifferentShapesAreRead() throws {
+        XCTAssertEqual(try ExtensionAudioAnswer.read("https://a.test/song.flac")?.url.absoluteString, "https://a.test/song.flac")
+        XCTAssertNil(try ExtensionAudioAnswer.read(nil))
+        XCTAssertNil(try ExtensionAudioAnswer.read(["success": true]))
+
+        // JioSaavn's shape.
+        let saavn = try XCTUnwrap(ExtensionAudioAnswer.read([
+            "success": true, "url": "https://aac.saavncdn.test/x_320.mp4", "format": "m4a", "actual_extension": "m4a",
+            "audio_codec": "aac", "quality": "320kbps",
+        ] as [String: Any]))
+        XCTAssertEqual(saavn.format, "m4a")
+        XCTAssertEqual(saavn.codec, "aac")
+        XCTAssertEqual(saavn.quality, "320kbps")
+
+        // Nested, with headers: reserved and malformed ones are dropped.
+        let nested = try XCTUnwrap(ExtensionAudioAnswer.read([
+            "data": ["download_url": "https://a.test/stream?id=1", "container": ".FLAC", "bit_depth": 24, "sample_rate": "96000",
+                     "headers": ["Authorization": "Bearer abc", "Host": "evil.test", "Bad Name": "x", "X-Note": "a\r\nInjected: 1"]],
+        ] as [String: Any]))
+        XCTAssertEqual(nested.url.host, "a.test")
+        XCTAssertEqual(nested.headers, ["Authorization": "Bearer abc"])
+        XCTAssertEqual(nested.format, "flac")
+        XCTAssertEqual(nested.bitDepth, 24)
+        XCTAssertEqual(nested.sampleRate, 96000)
+
+        let list = try XCTUnwrap(ExtensionAudioAnswer.read(["urls": ["not a link", "https://a.test/b.opus"]] as [String: Any]))
+        XCTAssertEqual(list.format, "opus")
+
+        XCTAssertThrowsError(try ExtensionAudioAnswer.read(["success": false, "error": "Not found"] as [String: Any])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .failed("Not found"))
+        }
+        XCTAssertThrowsError(try ExtensionAudioAnswer.read(["error_message": "Premium required"] as [String: Any])) {
+            XCTAssertEqual($0 as? ExtensionDownloadError, .failed("Premium required"))
+        }
+    }
+
+    func testAudioIsRecognizedByItsContents() throws {
+        func bytes(_ text: String, _ extra: [UInt8] = []) -> Data { Data(text.utf8) + Data(extra) + Data(count: 40) }
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("fLaC")), .audio(.flac))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("RIFF\u{0}\u{0}\u{0}\u{0}WAVEfmt ")), .audio(.wav))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("FORM\u{0}\u{0}\u{0}\u{0}AIFF")), .audio(.aiff))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("\u{0}\u{0}\u{0}\u{20}ftypM4A ")), .audio(.m4a))
+        XCTAssertEqual(FetchAudioSniffer.sniff(Data([0xFF, 0xFB, 0x90, 0x64]) + Data(count: 40)), .audio(.mp3))
+        XCTAssertEqual(FetchAudioSniffer.sniff(Data([0xFF, 0xF1, 0x50, 0x80]) + Data(count: 40)), .audio(.aac))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("OggS", Array(repeating: 0, count: 24)) + Data("OpusHead".utf8)), .audio(.opus))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("OggS", Array(repeating: 0, count: 24)) + Data("\u{1}vorbis".utf8)), .audio(.ogg))
+        XCTAssertEqual(FetchAudioSniffer.sniff(Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(count: 40)), .audio(.webm))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("  <!DOCTYPE html><html>")), .notAudio("HTML"))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes(#"{"error":"forbidden"}"#)), .notAudio("JSON"))
+        XCTAssertEqual(FetchAudioSniffer.sniff(bytes("#EXTM3U\n")), .notAudio("HLS"))
+        XCTAssertEqual(FetchAudioSniffer.sniff(Data([0x00, 0x01, 0x02, 0x03, 0x04])), .unknown)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+
+        // FLAC behind an ID3 tag, served as .m4a: kept as FLAC.
+        let tag = Data("ID3".utf8) + Data([3, 0, 0, 0, 0, 0, 20]) + Data(count: 20)
+        let flac = folder.appendingPathComponent("song-source.m4a")
+        try (tag + Data("fLaC".utf8) + Data(count: 100)).write(to: flac)
+        let checked = try FetchAudioSniffer.verify(flac, claimed: "m4a")
+        XCTAssertEqual(checked.pathExtension, "flac")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.path))
+
+        // MP3 claimed as FLAC stays MP3: lossy audio is never labelled lossless.
+        let mp3 = folder.appendingPathComponent("lossy-source.flac")
+        try (Data([0xFF, 0xFB, 0x90, 0x64]) + Data(count: 200)).write(to: mp3)
+        XCTAssertEqual(try FetchAudioSniffer.verify(mp3, claimed: "flac").pathExtension, "mp3")
+        XCTAssertFalse(FetchAudioSniffer.Format.mp3.isLossless)
+
+        let page = folder.appendingPathComponent("page-source.mp3")
+        try Data("<html><body>Sign in</body></html>".utf8).write(to: page)
+        XCTAssertThrowsError(try FetchAudioSniffer.verify(page, claimed: "mp3")) {
+            XCTAssertEqual($0 as? FetchAudioSniffer.SniffError, .notAudio("HTML"))
+        }
+        let vorbis = folder.appendingPathComponent("v-source.ogg")
+        try (bytes("OggS", Array(repeating: 0, count: 24)) + Data("\u{1}vorbis".utf8)).write(to: vorbis)
+        XCTAssertThrowsError(try FetchAudioSniffer.verify(vorbis, claimed: "ogg")) {
+            XCTAssertEqual($0 as? FetchAudioSniffer.SniffError, .notDecodable("OGG"))
+        }
+        let empty = folder.appendingPathComponent("empty-source.mp3")
+        try Data().write(to: empty)
+        XCTAssertThrowsError(try FetchAudioSniffer.verify(empty, claimed: nil)) {
+            XCTAssertEqual($0 as? FetchAudioSniffer.SniffError, .empty)
+        }
+    }
+
+    func testCredentialsAreKeptOutOfTheLog() {
+        let line = ExtensionRuntime.redacted(
+            #"GET https://h.test/Items/1/Download?api_key=abc123&x=1 Authorization: Bearer eyJhbGciOi.sig {"password":"hunter22","AccessToken":"tok9876"} login as hunter22"#,
+            secrets: ["hunter22"])
+        XCTAssertFalse(line.contains("abc123"), line)
+        XCTAssertFalse(line.contains("eyJhbGciOi"), line)
+        XCTAssertFalse(line.contains("hunter22"), line)
+        XCTAssertFalse(line.contains("tok9876"), line)
+        XCTAssertTrue(line.contains("x=1"), line)
+        XCTAssertTrue(line.contains("https://h.test/Items/1/Download"), line)
     }
 
     // MARK: - Sandbox
@@ -328,7 +506,8 @@ final class EchoExtensionRegistryTests: XCTestCase {
             XCTAssertNil(check.error, "\(listing.id): \(check.error ?? "")")
             let compatibility = try XCTUnwrap(check.compatibility, listing.id)
             report.append("Extension check: \(listing.id): \(compatibility.status.rawValue) \(compatibility.features.map(\.rawValue)) "
-                          + compatibility.notes.map(\.message).joined(separator: " | "))
+                          + compatibility.notes.map(\.message).joined(separator: " | ")
+                          + " || download: \(compatibility.downloadSupport)")
         }
         print(report.joined(separator: "\n"))
 
@@ -366,6 +545,42 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertEqual(deezer.status, .partial)
         XCTAssertTrue(deezer.features.contains(.search))
         XCTAssertFalse(deezer.features.contains(.audio))
+
+        // Downloading, judged per extension by capability and permission.
+        XCTAssertEqual(jellyfin.download, .direct(.userServer(["server_url"])))
+        XCTAssertEqual(deezer.download, .needsRuntimeFeatures(["signedSession@1", "sessionGrant@1", "patternedFileTransform@1"]))
+        for id in ["amzn", "tidal-web", "qobuz-web", "beatport"] where ids.contains(id) {
+            guard case .needsRuntimeFeatures(let features) = try compatibility(id).downloadSupport else {
+                return XCTFail("\(id): \(try compatibility(id).downloadSupport)")
+            }
+            XCTAssertTrue(features.contains { $0.hasPrefix("signedSession") }, id)
+        }
+        if ids.contains("soundcloud") {
+            XCTAssertEqual(try compatibility("soundcloud").download, .needsRuntimeFeatures(["downloadSegments@1"]))
+        }
+        if ids.contains("jiosaavn") {
+            guard case .notPermitted(.notDeclared) = try compatibility("jiosaavn").downloadSupport else {
+                return XCTFail("jiosaavn: \(try compatibility("jiosaavn").downloadSupport)")
+            }
+        }
+        if ids.contains("ytmusic-spotiflac") {
+            guard case .notPermitted(.thirdPartyService(let hosts)) = try compatibility("ytmusic-spotiflac").downloadSupport else {
+                return XCTFail("ytmusic: \(try compatibility("ytmusic-spotiflac").downloadSupport)")
+            }
+            XCTAssertTrue(hosts.contains("api.zarz.moe"))
+        }
+        XCTAssertEqual(apple.download, .unavailable)
+        // Downloading never makes an extension incompatible on its own.
+        for listing in extensions {
+            let result = try compatibility(listing.id)
+            guard result.status == .incompatible else { continue }
+            XCTAssertTrue(result.notes.contains {
+                switch $0 {
+                case .searchFailed, .scriptFailed, .nothingUsable: return true
+                default: return false
+                }
+            }, listing.id)
+        }
     }
 
     @MainActor
@@ -379,12 +594,20 @@ final class EchoExtensionRegistryTests: XCTestCase {
         let entry = try XCTUnwrap(store.entries.first { $0.installed?.id == "jellyfin" })
         XCTAssertEqual(entry.source.capabilities, [.search, .audio, .artwork, .lyrics])
         XCTAssertEqual(ExtensionSettings.missing(for: installed), ["Server URL", "Username"])
+        XCTAssertEqual(ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed),
+                       .needsAuthentication(["Server URL", "Username"]))
 
         // A Jellyfin server of our own, answered in-process.
         let settings = Dictionary(uniqueKeysWithValues: installed.manifest.settings.map { ($0.key, $0) })
         ExtensionSettings.set("http://jellyfin.test", for: try XCTUnwrap(settings["server_url"]), extension: "jellyfin")
         ExtensionSettings.set("me", for: try XCTUnwrap(settings["username"]), extension: "jellyfin")
         XCTAssertTrue(ExtensionSettings.missing(for: installed).isEmpty)
+        XCTAssertEqual(ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed),
+                       .direct(.userServer(["server_url"])))
+        XCTAssertEqual(ExtensionSettings.quality(for: installed), "ORIGINAL")
+        ExtensionSettings.setQuality("MP3_320", for: installed)
+        XCTAssertEqual(ExtensionSettings.quality(for: installed), "MP3_320")
+        ExtensionSettings.setQuality("ORIGINAL", for: installed)
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeJellyfin.self]
@@ -415,9 +638,14 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertEqual(audio?.audioURL?.host, "jellyfin.test")
         XCTAssertEqual(audio?.audioURL?.path, "/Items/\(track.trackID)/Download")
         XCTAssertEqual(audio?.format, "flac")
+        // Resolved afresh for every attempt, as Fetch does.
+        let again = try await host.resolveDownload(track.trackID, in: installed)
+        XCTAssertEqual(again.url, audio?.audioURL)
 
         let log = await host.log(for: "jellyfin")
         XCTAssertFalse(log.contains { $0.level == "error" }, log.map(\.message).joined(separator: "\n"))
+        XCTAssertFalse(log.contains { $0.message.contains("api_key=tok") },
+                       log.map(\.message).joined(separator: "\n"))
     }
 }
 

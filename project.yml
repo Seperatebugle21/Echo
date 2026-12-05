@@ -198,6 +198,8 @@ targets:
       - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionPrelude.swift
       - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionRuntime.swift
       - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionHost.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionDownloads.swift
+      - path: Echo.swiftpm/Echo/Fetch/FetchAudioSniffer.swift
       - path: Echo.swiftpm/Echo/Spotify/KeychainHelper.swift
       - path: Documentation/example-sources.json
         buildPhase: resources

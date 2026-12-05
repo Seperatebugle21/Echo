@@ -82,6 +82,30 @@ enum ExtensionSettings {
             .compactMap { URL(string: value($0, extension: installed.id))?.host }
     }
 
+    /// Echo's own setting for the quality the extension is asked for; not shown to the extension.
+    static let qualityKey = "__echo_quality"
+
+    /// The download quality the user picked, else the extension's first (usually its best).
+    static func quality(for installed: InstalledExtension) -> String? {
+        let options = installed.manifest.qualityOptions.map(\.id)
+        if let chosen = storedValues(installed.id)[qualityKey], options.contains(chosen) { return chosen }
+        return options.first
+    }
+
+    static func setQuality(_ quality: String, for installed: InstalledExtension) {
+        var values = storedValues(installed.id)
+        values[qualityKey] = quality
+        if let data = try? JSONEncoder().encode(values) {
+            try? FileManager.default.createDirectory(at: ExtensionFiles.directory(for: installed.id), withIntermediateDirectories: true)
+            try? data.write(to: ExtensionFiles.settings(for: installed.id), options: .atomic)
+        }
+    }
+
+    /// Values of secret settings, kept out of the extension's log.
+    static func secretValues(for installed: InstalledExtension) -> [String] {
+        installed.manifest.settings.filter(isSecret).map { value($0, extension: installed.id) }.filter { $0.count >= 4 }
+    }
+
     private static func storedValues(_ id: String) -> [String: String] {
         (try? Data(contentsOf: ExtensionFiles.settings(for: id)))
             .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
@@ -115,6 +139,7 @@ actor ExtensionHost {
             id: installed.id, manifest: installed.manifest, script: script,
             allowsFiles: installed.compatibility.features.contains(.audio),
             extraHosts: ExtensionSettings.grantedHosts(for: installed), configuration: configuration)
+        runtime.hideInLog(ExtensionSettings.secretValues(for: installed))
         for line in logs[installed.id] ?? [] { runtime.record(line.level, line.message) }
         logs[installed.id] = nil
         runtimes[installed.id] = runtime
@@ -208,21 +233,44 @@ actor ExtensionHost {
                            lyrics: lyrics.plain, syncedLyrics: lyrics.synced, isrc: nil)
     }
 
-    /// The track with its audio URL, for extensions that may download (the user's own server).
+    /// The track with its audio link, for extensions Echo may download through; nil for others.
     func resolveAudio(_ track: SourceTrack, in installed: InstalledExtension) async throws -> SourceTrack? {
         guard installed.compatibility.features.contains(.audio) else { return nil }
-        let quality = installed.manifest.qualityOptions.first?.id ?? "ORIGINAL"
-        let answer = try await call(installed, "getDownloadUrl", [track.trackID, quality])
-        if let failure = ExtensionResults.failure(in: answer) { throw ExtensionRuntime.RuntimeError.script(failure) }
-        guard let object = answer as? [String: Any],
-              let link = SourceRepositoryParser.text(object["url"]) ?? SourceRepositoryParser.text(object["download_url"]),
-              let url = URL(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? "")
-        else { return nil }
+        let audio = try await resolveDownload(track.trackID, in: installed)
         var resolved = track
-        resolved.audioURL = url
-        resolved.format = (SourceRepositoryParser.text(object["format"]) ?? url.pathExtension).lowercased()
-        if resolved.format?.isEmpty == true { resolved.format = nil }
+        resolved.audioURL = audio.url
+        resolved.format = audio.format
+        resolved.audioHeaders = audio.headers
         return resolved
+    }
+
+    /// Asks the extension for a track's audio link and checks it. Called for
+    /// every download attempt: links are often temporary or signed.
+    /// Throws with the exact reason when Echo may not or cannot download.
+    func resolveDownload(_ trackID: String, in installed: InstalledExtension) async throws -> ExtensionResolvedAudio {
+        let support = ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed)
+        guard case .direct(let permission) = support else { throw ExtensionDownloadError.unavailable(support) }
+
+        let runtime = try await started(installed)
+        let quality = ExtensionSettings.quality(for: installed) ?? ""
+        let options: [String: Any] = ["quality": quality, "preparedContext": [String: Any]()]
+        var failure: ExtensionDownloadError?
+        for function in ExtensionDownloadPolicy.resolvers where runtime.has(function) {
+            do {
+                let answer = try await runtime.call(function, [trackID, quality, options], timeout: 60)
+                guard let audio = try ExtensionAudioAnswer.read(answer) else { continue }
+                try ExtensionDownloadPolicy.check(audio.url, permission: permission, manifest: installed.manifest,
+                                                  userServers: ExtensionDownloadPolicy.userServerHosts(for: installed))
+                return audio
+            } catch let error as ExtensionDownloadError {
+                // A link that fails the checks is never tried through another function.
+                if case .failed = error { failure = error; continue }
+                throw error
+            } catch let error as ExtensionRuntime.RuntimeError {
+                failure = .failed(error.localizedDescription)
+            }
+        }
+        throw failure ?? .noLink
     }
 
     /// Runs a settings button (`testConnection`, `clearSession`…) and returns its message.

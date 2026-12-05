@@ -3,6 +3,8 @@ import Foundation
 struct FetchAudioResult {
     let downloadURL: URL
     let suggestedFileName: String?
+    /// Sent with every request for this download (a source's authentication, for example).
+    var headers: [String: String] = [:]
 }
 
 protocol FetchAudioSource {

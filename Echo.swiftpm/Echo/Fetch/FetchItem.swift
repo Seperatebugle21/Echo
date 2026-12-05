@@ -91,6 +91,12 @@ final class FetchItem: Identifiable {
     /// Set when the song was picked in a repository source that has its audio.
     var sourceAudioURL: URL?
     var sourceAudioFormat: String?
+    /// Request headers the source needs for its audio (kept in memory only).
+    var sourceAudioHeaders: [String: String] = [:]
+    /// A song from an installed extension: its audio is resolved again right
+    /// before each download attempt, since such links are often temporary.
+    var sourceExtensionID: String?
+    var sourceTrackID: String?
 
     var destinationPlaylistPositions:
         [UUID: Int]

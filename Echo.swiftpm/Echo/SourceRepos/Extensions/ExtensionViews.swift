@@ -271,6 +271,7 @@ struct ExtensionDetailView: View {
     @State private var actionRunning: String?
     @State private var log: [ExtensionRuntime.LogLine] = []
     @State private var confirmRemove = false
+    @State private var quality = ""
 
     private var item: InstalledExtension? { store.installedExtension(extensionID) }
 
@@ -279,7 +280,8 @@ struct ExtensionDetailView: View {
             if let item {
                 header(item)
                 Section("extensions_compatibility") {
-                    ExtensionCompatibilityView(compatibility: item.compatibility)
+                    ExtensionCompatibilityView(compatibility: item.compatibility,
+                                               download: ExtensionDownloadPolicy.current(item.compatibility.download, for: item))
                     let missing = ExtensionSettings.missing(for: item)
                     if !missing.isEmpty, !edited {
                         Label(String(format: String(localized: "extensions_note_needs_settings"), missing.joined(separator: ", ")),
@@ -303,6 +305,9 @@ struct ExtensionDetailView: View {
                 }
                 if !item.manifest.settings.isEmpty {
                     settingsSection(item)
+                }
+                if item.compatibility.downloadSupport.allowsDownloading, item.manifest.qualityOptions.count > 1 {
+                    qualitySection(item)
                 }
                 if let message {
                     Section { Text(verbatim: message).font(.subheadline) }
@@ -485,6 +490,20 @@ struct ExtensionDetailView: View {
         }
     }
 
+    private func qualitySection(_ item: InstalledExtension) -> some View {
+        Section {
+            Picker("extensions_download_quality", selection: Binding(
+                get: { quality.isEmpty ? (ExtensionSettings.quality(for: item) ?? "") : quality },
+                set: { quality = $0; ExtensionSettings.setQuality($0, for: item) })) {
+                ForEach(item.manifest.qualityOptions, id: \.id) { option in
+                    Text(verbatim: option.label ?? option.id).tag(option.id)
+                }
+            }
+        } footer: {
+            Text("extensions_download_quality_footer")
+        }
+    }
+
     private func run(_ function: String, _ item: InstalledExtension) {
         if edited { save(item) }
         actionRunning = function
@@ -509,22 +528,71 @@ struct ExtensionDetailView: View {
 
 struct ExtensionCompatibilityView: View {
     let compatibility: ExtensionCompatibility
+    /// Downloading as it applies now, with the user's settings; the check's own judgment when nil.
+    var download: ExtensionDownloadSupport? = nil
+
+    private var downloadSupport: ExtensionDownloadSupport { download ?? compatibility.downloadSupport }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ExtensionStatusTag(status: compatibility.status)
-            if !compatibility.features.isEmpty {
-                Text(compatibility.features.map { NSLocalizedString("extensions_feature_" + $0.rawValue, comment: "") }
-                    .joined(separator: " · "))
-                    .font(.subheadline)
+            VStack(alignment: .leading, spacing: 6) {
+                capability("extensions_capability_search", supported: compatibility.features.contains(.search))
+                capability("extensions_capability_metadata",
+                           supported: !Set(compatibility.features).isDisjoint(with: [.track, .album, .artist]))
+                capability("extensions_capability_artwork", supported: compatibility.features.contains(.artwork))
+                capability("extensions_capability_lyrics", supported: compatibility.features.contains(.lyrics))
+                row(String(localized: "extensions_capability_streaming"), symbol: "minus.circle", tint: .secondary,
+                    detail: String(localized: "extensions_streaming_reason"))
+                row(String(localized: "extensions_capability_download"), symbol: downloadSymbol, tint: downloadTint,
+                    status: downloadSupport.title, detail: downloadSupport.reason)
             }
-            ForEach(compatibility.notes, id: \.self) { note in
+            ForEach(compatibility.notes.filter(\.isShown), id: \.self) { note in
                 Label(note.message, systemImage: symbol(for: note))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private func capability(_ key: String, supported: Bool) -> some View {
+        row(NSLocalizedString(key, comment: ""), symbol: supported ? "checkmark.circle.fill" : "minus.circle",
+            tint: supported ? .green : .secondary,
+            status: NSLocalizedString(supported ? "extensions_capability_supported" : "extensions_capability_unsupported", comment: ""))
+    }
+
+    private func row(_ title: String, symbol: String, tint: Color, status: String? = nil, detail: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(tint).frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: title).font(.subheadline)
+                    Spacer(minLength: 8)
+                    if let status { Text(verbatim: status).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                }
+                if let detail { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var downloadSymbol: String {
+        switch downloadSupport {
+        case .direct: return "arrow.down.circle.fill"
+        case .needsAuthentication: return "person.badge.key"
+        case .needsRuntimeFeatures: return "exclamationmark.triangle"
+        case .notPermitted: return "hand.raised"
+        case .fileOnly, .unavailable: return "minus.circle"
+        }
+    }
+
+    private var downloadTint: Color {
+        switch downloadSupport {
+        case .direct: return .green
+        case .needsAuthentication: return .orange
+        case .needsRuntimeFeatures, .notPermitted: return .red
+        case .fileOnly, .unavailable: return .secondary
+        }
     }
 
     private func symbol(for note: ExtensionCompatibility.Note) -> String {
@@ -535,6 +603,16 @@ struct ExtensionCompatibilityView: View {
         case .searchEmpty: return "questionmark.circle"
         case .downloadNotAllowed, .downloadWithoutURL: return "arrow.down.circle.dotted"
         case .needsSettings: return "gearshape"
+        }
+    }
+}
+
+private extension ExtensionCompatibility.Note {
+    /// Download notes from older checks are covered by the download row.
+    var isShown: Bool {
+        switch self {
+        case .downloadNotAllowed, .downloadWithoutURL: return false
+        default: return true
         }
     }
 }

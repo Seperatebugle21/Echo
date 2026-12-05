@@ -105131,6 +105131,601 @@
           }
         }
       }
+    },
+    "extensions_capability_search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoeken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "extensions_capability_metadata" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata (nummers, albums, artiesten)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata (tracks, albums, artists)"
+          }
+        }
+      }
+    },
+    "extensions_capability_artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covers"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork"
+          }
+        }
+      }
+    },
+    "extensions_capability_lyrics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songteksten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyrics"
+          }
+        }
+      }
+    },
+    "extensions_capability_streaming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio streamen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio streaming"
+          }
+        }
+      }
+    },
+    "extensions_capability_download" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading"
+          }
+        }
+      }
+    },
+    "extensions_capability_supported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ondersteund"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supported"
+          }
+        }
+      }
+    },
+    "extensions_capability_unsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet beschikbaar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available"
+          }
+        }
+      }
+    },
+    "extensions_streaming_reason" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo speelt muziek af uit je bibliotheek en streamt niet via extensies. Met downloaden komt een nummer in je bibliotheek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echo plays music from your library and does not stream through extensions. Downloading adds a song to your library."
+          }
+        }
+      }
+    },
+    "extensions_download_direct" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct downloaden ondersteund"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct downloading supported"
+          }
+        }
+      }
+    },
+    "extensions_download_needs_auth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden vereist aanmelding"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading requires authentication"
+          }
+        }
+      }
+    },
+    "extensions_download_needs_runtime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden vereist niet-ondersteunde runtime-functies"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading requires unsupported runtime features"
+          }
+        }
+      }
+    },
+    "extensions_download_not_permitted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden niet toegestaan"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading not permitted"
+          }
+        }
+      }
+    },
+    "extensions_download_unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden niet beschikbaar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading unavailable"
+          }
+        }
+      }
+    },
+    "extensions_download_reason_user_server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio komt van de server die je in de instellingen invult. Echo controleert elke link voordat het downloadt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio comes from the server you enter in the settings. Echo checks every link before downloading."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_declared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaden is volgens de registry of de extensie toegestaan (%@). Echo controleert elke link voordat het downloadt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The registry or extension states downloading is permitted (%@). Echo checks every link before downloading."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_needs_auth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vul eerst in: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in first: %@."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_runtime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het downloadpad van deze extensie heeft %@ nodig. Daarmee haalt de app waarvoor ze geschreven is ontsleutelde abonnementsaudio op via een proxy, of neemt een stream in stukken op. Echo bootst dat niet na. Zoeken, metadata en covers werken wel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This extension’s download path needs %@. The app it was written for uses these to get decrypted subscription audio through a proxy, or to capture a stream in segments. Echo does not imitate that. Search, metadata and artwork still work."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_third_party" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze extensie downloadt via externe conversie- of proxydiensten (%@). Echo downloadt daar niet van."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This extension downloads through third-party conversion or proxy services (%@). Echo does not download from them."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_not_declared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De audio komt van de eigen streamingdienst van de aanbieder (%@). De extensie noch de registry vermeldt dat downloaden is toegestaan. Fetch zoekt de audio voor deze nummers op de gewone manier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio comes from the provider’s own streaming service (%@). Neither the extension nor the registry states that downloading is permitted. Fetch finds the audio for these songs the usual way."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_file_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De extensie downloadt alleen met een functie die zelf bestanden schrijft. Die geeft Echo geen link om te controleren. Fetch zoekt de audio op de gewone manier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The extension only downloads with a function that writes files itself, without a link Echo can check. Fetch finds the audio the usual way."
+          }
+        }
+      }
+    },
+    "extensions_download_reason_none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze extensie biedt geen downloads. Fetch zoekt de audio op de gewone manier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This extension does not offer downloads. Fetch finds the audio the usual way."
+          }
+        }
+      }
+    },
+    "extensions_download_error_no_link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De extensie gaf geen audiolink voor dit nummer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The extension returned no audio link for this song."
+          }
+        }
+      }
+    },
+    "extensions_download_error_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De extensie kon de audio niet ophalen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The extension could not get the audio: %@"
+          }
+        }
+      }
+    },
+    "extensions_download_error_invalid_link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De extensie gaf een ongeldige audiolink."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The extension returned an invalid audio link."
+          }
+        }
+      }
+    },
+    "extensions_download_error_insecure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De audiolink naar %@ is niet beveiligd (http) en de extensie mag geen http gebruiken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio link to %@ is not secure (http), and the extension may not use http."
+          }
+        }
+      }
+    },
+    "extensions_download_error_third_party" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De audiolink wijst naar een externe conversie- of proxydienst (%@). Echo downloadt daar niet van."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio link points to a third-party conversion or proxy service (%@). Echo does not download from it."
+          }
+        }
+      }
+    },
+    "extensions_download_error_not_your_server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De audiolink wijst naar %@, niet naar de server die je hebt ingevuld."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio link points to %@, not to the server you entered."
+          }
+        }
+      }
+    },
+    "extensions_download_error_host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De audiolink wijst naar %@. Daar heeft de extensie geen toegang toe."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio link points to %@, which the extension has no access to."
+          }
+        }
+      }
+    },
+    "extensions_download_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloadkwaliteit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Quality"
+          }
+        }
+      }
+    },
+    "extensions_download_quality_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wat Echo aan de extensie vraagt. Het opgeslagen formaat hangt af van wat het bestand werkelijk is: verliesgevende audio wordt nooit als lossless FLAC opgeslagen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Echo asks the extension for. The saved format depends on what the file really is: lossy audio is never saved as lossless FLAC."
+          }
+        }
+      }
+    },
+    "fetch_source_file_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bron leverde een leeg bestand."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source delivered an empty file."
+          }
+        }
+      }
+    },
+    "fetch_source_file_too_large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het bestand van de bron is te groot."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source’s file is too large."
+          }
+        }
+      }
+    },
+    "fetch_source_file_not_audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bron leverde geen audio maar %@, meestal een foutmelding of aanmeldpagina."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source delivered %@ instead of audio, usually an error message or sign-in page."
+          }
+        }
+      }
+    },
+    "fetch_source_file_not_decodable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bron leverde %@. Dat formaat kan Echo op iOS niet afspelen of omzetten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The source delivered %@, a format Echo cannot play or convert on iOS."
+          }
+        }
+      }
     }
   }
 }

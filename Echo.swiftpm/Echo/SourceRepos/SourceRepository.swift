@@ -96,6 +96,8 @@ struct SourceTrack: Hashable, Identifiable, Sendable {
     var kind: SourceItemKind = .track
     var releaseDate: String?
     var trackCount: Int?
+    /// Headers the source needs for its audio link (authentication), kept in memory only.
+    var audioHeaders: [String: String] = [:]
 
     var id: String { "\(sourceKey)#\(kind.rawValue)#\(trackID)" }
 }

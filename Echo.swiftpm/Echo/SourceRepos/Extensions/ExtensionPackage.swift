@@ -88,10 +88,13 @@ struct ExtensionManifest: Codable, Hashable, Sendable {
     var icon: String?
     var minAppVersion: String?
     var main: String?
+    /// The author states that downloading through this extension is permitted
+    /// (its own files, Creative Commons or free downloads, a library the user owns).
+    var downloadPermitted: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name, displayName, version, description, author, type, permissions, settings
-        case qualityOptions, requiredRuntimeFeatures, icon, minAppVersion, main
+        case qualityOptions, requiredRuntimeFeatures, icon, minAppVersion, main, downloadPermitted
     }
 
     init(from decoder: Decoder) throws {
@@ -116,6 +119,7 @@ struct ExtensionManifest: Codable, Hashable, Sendable {
         icon = try? c.decodeIfPresent(String.self, forKey: .icon)
         minAppVersion = try? c.decodeIfPresent(String.self, forKey: .minAppVersion)
         main = try? c.decodeIfPresent(String.self, forKey: .main)
+        downloadPermitted = try? c.decodeIfPresent(Bool.self, forKey: .downloadPermitted)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -133,6 +137,7 @@ struct ExtensionManifest: Codable, Hashable, Sendable {
         try c.encodeIfPresent(icon, forKey: .icon)
         try c.encodeIfPresent(minAppVersion, forKey: .minAppVersion)
         try c.encodeIfPresent(main, forKey: .main)
+        try c.encodeIfPresent(downloadPermitted, forKey: .downloadPermitted)
     }
 
     private struct FailableSetting: Decodable {
@@ -223,9 +228,9 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         case searchEmpty
         /// The check's test search failed (usually because it needs a missing feature).
         case searchFailed(String)
-        /// Has a download function, but downloads are only used from the user's own server.
+        /// No longer given (rules revision 2 and earlier); `download` says why now.
         case downloadNotAllowed
-        /// Downloads only through a function that writes files itself.
+        /// No longer given (rules revision 2 and earlier); see `ExtensionDownloadSupport.fileOnly`.
         case downloadWithoutURL
         /// The script failed to load.
         case scriptFailed(String)
@@ -238,6 +243,12 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     var status: Status
     var features: [Feature]
     var notes: [Note]
+    /// Whether, and why (not), Echo downloads through the extension; nil in checks from before revision 3.
+    var download: ExtensionDownloadSupport? = nil
+
+    /// Downloading, judged separately from everything else: an extension is
+    /// never marked incompatible only because it cannot download.
+    var downloadSupport: ExtensionDownloadSupport { download ?? .unavailable }
 
     var capabilities: [SourceDefinition.Capability] {
         var result: [SourceDefinition.Capability] = []
@@ -253,7 +264,7 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     static let supportedRuntimeFeatures: Set<String> = []
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 2
+    static let rulesRevision = 3
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
@@ -284,23 +295,16 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         if has("getArtist") { features.append(.artist) }
         if has("fetchLyrics") && (types.contains("lyrics_provider") || types.isEmpty) { features.append(.lyrics) }
 
-        // Downloads that need a missing feature are covered by its note.
-        if missing.isEmpty, types.contains("download_provider") || has("getDownloadUrl") || has("download") {
-            let allowed = listing?.isSelfHosted == true
-            if !allowed {
-                notes.append(.downloadNotAllowed)
-            } else if has("getDownloadUrl") {
-                features.append(.audio)
-            } else {
-                notes.append(.downloadWithoutURL)
-            }
-        }
+        // Downloading is judged on its own: what the extension can do and whether it is permitted.
+        let download = ExtensionDownloadPolicy.classify(manifest: manifest, listing: listing, missing: missing, has: has)
+        if download.allowsDownloading { features.append(.audio) }
 
         switch probe {
         case .worked(let count): notes.append(.searchWorked(count))
         case .empty: notes.append(.searchEmpty)
         case .failed(let message):
-            return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.searchFailed(message)])
+            return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.searchFailed(message)],
+                                          download: download)
         case nil: break
         }
 
@@ -308,15 +312,21 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         if !required.isEmpty { notes.append(.needsSettings(required)) }
 
         guard !features.isEmpty else {
-            return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.nothingUsable])
+            return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.nothingUsable],
+                                          download: download)
         }
-        let limited = notes.contains {
+        var limited = notes.contains {
             switch $0 {
             case .needsSettings, .searchWorked: return false
             default: return true
             }
         }
-        return ExtensionCompatibility(status: limited ? .partial : .compatible, features: features, notes: notes)
+        switch download {
+        case .notPermitted, .needsRuntimeFeatures, .fileOnly: limited = true
+        default: break
+        }
+        return ExtensionCompatibility(status: limited ? .partial : .compatible, features: features, notes: notes,
+                                      download: download)
     }
 }
 

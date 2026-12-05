@@ -130,16 +130,57 @@ script gets the API it was written for (`registerExtension`, `http`, `fetch`,
 search (`customSearch`, `searchTracks`), track info (`getTrack`), albums and
 playlists (`getAlbum`, `getPlaylist`), artists (`getArtist`), covers (from results),
 lyrics (`fetchLyrics`, for `lyrics_provider` extensions) and audio
-(`getDownloadUrl`). Installed extensions appear among the sources: their search
+(`getDownloadUrl`, `getAudioUrl`, `resolveAudio` or `getStreamUrl`, tried in that order). Installed extensions appear among the sources: their search
 opens in Fetch with songs, albums and artists, their covers and lyrics are used
 like any other source, and their settings (`string`, `select`, buttons such as
 "Test connection") are in Fetch → Sources → the extension.
 
+**Downloading.** Downloading is judged separately from everything else, so an
+extension is never marked not compatible only because it cannot download.
+Fetch → Sources shows search, metadata, covers, lyrics, streaming and
+downloading on separate lines, with the exact reason for each. Echo downloads
+through an extension when all of these hold:
+
+1. It registers a function that resolves a track to an audio link. The function is
+   called as `fn(trackId, quality, {quality, preparedContext: {}})`. Its answer may be a
+   link, or an object with `url` / `download_url` / `stream_url` / `audio_url` /
+   `link` (also nested in `data` or `result`, or a list in `urls`). The object may
+   also carry `headers`, `format` / `actual_extension` / `container`, `audio_codec`,
+   `quality`, `bit_depth` and `sample_rate`. `{success: false, error}` gives the reason.
+2. That path needs no runtime feature Echo lacks (`signedSession`,
+   `sessionGrant`, `downloadSegments`, `patternedFileTransform`). Those exist to
+   get decrypted subscription audio through a proxy, capture streams in
+   segments or decrypt files. Echo does not imitate them. `preparedContext` does not block downloading.
+3. Downloading is permitted. Either the audio comes from the server you enter
+   in the extension's settings (your own Jellyfin, for example), or the registry
+   tags the extension `creative-commons`, `free-download`, `public-domain`,
+   `user-library` or `self-hosted`, or its manifest says `"downloadPermitted": true`.
+4. Every link passes Echo's checks before each attempt. It must use https, or
+   http only with `allowHttp`. It may not contain a user name or password. It may
+   not point at a third-party conversion or proxy service. For your own server it
+   must point at the server you entered. For declared downloads it must point at a
+   host in `permissions.network`.
+
+The link is resolved again for every download attempt and retry, because such
+links are often temporary. Headers go only with that link and stay in memory.
+The downloaded file is recognized by its contents, not its name:
+
+- An HTML page or JSON error fails with that reason.
+- A FLAC served as `.m4a` is saved as FLAC.
+- MP3, AAC or Opus is never labelled lossless.
+- Ogg Vorbis and WebM fail with a clear message, because iOS cannot decode them.
+
+You pick the quality to ask for per extension. Extension logs never show
+passwords, tokens, keys or `Authorization` headers. Downloads that need
+authentication show which settings to fill in first.
+
+Echo does not bypass DRM, subscription tiers, sign-in requirements or a
+provider's access controls. It does not download through services that convert
+or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
+
 **What is not supported, and why.**
 
-- Downloads come only from extensions whose registry entry is tagged
-  `self-hosted` (your own server, such as Jellyfin). Download functions of
-  extensions for streaming services stay off; Echo shows this on the extension.
+
 - An extension whose manifest lists `requiredRuntimeFeatures` Echo does not
   provide (`signedSession`, `sessionGrant`, `preparedContext`, `downloadSegments`,
   `patternedFileTransform`, `deferredPreview`) is used for what works without
@@ -150,8 +191,20 @@ like any other source, and their settings (`string`, `select`, buttons such as
 - `file.downloadSegments`, `file.transformPatternedBlocks` and `ffmpeg` answer
   that they are unsupported.
 
-In the Mornye registry this means: Jellyfin works for search, info, albums,
-artists, covers, lyrics and audio from your own server. Apple Music, Spotify,
+In the Mornye registry this means downloading works only through Jellyfin, from
+your own server. The other extensions are refused for these reasons:
+
+| Extensions | Reason |
+|---|---|
+| Amazon, Deezer, Qobuz, Tidal, Beatport | They need a signed session to a decryption proxy. |
+| SoundCloud | It needs segmented stream capture. |
+| YouTube Music | It uses third-party converters. |
+| JioSaavn | It uses the provider's streaming CDN, and nothing states that downloading is permitted. |
+
+For songs from these extensions, Fetch finds the audio the usual way.
+
+Jellyfin works for search, info, albums, artists, covers, lyrics and audio from
+your own server. Apple Music, Spotify,
 Amazon, Deezer, Qobuz, Tidal, SoundCloud, JioSaavn, YouTube Music, Bugs, Melon
 and Genie work for search, info, albums, artists and covers (Apple Music also
 lyrics, with a media user token); they call those services' web endpoints, so

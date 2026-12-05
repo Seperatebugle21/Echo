@@ -341,8 +341,9 @@ enum SourceDownload {
     @MainActor
     static func queue(_ track: SourceTrack, from entry: SourceEntry) async {
         var chosen = track
-        let canResolve = entry.source.resolve != nil || entry.installed != nil
-        if chosen.audioURL == nil, entry.source.capabilities.contains(.audio), canResolve {
+        // An extension's audio is resolved right before each download attempt instead (links expire).
+        let fromExtension = entry.installed != nil && entry.source.capabilities.contains(.audio)
+        if chosen.audioURL == nil, entry.source.capabilities.contains(.audio), entry.source.resolve != nil, !fromExtension {
             if let resolved = try? await SourceRequester(session: .shared).resolve(track, in: entry) {
                 chosen = resolved
             }
@@ -355,9 +356,13 @@ enum SourceDownload {
             artworkURL: chosen.artworkURL,
             permissionConfirmed: true
         )
-        if entry.source.capabilities.contains(.audio) {
+        if fromExtension, let installed = entry.installed {
+            item.sourceExtensionID = installed.id
+            item.sourceTrackID = chosen.trackID
+        } else if entry.source.capabilities.contains(.audio) {
             item.sourceAudioURL = chosen.audioURL
             item.sourceAudioFormat = chosen.format
+            item.sourceAudioHeaders = chosen.audioHeaders
         }
         FetchManager.shared.addPreparedItem(item)
     }

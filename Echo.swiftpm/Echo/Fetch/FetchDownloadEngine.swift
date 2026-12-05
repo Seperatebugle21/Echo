@@ -97,6 +97,29 @@ final class FetchDownloadEngine:
     URLSessionDelegate,
     @unchecked Sendable {
 
+    // MARK: - Source Headers
+    //
+    // Some sources need headers (authentication) for their audio. They are
+    // kept in memory only, never in the background records on disk.
+
+    private static let headerLock = NSLock()
+    private static var sourceHeaders: [String: [String: String]] = [:]
+
+    static func setHeaders(_ headers: [String: String], for url: URL) {
+        headerLock.lock(); defer { headerLock.unlock() }
+        sourceHeaders[url.absoluteString] = headers.isEmpty ? nil : headers
+    }
+
+    static func applyHeaders(to request: inout URLRequest) {
+        guard let url = request.url else { return }
+        headerLock.lock()
+        let headers = sourceHeaders[url.absoluteString] ?? [:]
+        headerLock.unlock()
+        for (name, value) in headers where name.lowercased() != "range" {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+    }
+
     static let shared =
         FetchDownloadEngine()
 
@@ -470,6 +493,7 @@ final class FetchDownloadEngine:
 
         request.timeoutInterval =
             30
+        Self.applyHeaders(to: &request)
 
 
         request.setValue(
@@ -832,6 +856,7 @@ final class FetchDownloadEngine:
 
                         request.timeoutInterval =
                             180
+                        Self.applyHeaders(to: &request)
 
 
                         request.setValue(
@@ -1220,6 +1245,7 @@ final class FetchDownloadEngine:
 
         request.timeoutInterval =
             180
+        Self.applyHeaders(to: &request)
 
 
         return try await
@@ -1334,6 +1360,7 @@ final class FetchDownloadEngine:
         guard stillWaiting else { return }
         var request = URLRequest(url: url)
         request.timeoutInterval = 180
+        Self.applyHeaders(to: &request)
         let task = session.downloadTask(with: request)
         task.taskDescription = id.uuidString
         stateLock.lock()
@@ -1833,6 +1860,18 @@ final class FetchDownloadEngine:
             id:
                 match.id
         )
+    }
+
+
+    /// A source file was renamed after its contents were checked (a FLAC
+    /// served as .m4a, for example): its record follows it.
+    func moveSource(
+        from oldURL: URL,
+        to newURL: URL
+    ) {
+        guard var match = records().first(where: { $0.localFilePath == oldURL.path }) else { return }
+        match.localFilePath = newURL.path
+        saveOrUpdate(match)
     }
 
 

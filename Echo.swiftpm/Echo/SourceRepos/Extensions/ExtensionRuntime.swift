@@ -100,13 +100,42 @@ final class ExtensionRuntime: @unchecked Sendable {
         return logLines
     }
 
+    /// Values (the user's passwords, keys) that never appear in the log.
+    private var secretValues: [String] = []
+
+    func hideInLog(_ values: [String]) {
+        logLock.lock(); defer { logLock.unlock() }
+        secretValues = values.filter { !$0.isEmpty }
+    }
+
     func record(_ level: String, _ message: String) {
         logLock.lock(); defer { logLock.unlock() }
-        logLines.append(LogLine(date: Date(), level: level, message: String(message.prefix(2000))))
+        let text = Self.redacted(String(message.prefix(2000)), secrets: secretValues)
+        logLines.append(LogLine(date: Date(), level: level, message: text))
         if logLines.count > Self.maximumLogLines { logLines.removeFirst(logLines.count - Self.maximumLogLines) }
     }
 
     func has(_ function: String) -> Bool { exports.contains(function) }
+
+    private static let credentialPattern = try? NSRegularExpression(
+        pattern: #"(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|pwd|secret|client[_-]?secret|signature|sig|authorization|auth|x-emby-token|x-mediabrowser-token|session[_-]?id|cookie)["']?\s*[=:]\s*["']?(?:bearer\s+|basic\s+)?)([^&\s"',;}\]]+)"#)
+    private static let bearerPattern = try? NSRegularExpression(pattern: #"(?i)\b(bearer|basic)\s+[A-Za-z0-9\-._~+/=]{8,}"#)
+
+    /// A log line without credentials: `api_key=…`, `"token": "…"`, `Bearer …`
+    /// and the user's secret settings are replaced.
+    static func redacted(_ message: String, secrets: [String] = []) -> String {
+        var text = message
+        for secret in secrets where secret.count >= 4 {
+            text = text.replacingOccurrences(of: secret, with: "••••")
+        }
+        if let pattern = credentialPattern {
+            text = pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1••••")
+        }
+        if let pattern = bearerPattern {
+            text = pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1 ••••")
+        }
+        return text
+    }
 
     // MARK: Loading
 
