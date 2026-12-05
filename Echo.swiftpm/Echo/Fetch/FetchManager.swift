@@ -1167,7 +1167,17 @@ final class FetchManager {
             guard let installed = SourceRepositoryStore.shared.installedExtension(extensionID) else {
                 throw ExtensionDownloadError.unavailable(.unavailable)
             }
-            let audio = try await ExtensionHost.shared.resolveDownload(trackID, in: installed)
+            let preparedContext: [String: Any] = [
+                "host_track": [
+                    "id": trackID,
+                    "name": item.title,
+                    "artists": item.artist,
+                    "album_name": item.album ?? ""
+                ]
+            ]
+            let audio = try await ExtensionHost.shared.resolveDownload(
+                trackID, in: installed, preparedContext: preparedContext
+            )
             url = audio.url
             format = audio.format
             headers = audio.headers
