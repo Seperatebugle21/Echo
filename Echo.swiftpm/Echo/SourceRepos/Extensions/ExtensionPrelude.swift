@@ -246,7 +246,20 @@ enum ExtensionPrelude {
     exists: function (path) { return !!host("fileExists", [String(path)]); },
     getSize: function (path) { return host("fileSize", [String(path)]) || 0; },
     delete: function (path) { return !!host("fileDelete", [String(path)]); },
-    downloadSegments: function () { return unsupported("Segmented downloading"); },
+    downloadSegments: function (segments, path, options) {
+      if (!Array.isArray(segments) || !segments.length) {
+        return { success: false, error: "segments must be a non-empty array", error_type: "invalid_request", attempts: 0 };
+      }
+      var normalized = segments.map(function (item) {
+        if (typeof item === "string") return { url: item, headers: {} };
+        if (!item || typeof item !== "object" || typeof item.url !== "string") {
+          throw new TypeError("each segment must be a URL string or {url, headers}");
+        }
+        return { url: item.url, headers: item.headers || {} };
+      });
+      return host("fileDownloadSegments", [normalized, String(path), options || {}])
+        || { success: false, error: "Segmented download failed", attempts: 0 };
+    },
     transformPatternedBlocks: function () { return unsupported("Decrypting"); }
   };
 
