@@ -142,18 +142,21 @@ like any other source, and their settings (`string`, `select`, buttons such as
   extensions for streaming services stay off; Echo shows this on the extension.
 - An extension whose manifest lists `requiredRuntimeFeatures` Echo does not
   provide (`signedSession`, `sessionGrant`, `preparedContext`, `downloadSegments`,
-  `patternedFileTransform`, `deferredPreview`) is not installed. Those are native
-  functions of the app the extension was written for; Echo does not imitate them.
+  `patternedFileTransform`, `deferredPreview`) is used for what works without
+  them. Those are native functions of the app the extension was written for
+  (mostly for downloading through its proxy); Echo does not imitate them. While
+  checking such an extension Echo makes a real test search; only when that fails
+  is the extension marked not compatible, with the extension's own error.
 - `file.downloadSegments`, `file.transformPatternedBlocks` and `ffmpeg` answer
   that they are unsupported.
 
 In the Mornye registry this means: Jellyfin works for search, info, albums,
-artists, covers, lyrics and audio from your own server; Apple Music, Spotify,
-Bugs, Melon, Genie and YouTube Music install for search, info, albums, artists
-and covers (Apple Music also lyrics, with a media user token); they call those
-services' public web endpoints, so they work as long as the services answer them. Amazon, Deezer, Qobuz,
-Tidal, Beatport, JioSaavn and SoundCloud need native runtime features and are
-shown as not compatible, with the features they ask for.
+artists, covers, lyrics and audio from your own server. Apple Music, Spotify,
+Amazon, Deezer, Qobuz, Tidal, SoundCloud, JioSaavn, YouTube Music, Bugs, Melon
+and Genie work for search, info, albums, artists and covers (Apple Music also
+lyrics, with a media user token); they call those services' web endpoints, so
+they work as long as the services answer them. Beatport is not compatible: even
+its search needs the signed session.
 
 Installed extensions are kept when their registry is removed. Updates appear
 when a registry lists a newer version; settings and storage are kept across updates.
