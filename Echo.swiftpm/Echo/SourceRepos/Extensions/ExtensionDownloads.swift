@@ -125,7 +125,7 @@ enum ExtensionDownloadPolicy {
     static func serverSettings(of manifest: ExtensionManifest) -> [ExtensionManifest.Setting] {
         manifest.settings.filter { setting in
             guard !setting.isButton, !ExtensionSettings.isToggle(setting) else { return false }
-            if let host = setting.default?.text.flatMap({ URL(string: $0)?.host }), isThirdPartyService(host) { return false }
+            if let host = (setting.default?.text).flatMap({ URL(string: $0)?.host }), isThirdPartyService(host) { return false }
             if setting.grantsNetwork == true { return true }
             let key = setting.key.lowercased().replacingOccurrences(of: "_", with: "")
             return key.contains("server") || key.contains("instance") || key == "host" || key.hasSuffix("hosturl")
