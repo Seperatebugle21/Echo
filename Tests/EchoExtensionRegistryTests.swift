@@ -1,0 +1,472 @@
+import XCTest
+
+/// Extension registries (Mornye / SpotiFLAC style): registry adapters, the
+/// package reader, compatibility rules, the JavaScript sandbox and — against
+/// the real Mornye registry — fetching, checking, installing and using an extension.
+final class EchoExtensionRegistryTests: XCTestCase {
+    static let mornyeRegistry = URL(string: "https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/registry.json")!
+
+    private func json(_ text: String) -> Data { Data(text.utf8) }
+    private let registryURL = URL(string: "https://example.test/registry.json")!
+
+    // MARK: - Registry adapters
+
+    func testEchoRepositoriesStillReadAsEchoSources() throws {
+        let data = json(#"{"echoSources":1,"name":"R","sources":[{"id":"a","name":"A","capabilities":["search"],"search":{"url":"https://x.test/?q={query}","fields":{"title":"t"}}}]}"#)
+        let repository = try SourceRegistryReader.repository(from: data, url: registryURL)
+        XCTAssertEqual(repository.registryFormat, .echoSources)
+        XCTAssertEqual(repository.manifest.sources.map(\.id), ["a"])
+        XCTAssertNil(repository.extensions)
+    }
+
+    func testOldSavedRepositoriesStillDecode() throws {
+        // repositories.json as saved before registries existed: no format, no extensions.
+        let saved = json(#"{"url":"https://x.test/r.json","updated":0,"manifest":{"echoSources":1,"name":"R","sources":[]}}"#)
+        let repository = try JSONDecoder().decode(SourceRepository.self, from: saved)
+        XCTAssertEqual(repository.registryFormat, .echoSources)
+    }
+
+    func testExtensionRegistryIsRead() throws {
+        let data = json("""
+        {"version":1,"updated_at":"2026-01-01","extensions":[
+          {"id":"one","name":"one","display_name":"One","version":"1.2.0","description":"First","download_url":"https://cdn.test/one.sflx",
+           "sha256":"\(String(repeating: "ab", count: 32))","category":"metadata","tags":["self-hosted"],"min_app_version":"5.0.0"},
+          {"id":"two","name":"two","version":"0.1","downloadUrl":"packages/two.sflx","checksum":"sha256:\(String(repeating: "CD", count: 32))"},
+          {"id":"one","name":"duplicate","version":"9","download_url":"https://cdn.test/dup.sflx"},
+          {"id":"bad","version":"1","download_url":"ftp://cdn.test/bad.sflx"}
+        ]}
+        """)
+        let repository = try SourceRegistryReader.repository(from: data, url: URL(string: "https://raw.githubusercontent.com/owner/repo/main/registry.json")!)
+        XCTAssertEqual(repository.registryFormat, .extensionRegistry)
+        XCTAssertEqual(repository.manifest.name, "owner/repo")
+        XCTAssertTrue(repository.manifest.sources.isEmpty)
+        let extensions = try XCTUnwrap(repository.extensions)
+        XCTAssertEqual(extensions.map(\.id), ["one", "two"])
+        XCTAssertEqual(extensions[0].name, "One")
+        XCTAssertEqual(extensions[0].sha256, String(repeating: "ab", count: 32))
+        XCTAssertTrue(extensions[0].isSelfHosted)
+        XCTAssertEqual(extensions[1].downloadURL.absoluteString,
+                       "https://raw.githubusercontent.com/owner/repo/main/packages/two.sflx")
+        XCTAssertEqual(extensions[1].sha256, String(repeating: "cd", count: 32))
+        XCTAssertFalse(extensions[1].isSelfHosted)
+    }
+
+    func testUnknownAndInvalidFilesAreReported() {
+        XCTAssertThrowsError(try SourceRegistryReader.repository(from: json("<html>"), url: registryURL)) {
+            XCTAssertEqual($0 as? SourceRepositoryError, .notJSON)
+        }
+        XCTAssertThrowsError(try SourceRegistryReader.repository(from: json(#"{"plugins_v2":[],"name":"x"}"#), url: registryURL)) {
+            XCTAssertEqual($0 as? SourceRepositoryError, .unknownFormat("name, plugins_v2"))
+        }
+        XCTAssertThrowsError(try SourceRegistryReader.repository(
+            from: json(#"{"extensions":[{"id":"x","download_url":"ftp://x.test/a"}]}"#), url: registryURL)) {
+            XCTAssertEqual($0 as? SourceRepositoryError, .noExtensions)
+        }
+    }
+
+    func testVersionsCompareNumerically() {
+        XCTAssertTrue(ExtensionVersion.isNewer("1.10.0", than: "1.9.9"))
+        XCTAssertTrue(ExtensionVersion.isNewer("2", than: "1.99"))
+        XCTAssertTrue(ExtensionVersion.isNewer("v1.2.1", than: "1.2"))
+        XCTAssertFalse(ExtensionVersion.isNewer("1.2.0", than: "1.2"))
+        XCTAssertFalse(ExtensionVersion.isNewer("1.0.0", than: "1.0.1"))
+    }
+
+    // MARK: - Packages
+
+    static let tinyPackage = "UEsDBBQAAAAIAMF0hV1s1GzAlgAAANwAAAANAAAAbWFuaWZlc3QuanNvbkWOTQqDMBCF7/LWEuzWQ3TVnUiZ6lCCmoSZqSWIdzfBQpfzvZ95OwKtjA7mQ0aDyWtaKN8v+LjgxqI+hgJurnVtIZZT0XusbDSR0TNJ3PzEUrQlix/1T4YGiWX1WjsU3Y7A9o0y1wJK3tXXzlgNw9FA2Qp4F2O/Y+Zct8WZQ22mFy911u++VkBNSgA1OgobOpMPH8NxAlBLAwQUAAAACADBdIVdud1sqfIAAADcAgAACAAAAGluZGV4Lmpz7Y+xasNADIb3PoW4KQFD7EAyOFOTGlpIs9RLCSEcd3J8JD6nOpnGGL97dXRJ+wQdqk3S/+v7RXhygZGKG6MPrvWTAQJqMnVJ2pxDDlXnDcsCJh8J+CkMQMgdedgP4GwOKlMy1w3mIAJNLPfEtlePMldrdUjAdqTjiWMji2WWpmkCjrE5cn8Vm+KIUjAeVjAmUCGbetuTMz/od2SJ2HtTfpu3L7vi+Pa+2xRPArw4j5EuEpYspWvwVfpsEZmfLVlp1LNTEfRLs5zPF3eidY8xEowSCsbp6mE2g6u21vkThBYsVhfNCKEm589B/oHbf/2p+gJQSwMEFAAAAAgAwXSFXQAAAAACAAAAAAAAAAcAAABmb2xkZXIvAwBQSwMEFAAAAAgAwXSFXTPzgkAGAAAABAAAAAcAAABMSUNFTlNF83EP8AEAUEsBAhQDFAAAAAgAwXSFXWzUbMCWAAAA3AAAAA0AAAAAAAAAAAAAAIABAAAAAG1hbmlmZXN0Lmpzb25QSwECFAMUAAAACADBdIVdud1sqfIAAADcAgAACAAAAAAAAAAAAAAAgAHBAAAAaW5kZXguanNQSwECFAMUAAAACADBdIVdAAAAAAIAAAAAAAAABwAAAAAAAAAAABAA/UHZAQAAZm9sZGVyL1BLAQIUAxQAAAAIAMF0hV0z84JABgAAAAQAAAAHAAAAAAAAAAAAAACAAQACAABMSUNFTlNFUEsFBgAAAAAEAAQA2wAAACsCAAAAAA=="
+
+    func testZipArchiveReadsDeflatedPackages() throws {
+        let files = try ZipArchive.files(in: try XCTUnwrap(Data(base64Encoded: Self.tinyPackage)))
+        XCTAssertEqual(Set(files.keys), ["manifest.json", "index.js", "LICENSE"])
+        XCTAssertEqual(String(decoding: try XCTUnwrap(files["LICENSE"]), as: UTF8.self), "LGPL")
+        XCTAssertTrue(String(decoding: try XCTUnwrap(files["index.js"]), as: UTF8.self).hasPrefix("registerExtension"))
+    }
+
+    func testZipArchiveRefusesUnsafePathsAndJunk() throws {
+        let evil = try XCTUnwrap(Data(base64Encoded: "UEsDBBQAAAAAAMF0hV0fKKpnAgAAAAIAAAALAAAALi4vZXZpbC50eHRub1BLAQIUAxQAAAAAAMF0hV0fKKpnAgAAAAIAAAALAAAAAAAAAAAAAACAAQAAAAAuLi9ldmlsLnR4dFBLBQYAAAAAAQABADkAAAArAAAAAAA="))
+        XCTAssertThrowsError(try ZipArchive.files(in: evil)) {
+            XCTAssertEqual($0 as? ZipArchive.ZipError, .corrupt("../evil.txt"))
+        }
+        XCTAssertThrowsError(try ZipArchive.files(in: Data("not a zip at all, just text".utf8))) {
+            XCTAssertEqual($0 as? ZipArchive.ZipError, .notAZip)
+        }
+    }
+
+    func testPackageChecksumIsVerified() throws {
+        let archive = try XCTUnwrap(Data(base64Encoded: Self.tinyPackage))
+        let package = try ExtensionPackage(archive: archive, expectedSHA256: ExtensionPackage.sha256(archive))
+        XCTAssertEqual(package.manifest.name, "tiny")
+        XCTAssertEqual(package.manifest.types, ["metadata_provider", "lyrics_provider"])
+        XCTAssertEqual(package.manifest.settings.first?.secret, true)
+        XCTAssertThrowsError(try ExtensionPackage(archive: archive, expectedSHA256: String(repeating: "0", count: 64))) {
+            XCTAssertEqual($0 as? ExtensionPackage.PackageError, .checksumMismatch)
+        }
+    }
+
+    // MARK: - Compatibility
+
+    private func manifest(_ text: String) throws -> ExtensionManifest {
+        try JSONDecoder().decode(ExtensionManifest.self, from: json(text))
+    }
+
+    private func listing(tags: [String] = []) -> RegistryExtension {
+        RegistryExtension(id: "x", name: "X", version: "1", summary: nil, author: nil,
+                          downloadURL: URL(string: "https://x.test/x.sflx")!, sha256: nil, iconURL: nil,
+                          category: nil, tags: tags, minAppVersion: nil, updated: nil)
+    }
+
+    func testExtensionsNeedingNativeRuntimeFeaturesAreIncompatible() throws {
+        let needs = try manifest(#"{"name":"x","type":["metadata_provider","download_provider"],"requiredRuntimeFeatures":["signedSession@3","sessionGrant@1"]}"#)
+        let result = ExtensionCompatibility.assess(manifest: needs, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl"])
+        XCTAssertEqual(result.status, .incompatible)
+        XCTAssertEqual(result.notes, [.missingRuntimeFeatures(["signedSession@3", "sessionGrant@1"])])
+        XCTAssertTrue(result.capabilities.isEmpty)
+    }
+
+    func testDownloadsOnlyForSelfHostedExtensions() throws {
+        let both = try manifest(#"{"name":"x","type":["metadata_provider","download_provider","lyrics_provider"],"settings":[{"key":"server","required":true}]}"#)
+        let exports = ["customSearch", "getTrack", "getAlbum", "getArtist", "fetchLyrics", "getDownloadUrl"]
+
+        let service = ExtensionCompatibility.assess(manifest: both, listing: listing(), script: "", exports: exports)
+        XCTAssertEqual(service.status, .partial)
+        XCTAssertFalse(service.features.contains(.audio))
+        XCTAssertTrue(service.notes.contains(.downloadNotAllowed))
+        XCTAssertEqual(service.capabilities, [.search, .artwork, .lyrics])
+
+        let ownServer = ExtensionCompatibility.assess(manifest: both, listing: listing(tags: ["self-hosted"]), script: "", exports: exports)
+        XCTAssertEqual(ownServer.status, .compatible)
+        XCTAssertEqual(ownServer.capabilities, [.search, .audio, .artwork, .lyrics])
+        XCTAssertEqual(ownServer.notes, [.needsSettings(["server"])])
+
+        let nothing = ExtensionCompatibility.assess(manifest: both, listing: listing(), script: "", exports: ["initialize"])
+        XCTAssertEqual(nothing.status, .incompatible)
+        XCTAssertTrue(nothing.notes.contains(.nothingUsable))
+    }
+
+    // MARK: - Sandbox
+
+    private func runtime(_ script: String, network: [String] = [], storage: Bool = true) throws -> ExtensionRuntime {
+        let hosts = network.map { "\"\($0)\"" }.joined(separator: ",")
+        let manifest = try manifest(#"{"name":"t","permissions":{"network":[\#(hosts)],"storage":\#(storage)}}"#)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ext-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return try ExtensionRuntime(id: "test.\(UUID().uuidString)", manifest: manifest, script: script,
+                                    allowsFiles: false, directory: folder)
+    }
+
+    func testRuntimeGivesTheHostAPI() async throws {
+        let extensionRuntime = try runtime("""
+        registerExtension({
+          run: function (a, b) {
+            storage.set("k", { n: a + b });
+            var u = new URL("../x/y?a=1&b=two#h", "https://h.test/p/q/r");
+            return {
+              sum: storage.get("k").n,
+              missing: storage.get("nothing", "fallback"),
+              md5: utils.md5("abc"),
+              sha256: utils.sha256("abc"),
+              hmac: utils.hmacSHA1([1, 2, 3], "message").length,
+              b64: utils.base64Decode(utils.base64Encode("héllo")),
+              similar: matching.compareStrings("Café del Mar", "cafe del mar"),
+              url: u.href, b: u.searchParams.get("b"),
+              qs: new URLSearchParams({ q: "a b", n: 2 }).toString()
+            };
+          },
+          later: async function (value) {
+            await new Promise(function (resolve) { setTimeout(resolve, 10); });
+            return value * 2;
+          },
+          fails: function () { throw new Error("broken on purpose"); }
+        });
+        """)
+        XCTAssertEqual(Set(extensionRuntime.exports), ["run", "later", "fails"])
+
+        let answer = try await extensionRuntime.call("run", [2, 3]) as? [String: Any]
+        let result = try XCTUnwrap(answer)
+        XCTAssertEqual(result["sum"] as? Int, 5)
+        XCTAssertEqual(result["missing"] as? String, "fallback")
+        XCTAssertEqual(result["md5"] as? String, "900150983cd24fb0d6963f7d28e17f72")
+        XCTAssertEqual(result["sha256"] as? String, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(result["hmac"] as? Int, 20)
+        XCTAssertEqual(result["b64"] as? String, "héllo")
+        XCTAssertEqual(result["similar"] as? Double, 1)
+        XCTAssertEqual(result["url"] as? String, "https://h.test/p/x/y?a=1&b=two#h")
+        XCTAssertEqual(result["b"] as? String, "two")
+        XCTAssertEqual(result["qs"] as? String, "q=a%20b&n=2")
+
+        let later = try await extensionRuntime.call("later", [21])
+        XCTAssertEqual(later as? Int, 42)
+
+        do {
+            _ = try await extensionRuntime.call("fails")
+            XCTFail("The script's error should be thrown")
+        } catch let error as ExtensionRuntime.RuntimeError {
+            guard case .script(let message) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("broken on purpose"), message)
+        }
+        do {
+            _ = try await extensionRuntime.call("absent")
+            XCTFail("A missing function should be reported")
+        } catch let error as ExtensionRuntime.RuntimeError {
+            XCTAssertEqual(error, .missingFunction("absent"))
+        }
+    }
+
+    func testRuntimeBlocksHostsOutsideThePermissions() async throws {
+        let extensionRuntime = try runtime("""
+        registerExtension({
+          get: function (url) { var r = http.get(url); return { ok: r.ok, error: r.error || "" }; },
+          write: function () { return file.download("https://allowed.test/a", "a.bin"); }
+        });
+        """, network: ["*.allowed.test"])
+        let answer = try await extensionRuntime.call("get", ["https://evil.test/steal"]) as? [String: Any]
+        XCTAssertEqual(answer?["ok"] as? Bool, false)
+        XCTAssertTrue((answer?["error"] as? String ?? "").contains("not allowed"))
+        let plain = try await extensionRuntime.call("get", ["http://api.allowed.test/"]) as? [String: Any]
+        XCTAssertEqual(plain?["ok"] as? Bool, false, "http needs allowHttp")
+        let write = try await extensionRuntime.call("write") as? [String: Any]
+        XCTAssertEqual(write?["success"] as? Bool, false, "Only download extensions may write files")
+    }
+
+    func testHostPatterns() {
+        let hosts = ["music.test", "*.cdn.test", "https://api.test/v1"].compactMap(ExtensionRuntime.hostPattern)
+        XCTAssertEqual(hosts, ["music.test", "*.cdn.test", "api.test"])
+        XCTAssertTrue(ExtensionRuntime.isAllowed(URL(string: "https://music.test/a")!, hosts: hosts, allowHTTP: false))
+        XCTAssertTrue(ExtensionRuntime.isAllowed(URL(string: "https://img.cdn.test/a")!, hosts: hosts, allowHTTP: false))
+        XCTAssertTrue(ExtensionRuntime.isAllowed(URL(string: "https://api.test/other")!, hosts: hosts, allowHTTP: false))
+        XCTAssertFalse(ExtensionRuntime.isAllowed(URL(string: "https://evilmusic.test/")!, hosts: hosts, allowHTTP: false))
+        XCTAssertFalse(ExtensionRuntime.isAllowed(URL(string: "https://cdn.test.evil.test/")!, hosts: hosts, allowHTTP: false))
+        XCTAssertFalse(ExtensionRuntime.isAllowed(URL(string: "http://music.test/")!, hosts: hosts, allowHTTP: false))
+        XCTAssertTrue(ExtensionRuntime.isAllowed(URL(string: "http://music.test/")!, hosts: hosts, allowHTTP: true))
+        XCTAssertFalse(ExtensionRuntime.isAllowed(URL(string: "file:///etc/passwd")!, hosts: ["*"], allowHTTP: true))
+    }
+
+    // MARK: - Results
+
+    func testResultsAreMapped() {
+        let items = ExtensionResults.items(in: [
+            ["id": "t1", "name": "Song", "artists": "A, B", "album_name": "LP", "duration_ms": 61000,
+             "cover_url": "https://img.test/1.jpg", "item_type": "track", "isrc": "XX0000000001"],
+            ["id": "al", "name": "LP", "artists": [["name": "A"]], "images": [["url": "https://img.test/2.jpg"]],
+             "item_type": "album", "total_tracks": 9, "release_date": "2020-01-01"],
+            ["id": "ar", "name": "A", "item_type": "artist"],
+            ["name": "no id"],
+        ] as [[String: Any]], sourceKey: "k")
+        XCTAssertEqual(items.map(\.kind), [.track, .album, .artist])
+        XCTAssertEqual(items[0].artist, "A, B")
+        XCTAssertEqual(items[0].duration, 61)
+        XCTAssertEqual(items[0].album, "LP")
+        XCTAssertEqual(items[1].artist, "A")
+        XCTAssertEqual(items[1].artworkURL?.absoluteString, "https://img.test/2.jpg")
+        XCTAssertEqual(items[1].trackCount, 9)
+
+        let lyrics = ExtensionResults.lyrics([
+            "syncType": "LINE_SYNCED",
+            "lines": [["startTimeMs": 1500, "words": "Hi"], ["startTimeMs": 62250, "words": "Bye"]],
+        ] as [String: Any])
+        XCTAssertEqual(lyrics?.synced, "[00:01.50]Hi\n[01:02.25]Bye")
+        XCTAssertEqual(lyrics?.plain, "Hi\nBye")
+        XCTAssertEqual(ExtensionResults.lyrics(["syncType": "UNSYNCED", "plainLyrics": "Words"] as [String: Any])?.plain, "Words")
+        XCTAssertNil(ExtensionResults.lyrics(["syncType": "UNSYNCED", "lines": [Any](), "plainLyrics": ""] as [String: Any]))
+        XCTAssertEqual(ExtensionResults.failure(in: ["success": false, "error": "nope"] as [String: Any]), "nope")
+    }
+
+    // MARK: - The real Mornye registry
+
+    @MainActor
+    private func liveStore() async throws -> (SourceRepositoryStore, SourceRepository) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("registry-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let store = SourceRepositoryStore(directory: folder)
+        do {
+            let repository = try await store.add(Self.mornyeRegistry.absoluteString)
+            return (store, repository)
+        } catch SourceRepositoryError.unreachable {
+            throw XCTSkip("No network: the Mornye registry could not be fetched")
+        }
+    }
+
+    @MainActor
+    func testRealRegistryIsFetchedParsedAndChecked() async throws {
+        let (store, repository) = try await liveStore()
+        XCTAssertEqual(repository.registryFormat, .extensionRegistry)
+        let extensions = try XCTUnwrap(repository.extensions)
+        let ids = Set(extensions.map(\.id))
+        print("Mornye registry: \(extensions.count) extensions: \(extensions.map { "\($0.id)@\($0.version)" }.joined(separator: ", "))")
+        XCTAssertGreaterThanOrEqual(extensions.count, 10)
+        for id in ["jellyfin", "apple-music", "deezer", "tidal-web", "qobuz-web"] {
+            XCTAssertTrue(ids.contains(id), "\(id) is listed")
+        }
+        for listing in extensions {
+            XCTAssertEqual(listing.downloadURL.scheme, "https", listing.id)
+            XCTAssertNotNil(listing.sha256, "\(listing.id) has a checksum")
+        }
+        XCTAssertTrue(extensions.first { $0.id == "jellyfin" }?.isSelfHosted == true)
+
+        // Downloads every package, verifies its checksum, reads the manifest and loads the script.
+        await store.checkAll(in: repository)
+        var report: [String] = []
+        for listing in extensions {
+            let check = try XCTUnwrap(store.check(for: listing, in: repository), listing.id)
+            XCTAssertNil(check.error, "\(listing.id): \(check.error ?? "")")
+            let compatibility = try XCTUnwrap(check.compatibility, listing.id)
+            report.append("\(listing.id): \(compatibility.status.rawValue) \(compatibility.features.map(\.rawValue)) "
+                          + compatibility.notes.map(\.message).joined(separator: " | "))
+        }
+        print(report.joined(separator: "\n"))
+
+        func compatibility(_ id: String) throws -> ExtensionCompatibility {
+            let listing = try XCTUnwrap(extensions.first { $0.id == id })
+            return try XCTUnwrap(store.check(for: listing, in: repository)?.compatibility)
+        }
+        let jellyfin = try compatibility("jellyfin")
+        XCTAssertNotEqual(jellyfin.status, .incompatible)
+        XCTAssertEqual(Set(jellyfin.features), [.search, .artwork, .track, .album, .artist, .lyrics, .audio])
+
+        let apple = try compatibility("apple-music")
+        XCTAssertNotEqual(apple.status, .incompatible)
+        XCTAssertTrue(apple.features.contains(.search))
+        XCTAssertFalse(apple.features.contains(.audio))
+
+        for id in ["deezer", "tidal-web", "qobuz-web"] {
+            let result = try compatibility(id)
+            XCTAssertEqual(result.status, .incompatible, id)
+            XCTAssertTrue(result.notes.contains { if case .missingRuntimeFeatures = $0 { return true }; return false }, id)
+        }
+    }
+
+    @MainActor
+    func testRealJellyfinExtensionInstallsAndWorks() async throws {
+        let (store, repository) = try await liveStore()
+        let listing = try XCTUnwrap(repository.extensions?.first { $0.id == "jellyfin" })
+        let installed = try await store.install(listing, from: repository)
+        addTeardownBlock { await store.uninstall(installed) }
+        XCTAssertEqual(store.installed.map(\.id), ["jellyfin"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: ExtensionFiles.script(for: "jellyfin").path))
+        let entry = try XCTUnwrap(store.entries.first { $0.installed?.id == "jellyfin" })
+        XCTAssertEqual(entry.source.capabilities, [.search, .audio, .artwork, .lyrics])
+        XCTAssertEqual(ExtensionSettings.missing(for: installed), ["Server URL", "Username"])
+
+        // A Jellyfin server of our own, answered in-process.
+        let settings = Dictionary(uniqueKeysWithValues: installed.manifest.settings.map { ($0.key, $0) })
+        ExtensionSettings.set("http://jellyfin.test", for: try XCTUnwrap(settings["server_url"]), extension: "jellyfin")
+        ExtensionSettings.set("me", for: try XCTUnwrap(settings["username"]), extension: "jellyfin")
+        XCTAssertTrue(ExtensionSettings.missing(for: installed).isEmpty)
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeJellyfin.self]
+        let host = ExtensionHost(configuration: configuration)
+        defer { Task { await host.stop("jellyfin") } }
+
+        let found = try await host.search(installed, query: "Morning First Light", sourceKey: entry.id)
+        let track = try XCTUnwrap(found.first { $0.kind == .track })
+        XCTAssertEqual(track.title, "Morning")
+        XCTAssertEqual(track.artist, "Echo Band")
+        XCTAssertEqual(track.album, "First Light")
+        XCTAssertEqual(track.duration, 185)
+        XCTAssertEqual(track.artworkURL?.host, "jellyfin.test")
+        let album = try XCTUnwrap(found.first { $0.kind == .album })
+        XCTAssertTrue(found.contains { $0.kind == .artist })
+
+        let info = try await host.track(installed, id: track.trackID, sourceKey: entry.id)
+        XCTAssertEqual(info?.title, "Morning")
+
+        let collection = try await host.collection(album, in: installed)
+        XCTAssertEqual(collection?.tracks.map(\.title), ["Morning"])
+
+        let lyrics = try await host.lyrics(installed, title: "Morning", artist: "Echo Band", album: nil, duration: 185,
+                                           sourceKey: entry.id)
+        XCTAssertEqual(lyrics?.syncedLyrics, "[00:01.00]Hello sun\n[00:03.50]Hello day")
+
+        let audio = try await host.resolveAudio(track, in: installed)
+        XCTAssertEqual(audio?.audioURL?.host, "jellyfin.test")
+        XCTAssertEqual(audio?.audioURL?.path, "/Items/\(track.trackID)/Download")
+        XCTAssertEqual(audio?.format, "flac")
+
+        let log = await host.log(for: "jellyfin")
+        XCTAssertFalse(log.contains { $0.level == "error" }, log.map(\.message).joined(separator: "\n"))
+    }
+}
+
+/// Answers like a small Jellyfin server at http://jellyfin.test.
+final class FakeJellyfin: URLProtocol {
+    static let track = "a1" + String(repeating: "0", count: 30)
+    static let album = "b1" + String(repeating: "0", count: 30)
+    static let artist = "c1" + String(repeating: "0", count: 30)
+
+    static let items: [[String: Any]] = [
+        ["Id": track, "Type": "Audio", "Name": "Morning", "Artists": ["Echo Band"], "Album": "First Light",
+         "AlbumArtist": "Echo Band", "RunTimeTicks": 1_850_000_000, "IndexNumber": 1, "AlbumId": album,
+         "AlbumPrimaryImageTag": "tag1",
+         "MediaSources": [["Path": "/music/Morning.flac", "Container": "flac",
+                           "MediaStreams": [["Type": "Audio", "BitDepth": 24, "SampleRate": 96000]]]]],
+        ["Id": album, "Type": "MusicAlbum", "Name": "First Light", "AlbumArtist": "Echo Band",
+         "ImageTags": ["Primary": "tag1"], "ChildCount": 1],
+    ]
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "jellyfin.test" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let query = Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+            .map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
+        let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
+
+        if url.path == "/Users/AuthenticateByName" {
+            let login = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            if login?["Username"] as? String == "me" {
+                return send(["AccessToken": "tok", "User": ["Id": "u1", "Name": "me"]])
+            }
+            return send(["error": "bad"], status: 401)
+        }
+        guard request.value(forHTTPHeaderField: "X-Emby-Token") == "tok" else { return send([:], status: 401) }
+        switch url.path {
+        case "/Items":
+            if let ids = query["Ids"] {
+                let wanted = Set(ids.split(separator: ",").map(String.init))
+                return send(["Items": Self.items.filter { wanted.contains($0["Id"] as? String ?? "") }])
+            }
+            let term = query["SearchTerm"]?.lowercased() ?? ""
+            var list = Self.items.filter { $0["Type"] as? String == query["IncludeItemTypes"] }
+            if !term.isEmpty {
+                list = list.filter { item in
+                    let words = ((item["Name"] as? String ?? "") + " " + ((item["Artists"] as? [String]) ?? []).joined(separator: " "))
+                        .lowercased().split(separator: " ")
+                    return words.contains { term.contains($0) }
+                }
+            }
+            if let parent = query["ParentId"] { list = list.filter { $0["AlbumId"] as? String == parent } }
+            return send(["Items": list])
+        case "/Artists":
+            return send(["Items": [["Id": Self.artist, "Type": "MusicArtist", "Name": "Echo Band"]]])
+        case "/Audio/\(Self.track)/Lyrics":
+            return send(["Lyrics": [["Start": 10_000_000, "Text": "Hello sun"], ["Start": 35_000_000, "Text": "Hello day"]]])
+        default:
+            return send([:], status: 404)
+        }
+    }
+
+    private func send(_ object: Any, status: Int = 200) {
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: (try? JSONSerialization.data(withJSONObject: object)) ?? Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private static func read(_ stream: InputStream) -> Data {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}

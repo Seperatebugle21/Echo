@@ -5,6 +5,9 @@ struct SourceRequester {
     let session: URLSession
 
     func search(_ entry: SourceEntry, values: [String: String]) async throws -> [SourceTrack] {
+        if let item = entry.installed {
+            return try await ExtensionHost.shared.search(item, query: values["query"] ?? "", sourceKey: entry.id)
+        }
         guard let url = SourceRepositoryParser.render(entry.source.search.url, values) else {
             throw SourceRepositoryError.invalidSource(entry.source.name)
         }
@@ -13,6 +16,9 @@ struct SourceRequester {
     }
 
     func resolve(_ track: SourceTrack, in entry: SourceEntry) async throws -> SourceTrack? {
+        if let item = entry.installed {
+            return try await ExtensionHost.shared.resolveAudio(track, in: item)
+        }
         guard let endpoint = entry.source.resolve,
               let url = SourceRepositoryParser.render(endpoint.url, [
                 "id": track.trackID, "title": track.title, "artist": track.artist,

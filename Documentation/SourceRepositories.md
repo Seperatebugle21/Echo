@@ -90,3 +90,70 @@ Lossless results are preferred.
 
 Host the file anywhere that serves it over HTTPS (a GitHub raw link or gist works)
 and add that URL in Fetch → Sources.
+
+## Extension registries (Mornye / SpotiFLAC)
+
+The same "Add repository" field also takes a registry of extension packages,
+such as `https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/registry.json`.
+Echo recognizes the file by its content (`SourceRegistryReader` asks each adapter
+in turn), so existing Echo repositories keep working unchanged. A file no adapter
+recognizes is reported with the keys it found. Supporting another format is one
+more `SourceRegistryAdapter` in `SourceRegistryReader.adapters`.
+
+**Registry.** An object with an `extensions` array (or `packages`, `plugins` or
+`items`, or a bare array). Each entry has `id`, `display_name`/`name`, `version`,
+`description`, `download_url` (absolute or relative to the registry), `sha256`,
+`tags`, `icon_url` and so on; snake_case and camelCase are both read. The registry
+is cached in `repositories.json` and reloaded with Refresh or by pulling down.
+
+**Package.** A `.sflx` file is a ZIP with `manifest.json`, `index.js` (or the
+manifest's `main`) and an optional icon. Echo downloads it, refuses it when its
+SHA-256 differs from the registry, and reads it without unpacking anything to disk
+except the script, the manifest and the icon.
+
+**Running.** `index.js` is JavaScript. Echo runs it in its own JavaScriptCore
+context per extension (`ExtensionRuntime`): no native code is ever loaded. The
+script gets the API it was written for (`registerExtension`, `http`, `fetch`,
+`storage`, `credentials`, `utils`, `matching`, `URL`, `setTimeout`, …) from
+`ExtensionPrelude`, and every one of those calls goes through Echo:
+
+- network requests only to the hosts in `permissions.network` (`*`, `host`,
+  `*.host`), over https, http only with `permissions.allowHttp`; redirects to
+  other hosts are refused;
+- `storage` is a JSON file in the extension's own folder; `credentials` and secret
+  settings (passwords, tokens, keys) are kept in the Keychain;
+- files only inside the extension's own folder, and only for extensions that may
+  download;
+- a call that runs longer than 90 seconds is abandoned and the context restarted.
+
+**What Echo uses.** From the functions the script registers Echo detects:
+search (`customSearch`, `searchTracks`), track info (`getTrack`), albums and
+playlists (`getAlbum`, `getPlaylist`), artists (`getArtist`), covers (from results),
+lyrics (`fetchLyrics`, for `lyrics_provider` extensions) and audio
+(`getDownloadUrl`). Installed extensions appear among the sources: their search
+opens in Fetch with songs, albums and artists, their covers and lyrics are used
+like any other source, and their settings (`string`, `select`, buttons such as
+"Test connection") are in Fetch → Sources → the extension.
+
+**What is not supported, and why.**
+
+- Downloads come only from extensions whose registry entry is tagged
+  `self-hosted` (your own server, such as Jellyfin). Download functions of
+  extensions for streaming services stay off; Echo shows this on the extension.
+- An extension whose manifest lists `requiredRuntimeFeatures` Echo does not
+  provide (`signedSession`, `sessionGrant`, `preparedContext`, `downloadSegments`,
+  `patternedFileTransform`, `deferredPreview`) is not installed. Those are native
+  functions of the app the extension was written for; Echo does not imitate them.
+- `file.downloadSegments`, `file.transformPatternedBlocks` and `ffmpeg` answer
+  that they are unsupported.
+
+In the Mornye registry this means: Jellyfin works for search, info, albums,
+artists, covers, lyrics and audio from your own server; Apple Music, Spotify,
+Bugs, Melon, Genie and YouTube Music install for search, info, albums, artists
+and covers (Apple Music also lyrics, with a media user token); they call those
+services' public web endpoints, so they work as long as the services answer them. Amazon, Deezer, Qobuz,
+Tidal, Beatport, JioSaavn and SoundCloud need native runtime features and are
+shown as not compatible, with the features they ask for.
+
+Installed extensions are kept when their registry is removed. Updates appear
+when a registry lists a newer version; settings and storage are kept across updates.

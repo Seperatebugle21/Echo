@@ -5,8 +5,10 @@ import Foundation
 // A repository is a JSON file at a URL the user adds in Fetch → Sources.
 // It lists sources; each source says what it can do (search the catalog,
 // find audio, covers or lyrics) and how: a URL template to call and JSON
-// paths to read the answer. Echo runs no code from a repository.
-// The format is described in Docs/SourceRepositories.md.
+// paths to read the answer. Echo runs no code from such a repository.
+// The same URL field also takes extension registries (SourceRegistry.swift),
+// whose JavaScript packages run sandboxed in ExtensionRuntime.
+// Both formats are described in Documentation/SourceRepositories.md.
 
 struct SourceRepositoryManifest: Codable, Hashable {
     /// Format version; Echo reads version 1.
@@ -72,6 +74,10 @@ struct SourceFields: Codable, Hashable {
     var isrc: String?
 }
 
+enum SourceItemKind: String, Codable, Hashable, Sendable {
+    case track, album, artist, playlist
+}
+
 /// One result, read from a source's answer.
 struct SourceTrack: Hashable, Identifiable, Sendable {
     var sourceKey: String
@@ -86,8 +92,12 @@ struct SourceTrack: Hashable, Identifiable, Sendable {
     var lyrics: String?
     var syncedLyrics: String?
     var isrc: String?
+    /// Extensions also return albums, artists and playlists.
+    var kind: SourceItemKind = .track
+    var releaseDate: String?
+    var trackCount: Int?
 
-    var id: String { "\(sourceKey)#\(trackID)" }
+    var id: String { "\(sourceKey)#\(kind.rawValue)#\(trackID)" }
 }
 
 /// A repository as added: where it came from and what it said.
@@ -95,8 +105,13 @@ struct SourceRepository: Codable, Hashable, Identifiable {
     var url: URL
     var manifest: SourceRepositoryManifest
     var updated: Date
+    /// How the file was read; nil for repositories saved before registries existed.
+    var format: SourceRegistryFormat?
+    /// Installable extensions, for an extension registry.
+    var extensions: [RegistryExtension]?
 
     var id: String { url.absoluteString }
+    var registryFormat: SourceRegistryFormat { format ?? .echoSources }
 
     /// Identifies a source across repositories.
     static func key(repository: URL, source: String) -> String {
@@ -104,11 +119,16 @@ struct SourceRepository: Codable, Hashable, Identifiable {
     }
 }
 
-/// A source with the repository it came from.
+/// A source with the repository it came from. For an installed extension,
+/// `installed` is set and `source` describes what it can do.
 struct SourceEntry: Identifiable, Hashable {
     var repository: SourceRepository
     var source: SourceDefinition
-    var id: String { SourceRepository.key(repository: repository.url, source: source.id) }
+    var installed: InstalledExtension? = nil
+
+    var id: String {
+        installed.map { "extension:\($0.id)" } ?? SourceRepository.key(repository: repository.url, source: source.id)
+    }
 }
 
 enum SourceRepositoryError: LocalizedError, Equatable {
@@ -117,6 +137,9 @@ enum SourceRepositoryError: LocalizedError, Equatable {
     case notARepository
     case unsupportedVersion(Int)
     case invalidSource(String)
+    case notJSON
+    case unknownFormat(String)
+    case noExtensions
 
     var errorDescription: String? {
         switch self {
@@ -125,6 +148,9 @@ enum SourceRepositoryError: LocalizedError, Equatable {
         case .notARepository: return String(localized: "sources_error_not_repository")
         case .unsupportedVersion: return String(localized: "sources_error_version")
         case .invalidSource(let name): return String(format: String(localized: "sources_error_invalid_source"), name)
+        case .notJSON: return String(localized: "sources_error_not_json")
+        case .unknownFormat(let found): return String(format: String(localized: "sources_error_unknown_format"), found)
+        case .noExtensions: return String(localized: "sources_error_no_extensions")
         }
     }
 }

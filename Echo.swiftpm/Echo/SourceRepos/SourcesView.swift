@@ -46,7 +46,33 @@ struct SourcesView: View {
                         for offset in offsets { store.remove(store.repositories[offset]) }
                     }
                 }
+            }
 
+            if !store.installed.isEmpty {
+                Section {
+                    ForEach(store.installed) { item in
+                        NavigationLink {
+                            ExtensionDetailView(extensionID: item.id)
+                        } label: {
+                            InstalledExtensionRow(item: item)
+                        }
+                    }
+                    if store.updatesAvailable > 0 {
+                        Button {
+                            Task { await store.updateAll() }
+                        } label: {
+                            Label(String(format: String(localized: "extensions_update_all"), store.updatesAvailable),
+                                  systemImage: "arrow.down.circle")
+                        }
+                    }
+                } header: {
+                    Text("extensions_installed")
+                } footer: {
+                    Text("extensions_installed_footer")
+                }
+            }
+
+            if !store.entries.isEmpty {
                 Section {
                     ForEach(store.entries) { entry in
                         sourceRow(entry)
@@ -57,7 +83,9 @@ struct SourcesView: View {
                 } footer: {
                     Text("sources_order_footer")
                 }
-            } else if !working {
+            }
+
+            if store.repositories.isEmpty && store.installed.isEmpty && !working {
                 Section {
                     ContentUnavailableView(
                         "sources_empty_title",
@@ -70,7 +98,7 @@ struct SourcesView: View {
         .navigationTitle("sources_title")
         .environment(\.editMode, $editMode)
         .toolbar {
-            if !store.repositories.isEmpty {
+            if !store.entries.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Button(LocalizedStringKey(editMode.isEditing ? "action_done" : "sources_reorder")) {
                         withAnimation { editMode = editMode.isEditing ? .inactive : .active }
@@ -104,7 +132,22 @@ struct SourcesView: View {
         }
     }
 
+    @ViewBuilder
     private func repositoryRow(_ repository: SourceRepository) -> some View {
+        if repository.registryFormat == .extensionRegistry {
+            NavigationLink {
+                RegistryView(repositoryURL: repository.url)
+            } label: {
+                repositoryLabel(repository)
+            }
+            .contextMenu { repositoryMenu(repository) }
+        } else {
+            repositoryLabel(repository)
+                .contextMenu { repositoryMenu(repository) }
+        }
+    }
+
+    private func repositoryLabel(_ repository: SourceRepository) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "shippingbox.fill")
                 .foregroundStyle(.indigo)
@@ -118,28 +161,33 @@ struct SourcesView: View {
                 if let author = repository.manifest.author {
                     Text(verbatim: author).font(.caption).foregroundStyle(.secondary)
                 }
+                Text(verbatim: repository.registryFormat.title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.indigo)
             }
             Spacer()
             if store.refreshing.contains(repository.id) {
                 ProgressView()
             } else {
-                Text(verbatim: "\(repository.manifest.sources.count)")
+                Text(verbatim: "\(repository.extensions?.count ?? repository.manifest.sources.count)")
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
         }
-        .contextMenu {
-            Button {
-                Task {
-                    do { try await store.refresh(repository) } catch { message = error.localizedDescription }
-                }
-            } label: { Label("sources_refresh", systemImage: "arrow.clockwise") }
-            if let homepage = repository.manifest.homepage {
-                Link(destination: homepage) { Label("sources_homepage", systemImage: "safari") }
+    }
+
+    @ViewBuilder
+    private func repositoryMenu(_ repository: SourceRepository) -> some View {
+        Button {
+            Task {
+                do { try await store.refresh(repository) } catch { message = error.localizedDescription }
             }
-            Button(role: .destructive) { store.remove(repository) } label: {
-                Label("sources_remove", systemImage: "trash")
-            }
+        } label: { Label("sources_refresh", systemImage: "arrow.clockwise") }
+        if let homepage = repository.manifest.homepage {
+            Link(destination: homepage) { Label("sources_homepage", systemImage: "safari") }
+        }
+        Button(role: .destructive) { store.remove(repository) } label: {
+            Label("sources_remove", systemImage: "trash")
         }
     }
 
@@ -154,7 +202,7 @@ struct SourcesView: View {
                     ForEach(entry.source.capabilities, id: \.self) { capability in
                         SourceCapabilityBadge(capability: capability)
                     }
-                    Text(entry.repository.manifest.name)
+                    Text(entry.installed != nil ? String(localized: "extensions_badge") : entry.repository.manifest.name)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -217,10 +265,25 @@ struct SourceSearchView: View {
                     Button("catalog_retry") { Task { await search() } }
                 }
             }
-            if !results.isEmpty {
+            let tracks = results.filter { $0.kind == .track }
+            if !tracks.isEmpty {
                 Section("catalog_songs") {
-                    ForEach(results) { track in
+                    ForEach(tracks) { track in
                         row(track)
+                    }
+                }
+            }
+            ForEach([SourceItemKind.album, .artist, .playlist], id: \.self) { kind in
+                let items = results.filter { $0.kind == kind }
+                if !items.isEmpty, let installed = entry.installed {
+                    Section(LocalizedStringKey("extensions_results_\(kind.rawValue)")) {
+                        ForEach(items) { item in
+                            NavigationLink {
+                                SourceCollectionView(entry: entry, installed: installed, item: item)
+                            } label: {
+                                SourceItemRow(item: item)
+                            }
+                        }
                     }
                 }
             }
@@ -244,51 +307,9 @@ struct SourceSearchView: View {
     }
 
     private func row(_ track: SourceTrack) -> some View {
-        HStack(spacing: 12) {
-            CatalogArtwork(url: track.artworkURL, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).font(.headline).lineLimit(1)
-                Text(track.artist).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 6) {
-                    if let album = track.album { Text(album).lineLimit(1) }
-                    if let format = track.format, !format.isEmpty {
-                        Text(verbatim: format.uppercased())
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            downloadButton(track)
-        }
-    }
-
-    @ViewBuilder
-    private func downloadButton(_ track: SourceTrack) -> some View {
-        if MusicLibraryManager.shared.songMatching(title: track.title, artist: track.artist) != nil {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .accessibilityLabel(Text("catalog_downloaded"))
-        } else if queued.contains(track.id) {
-            Image(systemName: "clock.fill")
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(Text("catalog_queued"))
-        } else if resolving.contains(track.id) {
-            ProgressView()
-        } else {
-            Button {
-                Task { await download(track) }
-            } label: {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("sources_download"))
+        SourceTrackRow(entry: entry, track: track, resolving: resolving.contains(track.id),
+                       queued: queued.contains(track.id)) {
+            Task { await download(track) }
         }
     }
 
@@ -306,18 +327,28 @@ struct SourceSearchView: View {
         loading = false
     }
 
-    /// Queues the song; when this source also gives audio, Fetch downloads it from here.
     private func download(_ track: SourceTrack) async {
+        resolving.insert(track.id)
+        await SourceDownload.queue(track, from: entry)
+        resolving.remove(track.id)
+        queued.insert(track.id)
+    }
+}
+
+/// Queues a source's song in Fetch.
+enum SourceDownload {
+    /// When the source also gives audio, Fetch downloads it from there; otherwise Fetch finds the audio itself.
+    @MainActor
+    static func queue(_ track: SourceTrack, from entry: SourceEntry) async {
         var chosen = track
-        if chosen.audioURL == nil, entry.source.capabilities.contains(.audio), entry.source.resolve != nil {
-            resolving.insert(track.id)
+        let canResolve = entry.source.resolve != nil || entry.installed != nil
+        if chosen.audioURL == nil, entry.source.capabilities.contains(.audio), canResolve {
             if let resolved = try? await SourceRequester(session: .shared).resolve(track, in: entry) {
                 chosen = resolved
             }
-            resolving.remove(track.id)
         }
         let item = FetchItem(
-            spotifyURL: Self.identity(of: chosen, in: entry),
+            spotifyURL: identity(of: chosen, in: entry),
             title: chosen.title,
             artist: chosen.artist,
             album: chosen.album,
@@ -329,10 +360,9 @@ struct SourceSearchView: View {
             item.sourceAudioFormat = chosen.format
         }
         FetchManager.shared.addPreparedItem(item)
-        queued.insert(track.id)
     }
 
-    private static func identity(of track: SourceTrack, in entry: SourceEntry) -> URL {
+    static func identity(of track: SourceTrack, in entry: SourceEntry) -> URL {
         var components = URLComponents()
         components.scheme = "echo-source"
         components.host = entry.source.id.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." }

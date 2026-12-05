@@ -15,6 +15,12 @@ final class SourceRepositoryStore {
     private(set) var order: [String] = []
     private(set) var disabled: Set<String> = []
     private(set) var refreshing: Set<String> = []
+    /// Extensions installed from registries, kept when their registry is removed.
+    private(set) var installed: [InstalledExtension] = []
+    /// What a package check found, by `checkKey`; kept between launches.
+    private(set) var checks: [String: ExtensionCheck] = [:]
+    /// Registry extension ids being installed, updated or checked.
+    private(set) var busy: Set<String> = []
 
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let session: URLSession
@@ -23,6 +29,9 @@ final class SourceRepositoryStore {
         var repositories: [SourceRepository]
         var order: [String]
         var disabled: [String]
+        // Added with extension registries; missing in older files.
+        var installed: [InstalledExtension]?
+        var checks: [String: ExtensionCheck]?
     }
 
     init(directory: URL? = nil, session: URLSession = .shared) {
@@ -35,6 +44,8 @@ final class SourceRepositoryStore {
             repositories = stored.repositories
             order = stored.order
             disabled = Set(stored.disabled)
+            installed = stored.installed ?? []
+            checks = stored.checks ?? [:]
         }
     }
 
@@ -44,6 +55,8 @@ final class SourceRepositoryStore {
     var entries: [Entry] {
         let all = repositories.flatMap { repository in
             repository.manifest.sources.map { Entry(repository: repository, source: $0) }
+        } + installed.filter { !$0.compatibility.capabilities.isEmpty }.map { item in
+            Entry(repository: registry(of: item), source: item.definition, installed: item)
         }
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return all.enumerated().sorted { left, right in
@@ -125,7 +138,7 @@ final class SourceRepositoryStore {
             throw SourceRepositoryError.unreachable
         }
 
-        let repository = SourceRepository(url: url, manifest: try SourceRepositoryParser.manifest(from: data), updated: Date())
+        let repository = try SourceRegistryReader.repository(from: data, url: url)
         if let index = repositories.firstIndex(where: { $0.url == url }) {
             repositories[index] = repository
         } else {
@@ -136,7 +149,8 @@ final class SourceRepositoryStore {
     }
 
     private func save() {
-        let stored = Stored(repositories: repositories, order: order, disabled: disabled.sorted())
+        let stored = Stored(repositories: repositories, order: order, disabled: disabled.sorted(),
+                            installed: installed, checks: checks)
         if let data = try? JSONEncoder().encode(stored) {
             try? data.write(to: fileURL, options: .atomic)
         }
@@ -179,6 +193,13 @@ final class SourceRepositoryStore {
         ]
         for entry in entries(for: capability) {
             guard !Task.isCancelled else { return nil }
+            if let item = entry.installed {
+                if let found = await extensionMatch(capability, item, entry: entry, title: title, artist: artist,
+                                                    album: album, duration: duration, usable: usable) {
+                    return found
+                }
+                continue
+            }
             guard let results = try? await requester.search(entry, values: values) else { continue }
             let ranked = SourceMatching.ranked(results, title: title, artist: artist, album: album, duration: duration)
             for candidate in ranked.prefix(3) {
@@ -193,14 +214,227 @@ final class SourceRepositoryStore {
     }
 }
 
-extension SourceRepositoryStore {
-    /// Lets the lyrics search ask lyrics sources, after Echo's own providers.
-    nonisolated static func installLyricsLookup() {
-        LyricsManager.sourceLookup = { title, artist, album, duration in
-            guard let track = await SourceRepositoryStore.shared.findLyrics(
-                title: title, artist: artist, album: album, duration: duration > 0 ? duration : nil)
-            else { return nil }
-            return LyricsManager.LyricsResponse(plainLyrics: track.lyrics, syncedLyrics: track.syncedLyrics, source: .sources)
+// MARK: - Extensions
+
+/// What checking a package (without installing it) found.
+struct ExtensionCheck: Codable, Hashable, Sendable {
+    var version: String
+    var compatibility: ExtensionCompatibility?
+    var author: String?
+    var types: [String]
+    var hosts: [String]
+    var error: String?
+}
+
+enum ExtensionInstallError: LocalizedError {
+    case incompatible([String])
+    case downloadFailed
+    case notFound
+
+    var errorDescription: String? {
+        switch self {
+        case .incompatible(let reasons):
+            return String(format: String(localized: "extensions_error_incompatible"), reasons.joined(separator: " "))
+        case .downloadFailed: return String(localized: "extensions_error_download")
+        case .notFound: return String(localized: "extensions_error_not_found")
         }
+    }
+}
+
+extension SourceRepositoryStore {
+    static let maximumPackageSize = 20_000_000
+
+    func checkKey(_ listing: RegistryExtension, in repository: SourceRepository) -> String {
+        "\(repository.url.absoluteString)#\(listing.id)@\(listing.version)"
+    }
+
+    func check(for listing: RegistryExtension, in repository: SourceRepository) -> ExtensionCheck? {
+        checks[checkKey(listing, in: repository)]
+    }
+
+    func installedExtension(_ id: String) -> InstalledExtension? {
+        installed.first { $0.id == id }
+    }
+
+    /// The registry an installed extension came from, or a stand-in when it was removed.
+    func registry(of item: InstalledExtension) -> SourceRepository {
+        if let url = item.registryURL, let repository = repositories.first(where: { $0.url == url }) { return repository }
+        let url = item.registryURL ?? URL(string: "extension://\(item.id)")!
+        let manifest = SourceRepositoryManifest(echoSources: SourceRepositoryParser.supportedVersion, name: item.registryName,
+                                                author: nil, description: nil, homepage: nil, sources: [])
+        return SourceRepository(url: url, manifest: manifest, updated: item.installed, format: .extensionRegistry, extensions: nil)
+    }
+
+    /// A newer version in the registry the extension came from (or any registry listing it).
+    func availableUpdate(for item: InstalledExtension) -> (RegistryExtension, SourceRepository)? {
+        let candidates = repositories.filter { $0.url == item.registryURL } + repositories.filter { $0.url != item.registryURL }
+        for repository in candidates {
+            if let listing = repository.extensions?.first(where: { $0.id == item.id }),
+               ExtensionVersion.isNewer(listing.version, than: item.version) {
+                return (listing, repository)
+            }
+        }
+        return nil
+    }
+
+    var updatesAvailable: Int { installed.filter { availableUpdate(for: $0) != nil }.count }
+
+    private func downloadPackage(_ listing: RegistryExtension) async throws -> ExtensionPackage {
+        var request = URLRequest(url: listing.downloadURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.setValue("application/zip, application/octet-stream", forHTTPHeaderField: "Accept")
+        let data: Data
+        do {
+            let (body, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  body.count <= Self.maximumPackageSize else { throw ExtensionInstallError.downloadFailed }
+            data = body
+        } catch let error as ExtensionInstallError {
+            throw error
+        } catch {
+            throw ExtensionInstallError.downloadFailed
+        }
+        let archive = data
+        let checksum = listing.sha256
+        return try await Task.detached { try ExtensionPackage(archive: archive, expectedSHA256: checksum) }.value
+    }
+
+    /// Loads the script once to see which functions it registers.
+    private nonisolated static func assess(_ package: ExtensionPackage, listing: RegistryExtension) async -> ExtensionCompatibility {
+        let first = ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script, exports: nil)
+        if first.status == .incompatible { return first }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("ExtensionCheck-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        do {
+            let runtime = try ExtensionRuntime(id: listing.id, manifest: package.manifest, script: package.script,
+                                               allowsFiles: false, directory: scratch)
+            return ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script,
+                                                 exports: runtime.exports)
+        } catch {
+            return ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script,
+                                                 exports: nil, loadError: error.localizedDescription)
+        }
+    }
+
+    /// Downloads a package and reports what it would do in Echo, without installing it.
+    @discardableResult
+    func check(_ listing: RegistryExtension, in repository: SourceRepository) async -> ExtensionCheck {
+        busy.insert(listing.id)
+        defer { busy.remove(listing.id) }
+        var result = ExtensionCheck(version: listing.version, compatibility: nil, author: nil, types: [], hosts: [])
+        do {
+            let package = try await downloadPackage(listing)
+            result.compatibility = await Self.assess(package, listing: listing)
+            result.author = package.manifest.author
+            result.types = package.manifest.types
+            result.hosts = package.manifest.permissions?.network ?? []
+        } catch {
+            result.error = error.localizedDescription
+        }
+        checks[checkKey(listing, in: repository)] = result
+        save()
+        return result
+    }
+
+    /// Checks every extension of a registry that was not checked at its current version.
+    func checkAll(in repository: SourceRepository) async {
+        for listing in repository.extensions ?? [] where check(for: listing, in: repository) == nil {
+            guard !Task.isCancelled else { return }
+            await check(listing, in: repository)
+        }
+    }
+
+    /// Installs (or updates) an extension. Refused when it cannot run in Echo, with the reasons.
+    @discardableResult
+    func install(_ listing: RegistryExtension, from repository: SourceRepository) async throws -> InstalledExtension {
+        busy.insert(listing.id)
+        defer { busy.remove(listing.id) }
+        let package = try await downloadPackage(listing)
+        let compatibility = await Self.assess(package, listing: listing)
+        checks[checkKey(listing, in: repository)] = ExtensionCheck(
+            version: listing.version, compatibility: compatibility, author: package.manifest.author,
+            types: package.manifest.types, hosts: package.manifest.permissions?.network ?? [])
+        guard compatibility.status != .incompatible else {
+            save()
+            throw ExtensionInstallError.incompatible(compatibility.notes.map(\.message))
+        }
+
+        await ExtensionHost.shared.stop(listing.id)
+        let folder = ExtensionFiles.directory(for: listing.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Settings and storage stay; the package files are replaced.
+        try Data(package.script.utf8).write(to: ExtensionFiles.script(for: listing.id), options: .atomic)
+        try JSONEncoder().encode(package.manifest).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
+        if let icon = package.icon {
+            try? icon.write(to: ExtensionFiles.icon(for: listing.id), options: .atomic)
+        }
+
+        let item = InstalledExtension(
+            id: listing.id, registryURL: repository.url, registryName: repository.manifest.name, listing: listing,
+            manifest: package.manifest, installed: Date(), compatibility: compatibility)
+        if let index = installed.firstIndex(where: { $0.id == item.id }) {
+            installed[index] = item
+        } else {
+            installed.append(item)
+        }
+        save()
+        return item
+    }
+
+    func update(_ item: InstalledExtension) async throws {
+        guard let update = availableUpdate(for: item) else { throw ExtensionInstallError.notFound }
+        try await install(update.0, from: update.1)
+    }
+
+    func updateAll() async {
+        for item in installed {
+            try? await update(item)
+        }
+    }
+
+    /// Removes the extension with its settings, storage and Keychain entries.
+    func uninstall(_ item: InstalledExtension) async {
+        await ExtensionHost.shared.stop(item.id)
+        try? FileManager.default.removeItem(at: ExtensionFiles.directory(for: item.id))
+        ExtensionSecrets.deleteAll(extension: item.id)
+        installed.removeAll { $0.id == item.id }
+        let key = "extension:\(item.id)"
+        order.removeAll { $0 == key }
+        disabled.remove(key)
+        save()
+    }
+
+    /// Restarts the extension so it reads changed settings.
+    func settingsChanged(_ item: InstalledExtension) async {
+        await ExtensionHost.shared.stop(item.id)
+    }
+
+    func entry(for item: InstalledExtension) -> Entry {
+        Entry(repository: registry(of: item), source: item.definition, installed: item)
+    }
+
+    fileprivate func extensionMatch(
+        _ capability: SourceDefinition.Capability, _ item: InstalledExtension, entry: Entry,
+        title: String, artist: String, album: String?, duration: Double?,
+        usable: (SourceTrack) -> Bool
+    ) async -> SourceTrack? {
+        guard ExtensionSettings.missing(for: item).isEmpty else { return nil }
+        let host = ExtensionHost.shared
+        if capability == .lyrics {
+            guard let found = try? await host.lyrics(item, title: title, artist: artist, album: album,
+                                                     duration: duration, sourceKey: entry.id) else { return nil }
+            return usable(found) ? found : nil
+        }
+        guard let results = try? await host.searchTracks(item, query: "\(artist) \(title)", sourceKey: entry.id) else {
+            return nil
+        }
+        let ranked = SourceMatching.ranked(results, title: title, artist: artist, album: album, duration: duration)
+        for candidate in ranked.prefix(3) {
+            if capability == .audio {
+                if let resolved = try? await host.resolveAudio(candidate, in: item), usable(resolved) { return resolved }
+            } else if usable(candidate) {
+                return candidate
+            }
+        }
+        return nil
     }
 }

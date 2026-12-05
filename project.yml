@@ -190,6 +190,15 @@ targets:
       - path: Echo.swiftpm/Echo/SourceRepos/SourceRepository.swift
       - path: Echo.swiftpm/Echo/SourceRepos/SourceRequester.swift
       - path: Echo.swiftpm/Echo/Managers/LyricsSupport.swift
+      - path: Tests/EchoExtensionRegistryTests.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/SourceRegistry.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/SourceRepositoryStore.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ZipArchive.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionPackage.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionPrelude.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionRuntime.swift
+      - path: Echo.swiftpm/Echo/SourceRepos/Extensions/ExtensionHost.swift
+      - path: Echo.swiftpm/Echo/Spotify/KeychainHelper.swift
       - path: Documentation/example-sources.json
         buildPhase: resources
     settings:
