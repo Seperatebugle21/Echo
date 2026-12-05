@@ -261,14 +261,21 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
 
     /// Host features Echo provides. Others are not imitated; an extension asking
     /// for them is only used for what works without them, as a test search shows.
-    static let supportedRuntimeFeatures: Set<String> = []
+    /// Exact feature versions implemented by Echo. A base feature name alone
+    /// is never enough to claim compatibility with every future version.
+    static let supportedRuntimeFeatureVersions: [String: Int] = [
+        "downloadSegments": 1
+    ]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 3
+    static let rulesRevision = 4
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
-            !supportedRuntimeFeatures.contains(String(feature.split(separator: "@").first ?? ""))
+            let parts = feature.split(separator: "@", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let requiredVersion = Int(parts[1]),
+                  let supportedVersion = supportedRuntimeFeatureVersions[parts[0]] else { return true }
+            return requiredVersion > supportedVersion
         }
     }
 
