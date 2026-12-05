@@ -236,7 +236,7 @@ actor ExtensionHost {
     /// The track with its audio link, for extensions Echo may download through; nil for others.
     func resolveAudio(_ track: SourceTrack, in installed: InstalledExtension) async throws -> SourceTrack? {
         guard installed.compatibility.features.contains(.audio) else { return nil }
-        let audio = try await resolveDownload(track.trackID, in: installed)
+        let audio = try await resolveDownload(track.trackID, in: installed, prepared: track.extensionPayload)
         var resolved = track
         resolved.audioURL = audio.url
         resolved.format = audio.format
@@ -247,13 +247,17 @@ actor ExtensionHost {
     /// Asks the extension for a track's audio link and checks it. Called for
     /// every download attempt: links are often temporary or signed.
     /// Throws with the exact reason when Echo may not or cannot download.
-    func resolveDownload(_ trackID: String, in installed: InstalledExtension) async throws -> ExtensionResolvedAudio {
+    func resolveDownload(_ trackID: String, in installed: InstalledExtension,
+                         prepared payload: String? = nil) async throws -> ExtensionResolvedAudio {
         let support = ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed)
         guard case .direct(let permission) = support else { throw ExtensionDownloadError.unavailable(support) }
 
         let runtime = try await started(installed)
         let quality = ExtensionSettings.quality(for: installed) ?? ""
-        let options: [String: Any] = ["quality": quality, "preparedContext": [String: Any]()]
+        let options: [String: Any] = [
+            "quality": quality,
+            "preparedContext": ExtensionResults.preparedContext(trackID: trackID, payload: payload),
+        ]
         var failure: ExtensionDownloadError?
         for function in ExtensionDownloadPolicy.resolvers where runtime.has(function) {
             do {
@@ -271,6 +275,25 @@ actor ExtensionHost {
             }
         }
         throw failure ?? .noLink
+    }
+
+    /// A link to a short preview of the track: its own web link, or a
+    /// `mornye-preview:` link resolved by the extension (`deferredPreview`).
+    func resolvePreview(_ track: SourceTrack, in installed: InstalledExtension) async throws -> URL? {
+        guard let link = track.previewLink, !link.isEmpty else { return nil }
+        let extra = ExtensionSettings.grantedHosts(for: installed)
+        if link.lowercased().hasPrefix("mornye-preview:") {
+            let runtime = try await started(installed)
+            guard runtime.has("resolvePreview") else { return nil }
+            var input = ExtensionResults.preparedContext(trackID: track.trackID, payload: track.extensionPayload)["track"]
+                as? [String: Any] ?? [:]
+            input["id"] = track.trackID
+            input["preview_url"] = link
+            let answer = try await runtime.call("resolvePreview", [input], timeout: 30)
+            if let failure = ExtensionResults.failure(in: answer) { throw ExtensionRuntime.RuntimeError.script(failure) }
+            return ExtensionResults.previewURL(in: answer, manifest: installed.manifest, extraHosts: extra)
+        }
+        return ExtensionResults.previewURL(in: link, manifest: installed.manifest, extraHosts: extra)
     }
 
     /// Runs a settings button (`testConnection`, `clearSession`…) and returns its message.
@@ -353,7 +376,38 @@ enum ExtensionResults {
             isrc: text("isrc"),
             kind: kind,
             releaseDate: text("release_date", "year"),
-            trackCount: (object["total_tracks"] as? NSNumber)?.intValue)
+            trackCount: (object["total_tracks"] as? NSNumber)?.intValue,
+            extensionPayload: kind == .track ? payload(object) : nil,
+            previewLink: text("preview_url", "previewUrl"))
+    }
+
+    /// The item as JSON, for the extension's `preparedContext` (left out when large).
+    static func payload(_ object: [String: Any]) -> String? {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object), data.count <= 64_000 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// The `preparedContext` for a download or preview: the track as the extension returned it.
+    static func preparedContext(trackID: String, payload: String?) -> [String: Any] {
+        var context: [String: Any] = ["track_id": trackID]
+        guard let data = payload?.data(using: .utf8),
+              let track = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return context }
+        // `raw_track` is left out on purpose: it means the service's own answer, which Echo does not keep.
+        context["track"] = track
+        context["host_track"] = track
+        context["formatted_track"] = track
+        return context
+    }
+
+    /// The link in a `resolvePreview` answer, if Echo may play it.
+    static func previewURL(in answer: Any?, manifest: ExtensionManifest, extraHosts: [String] = []) -> URL? {
+        let text = (answer as? [String: Any]).flatMap { SourceRepositoryParser.text($0["preview_url"] ?? $0["url"]) }
+            ?? SourceRepositoryParser.text(answer)
+        guard let text, let url = URL(string: text), let host = url.host,
+              !ExtensionDownloadPolicy.isThirdPartyService(host) else { return nil }
+        let hosts = ((manifest.permissions?.network ?? []) + extraHosts).compactMap(ExtensionRuntime.hostPattern)
+        return ExtensionRuntime.isAllowed(url, hosts: hosts, allowHTTP: manifest.permissions?.allowHttp == true) ? url : nil
     }
 
     static func collection(_ answer: Any?, sourceKey: String, kind: SourceItemKind) -> Collection? {

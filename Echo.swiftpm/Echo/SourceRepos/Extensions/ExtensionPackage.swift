@@ -259,12 +259,17 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         return result
     }
 
-    /// Host features Echo provides. Others are not imitated; an extension asking
-    /// for them is only used for what works without them, as a test search shows.
-    static let supportedRuntimeFeatures: Set<String> = []
+    /// Host features Echo provides:
+    /// - `preparedContext`: the track as the extension itself returned it is passed back
+    ///   to its download functions, so they need not look it up again;
+    /// - `deferredPreview`: preview links (`mornye-preview:`) are resolved through the
+    ///   extension's `resolvePreview` when a preview is played.
+    /// Others are not imitated; an extension asking for them is only used for what
+    /// works without them, as a test search shows.
+    static let supportedRuntimeFeatures: Set<String> = ["preparedContext", "deferredPreview"]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 3
+    static let rulesRevision = 4
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in

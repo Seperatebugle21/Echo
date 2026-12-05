@@ -198,6 +198,29 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertTrue(nothing.notes.contains(.nothingUsable))
     }
 
+    func testPreparedContextAndDeferredPreviewAreProvided() throws {
+        let needs = try manifest(#"{"name":"x","requiredRuntimeFeatures":["preparedContext@1","deferredPreview@1","signedSession@3","downloadSegments@1"]}"#)
+        XCTAssertEqual(ExtensionCompatibility.missingFeatures(of: needs), ["signedSession@3", "downloadSegments@1"])
+
+        let item = try XCTUnwrap(ExtensionResults.item([
+            "id": "123", "name": "Song", "artists": "A", "preview_url": "mornye-preview:qobuz-web/123", "maximum_bit_depth": 24,
+        ] as [String: Any], sourceKey: "k", kind: nil))
+        XCTAssertEqual(item.previewLink, "mornye-preview:qobuz-web/123")
+        let context = ExtensionResults.preparedContext(trackID: "123", payload: item.extensionPayload)
+        XCTAssertEqual(context["track_id"] as? String, "123")
+        XCTAssertEqual((context["track"] as? [String: Any])?["maximum_bit_depth"] as? Int, 24)
+        XCTAssertEqual((context["host_track"] as? [String: Any])?["name"] as? String, "Song")
+        XCTAssertNil(context["raw_track"])
+        XCTAssertEqual(ExtensionResults.preparedContext(trackID: "9", payload: nil).count, 1)
+
+        let qobuz = try manifest(#"{"name":"x","permissions":{"network":["*.qobuz.com","api.zarz.moe"]}}"#)
+        XCTAssertEqual(ExtensionResults.previewURL(in: ["preview_url": "https://streaming.qobuz.com/s.mp3"], manifest: qobuz)?.host,
+                       "streaming.qobuz.com")
+        XCTAssertNil(ExtensionResults.previewURL(in: ["preview_url": "https://elsewhere.test/s.mp3"], manifest: qobuz))
+        XCTAssertNil(ExtensionResults.previewURL(in: "https://api.zarz.moe/s.mp3", manifest: qobuz))
+        XCTAssertNil(ExtensionResults.previewURL(in: "http://streaming.qobuz.com/s.mp3", manifest: qobuz))
+    }
+
     func testOldChecksStillDecode() throws {
         let old = #"{"status":"partial","features":["search"],"notes":[{"downloadNotAllowed":{}}]}"#
         let decoded = try JSONDecoder().decode(ExtensionCompatibility.self, from: json(old))

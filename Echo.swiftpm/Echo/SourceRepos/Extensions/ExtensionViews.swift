@@ -684,6 +684,29 @@ struct SourceTrackRow: View {
     let queued: Bool
     let download: () -> Void
     @State private var showInfo = false
+    @State private var preview = SourcePreviewPlayer.shared
+
+    @ViewBuilder
+    private var previewButton: some View {
+        if let installed = entry.installed, track.previewLink?.isEmpty == false {
+            Button { preview.toggle(track, in: installed) } label: {
+                Group {
+                    if preview.loadingID == track.id {
+                        ProgressView()
+                    } else if preview.failedID == track.id {
+                        Image(systemName: "speaker.slash.circle")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Image(systemName: preview.playingID == track.id ? "stop.circle" : "play.circle")
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .font(.title2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(LocalizedStringKey(preview.playingID == track.id ? "sources_preview_stop" : "sources_preview_play")))
+        }
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -708,8 +731,10 @@ struct SourceTrackRow: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
+            previewButton
             downloadButton
         }
+        .onDisappear { if preview.playingID == track.id || preview.loadingID == track.id { preview.stop() } }
         .contextMenu {
             if entry.installed != nil {
                 Button { showInfo = true } label: { Label("extensions_track_info", systemImage: "info.circle") }

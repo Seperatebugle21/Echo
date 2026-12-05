@@ -181,10 +181,15 @@ or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
 **What is not supported, and why.**
 
 
-- An extension whose manifest lists `requiredRuntimeFeatures` Echo does not
-  provide (`signedSession`, `sessionGrant`, `preparedContext`, `downloadSegments`,
-  `patternedFileTransform`, `deferredPreview`) is used for what works without
-  them. Those are native functions of the app the extension was written for
+- Echo provides the runtime features `preparedContext` and `deferredPreview`.
+  For `preparedContext`, the track exactly as the extension returned it is passed
+  back to its download functions as `track`, `host_track` and `formatted_track`.
+  For `deferredPreview`, `mornye-preview:` links are resolved through the
+  extension's `resolvePreview` when you play a preview. Previews from an
+  extension play for at most 30 seconds, and only from hosts the extension may reach.
+- An extension whose manifest lists other `requiredRuntimeFeatures`
+  (`signedSession`, `sessionGrant`, `downloadSegments`, `patternedFileTransform`)
+  is used for what works without them. Those are native functions of the app the extension was written for
   (mostly for downloading through its proxy); Echo does not imitate them. While
   checking such an extension Echo makes a real test search; only when that fails
   is the extension marked not compatible, with the extension's own error.

@@ -97,6 +97,8 @@ final class FetchItem: Identifiable {
     /// before each download attempt, since such links are often temporary.
     var sourceExtensionID: String?
     var sourceTrackID: String?
+    /// The track as the extension returned it, passed back as its `preparedContext`.
+    var sourceTrackPayload: String?
 
     var destinationPlaylistPositions:
         [UUID: Int]

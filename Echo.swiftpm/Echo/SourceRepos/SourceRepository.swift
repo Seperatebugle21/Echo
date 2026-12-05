@@ -98,6 +98,10 @@ struct SourceTrack: Hashable, Identifiable, Sendable {
     var trackCount: Int?
     /// Headers the source needs for its audio link (authentication), kept in memory only.
     var audioHeaders: [String: String] = [:]
+    /// The item as an installed extension returned it (JSON), passed back as its `preparedContext`.
+    var extensionPayload: String?
+    /// A short preview: a web link, or a `mornye-preview:` link the extension resolves.
+    var previewLink: String?
 
     var id: String { "\(sourceKey)#\(kind.rawValue)#\(trackID)" }
 }

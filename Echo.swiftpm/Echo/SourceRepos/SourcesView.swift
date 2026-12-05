@@ -359,6 +359,7 @@ enum SourceDownload {
         if fromExtension, let installed = entry.installed {
             item.sourceExtensionID = installed.id
             item.sourceTrackID = chosen.trackID
+            item.sourceTrackPayload = chosen.extensionPayload
         } else if entry.source.capabilities.contains(.audio) {
             item.sourceAudioURL = chosen.audioURL
             item.sourceAudioFormat = chosen.format
