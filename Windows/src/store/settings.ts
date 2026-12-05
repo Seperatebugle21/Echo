@@ -51,6 +51,8 @@ export interface Settings {
   eqPreset: EqPreset;
   eqGains: number[];
   intelligenceEnabled: boolean;
+  /** User explicitly opts into experimental extension developer features. */
+  extensionDeveloperMode: boolean;
   aiProvider: 'openai' | 'gemini' | 'custom';
   aiKey: string;
   aiModel: string;
@@ -99,6 +101,7 @@ export const defaultSettings: Settings = {
   eqPreset: 'flat',
   eqGains: [0, 0, 0, 0, 0, 0],
   intelligenceEnabled: false,
+  extensionDeveloperMode: false,
   aiProvider: 'openai',
   aiKey: '',
   aiModel: 'gpt-4.1-mini',
