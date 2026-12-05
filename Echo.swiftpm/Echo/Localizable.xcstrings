@@ -104492,13 +104492,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vereist runtime-functies die Echo niet heeft: %@. Die horen bij de native code van de app waarvoor de extensie geschreven is (ondertekende sessies, gesegmenteerde of versleutelde downloads) en worden niet nagebootst."
+            "value" : "Vraagt runtime-functies die Echo niet heeft: %@. Wat die nodig heeft, zoals downloaden via de proxy van de app, werkt niet; de rest wel als de dienst openbaar antwoordt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Requires runtime features Echo does not have: %@. They belong to the native code of the app the extension was written for (signed sessions, segmented or encrypted downloads) and are not imitated."
+            "value" : "Asks for runtime features Echo does not have: %@. Whatever needs them, such as downloading through the app’s proxy, does not work; the rest does when the service answers publicly."
           }
         }
       }
@@ -105077,6 +105077,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unknown format: Echo does not recognize this file as an Echo repository or extension registry (found: %@)."
+          }
+        }
+      }
+    },
+    "extensions_note_search_worked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getest: zoeken werkt zonder die functies (%lld resultaten)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tested: search works without those features (%lld results)."
+          }
+        }
+      }
+    },
+    "extensions_note_search_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getest: de zoekopdracht gaf geen resultaten. Controleer later opnieuw."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tested: the search returned no results. Check again later."
+          }
+        }
+      }
+    },
+    "extensions_note_search_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getest: zoeken werkt niet zonder die functies (%@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tested: search does not work without those features (%@)."
           }
         }
       }

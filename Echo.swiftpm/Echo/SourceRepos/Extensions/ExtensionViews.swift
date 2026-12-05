@@ -529,7 +529,10 @@ struct ExtensionCompatibilityView: View {
 
     private func symbol(for note: ExtensionCompatibility.Note) -> String {
         switch note {
-        case .missingRuntimeFeatures, .scriptFailed, .nothingUsable: return "xmark.octagon"
+        case .missingRuntimeFeatures: return "exclamationmark.triangle"
+        case .scriptFailed, .nothingUsable, .searchFailed: return "xmark.octagon"
+        case .searchWorked: return "checkmark.circle"
+        case .searchEmpty: return "questionmark.circle"
         case .downloadNotAllowed, .downloadWithoutURL: return "arrow.down.circle.dotted"
         case .needsSettings: return "gearshape"
         }

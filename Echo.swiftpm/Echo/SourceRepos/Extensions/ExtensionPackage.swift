@@ -205,9 +205,24 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         case search, track, album, artist, artwork, lyrics, audio
     }
 
+    /// The outcome of a real search made while checking an extension that asks for
+    /// runtime features Echo lacks: only a search that answers shows those features are not needed for it.
+    enum Probe: Hashable, Sendable {
+        case worked(Int)
+        case empty
+        case failed(String)
+    }
+
     enum Note: Codable, Hashable, Sendable {
-        /// Needs host features Echo does not have (signed sessions, segment downloads…).
+        /// Asks for host features Echo does not have (signed sessions, segment downloads…);
+        /// whatever needs them, downloading in particular, does not work.
         case missingRuntimeFeatures([String])
+        /// The check's test search answered with results.
+        case searchWorked(Int)
+        /// The check's test search answered, without results.
+        case searchEmpty
+        /// The check's test search failed (usually because it needs a missing feature).
+        case searchFailed(String)
         /// Has a download function, but downloads are only used from the user's own server.
         case downloadNotAllowed
         /// Downloads only through a function that writes files itself.
@@ -233,22 +248,27 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         return result
     }
 
-    /// Host features Echo provides; an extension asking for anything else is not run.
+    /// Host features Echo provides. Others are not imitated; an extension asking
+    /// for them is only used for what works without them, as a test search shows.
     static let supportedRuntimeFeatures: Set<String> = []
+
+    /// Increased when the rules change, so stored checks are redone.
+    static let rulesRevision = 2
+
+    static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
+        manifest.requiredRuntimeFeatures.filter { feature in
+            !supportedRuntimeFeatures.contains(String(feature.split(separator: "@").first ?? ""))
+        }
+    }
 
     /// Judges a package from its manifest and the functions its script registers
     /// (`exports` nil when the script was not run yet: the script text is searched instead).
     static func assess(manifest: ExtensionManifest, listing: RegistryExtension?, script: String,
-                       exports: [String]?, loadError: String? = nil) -> ExtensionCompatibility {
+                       exports: [String]?, loadError: String? = nil, probe: Probe? = nil) -> ExtensionCompatibility {
         if let loadError {
             return ExtensionCompatibility(status: .incompatible, features: [], notes: [.scriptFailed(loadError)])
         }
-        let missing = manifest.requiredRuntimeFeatures.filter { feature in
-            !supportedRuntimeFeatures.contains(String(feature.split(separator: "@").first ?? ""))
-        }
-        if !missing.isEmpty {
-            return ExtensionCompatibility(status: .incompatible, features: [], notes: [.missingRuntimeFeatures(missing)])
-        }
+        let missing = missingFeatures(of: manifest)
 
         let has: (String) -> Bool = { name in
             if let exports { return exports.contains(name) }
@@ -256,7 +276,7 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         }
         let types = Set(manifest.types)
         var features: [Feature] = []
-        var notes: [Note] = []
+        var notes: [Note] = missing.isEmpty ? [] : [.missingRuntimeFeatures(missing)]
 
         if has("customSearch") || has("searchTracks") { features += [.search, .artwork] }
         if has("getTrack") { features.append(.track) }
@@ -264,7 +284,8 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         if has("getArtist") { features.append(.artist) }
         if has("fetchLyrics") && (types.contains("lyrics_provider") || types.isEmpty) { features.append(.lyrics) }
 
-        if types.contains("download_provider") || has("getDownloadUrl") || has("download") {
+        // Downloads that need a missing feature are covered by its note.
+        if missing.isEmpty, types.contains("download_provider") || has("getDownloadUrl") || has("download") {
             let allowed = listing?.isSelfHosted == true
             if !allowed {
                 notes.append(.downloadNotAllowed)
@@ -275,13 +296,26 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
             }
         }
 
+        switch probe {
+        case .worked(let count): notes.append(.searchWorked(count))
+        case .empty: notes.append(.searchEmpty)
+        case .failed(let message):
+            return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.searchFailed(message)])
+        case nil: break
+        }
+
         let required = manifest.settings.filter { $0.required == true && !$0.isButton }.map { $0.label ?? $0.key }
         if !required.isEmpty { notes.append(.needsSettings(required)) }
 
         guard !features.isEmpty else {
             return ExtensionCompatibility(status: .incompatible, features: [], notes: notes + [.nothingUsable])
         }
-        let limited = notes.contains { if case .needsSettings = $0 { return false }; return true }
+        let limited = notes.contains {
+            switch $0 {
+            case .needsSettings, .searchWorked: return false
+            default: return true
+            }
+        }
         return ExtensionCompatibility(status: limited ? .partial : .compatible, features: features, notes: notes)
     }
 }
@@ -299,6 +333,12 @@ extension ExtensionCompatibility.Note {
             return String(format: String(localized: "extensions_note_script_failed"), message)
         case .nothingUsable:
             return String(localized: "extensions_note_nothing_usable")
+        case .searchWorked(let count):
+            return String(format: String(localized: "extensions_note_search_worked"), count)
+        case .searchEmpty:
+            return String(localized: "extensions_note_search_empty")
+        case .searchFailed(let message):
+            return String(format: String(localized: "extensions_note_search_failed"), message)
         case .needsSettings(let labels):
             return String(format: String(localized: "extensions_note_needs_settings"), labels.joined(separator: ", "))
         }

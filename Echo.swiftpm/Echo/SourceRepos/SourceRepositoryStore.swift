@@ -219,6 +219,8 @@ final class SourceRepositoryStore {
 /// What checking a package (without installing it) found.
 struct ExtensionCheck: Codable, Hashable, Sendable {
     var version: String
+    /// `ExtensionCompatibility.rulesRevision` when checked; older checks are redone.
+    var revision: Int?
     var compatibility: ExtensionCompatibility?
     var author: String?
     var types: [String]
@@ -249,7 +251,7 @@ extension SourceRepositoryStore {
     }
 
     func check(for listing: RegistryExtension, in repository: SourceRepository) -> ExtensionCheck? {
-        checks[checkKey(listing, in: repository)]
+        checks[checkKey(listing, in: repository)].flatMap { $0.revision == ExtensionCompatibility.rulesRevision ? $0 : nil }
     }
 
     func installedExtension(_ id: String) -> InstalledExtension? {
@@ -298,20 +300,50 @@ extension SourceRepositoryStore {
         return try await Task.detached { try ExtensionPackage(archive: archive, expectedSHA256: checksum) }.value
     }
 
-    /// Loads the script once to see which functions it registers.
-    private nonisolated static func assess(_ package: ExtensionPackage, listing: RegistryExtension) async -> ExtensionCompatibility {
-        let first = ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script, exports: nil)
-        if first.status == .incompatible { return first }
+    static let probeQuery = "Daft Punk"
+
+    /// Loads the script once to see which functions it registers. When the extension asks
+    /// for runtime features Echo lacks, a real search shows whether searching works without them.
+    nonisolated static func assess(_ package: ExtensionPackage, listing: RegistryExtension,
+                                   configuration: URLSessionConfiguration? = nil) async -> ExtensionCompatibility {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("ExtensionCheck-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: scratch) }
         do {
             let runtime = try ExtensionRuntime(id: listing.id, manifest: package.manifest, script: package.script,
-                                               allowsFiles: false, directory: scratch)
+                                               allowsFiles: false, directory: scratch, configuration: configuration)
+            let first = ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script,
+                                                      exports: runtime.exports)
+            guard !ExtensionCompatibility.missingFeatures(of: package.manifest).isEmpty,
+                  first.features.contains(.search) else { return first }
+            let probe = await probeSearch(runtime, manifest: package.manifest)
             return ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script,
-                                                 exports: runtime.exports)
+                                                 exports: runtime.exports, probe: probe)
         } catch {
             return ExtensionCompatibility.assess(manifest: package.manifest, listing: listing, script: package.script,
                                                  exports: nil, loadError: error.localizedDescription)
+        }
+    }
+
+    private nonisolated static func probeSearch(_ runtime: ExtensionRuntime,
+                                                manifest: ExtensionManifest) async -> ExtensionCompatibility.Probe {
+        do {
+            if runtime.has("initialize") {
+                _ = try await runtime.call("initialize", [ExtensionSettings.defaults(of: manifest)], timeout: 20)
+            }
+            let answer: Any?
+            if runtime.has("customSearch") {
+                answer = try await runtime.call("customSearch", [probeQuery, ["limit": 5, "offset": 0]], timeout: 30)
+            } else {
+                answer = try await runtime.call("searchTracks", [probeQuery, 5], timeout: 30)
+            }
+            if let failure = ExtensionResults.failure(in: answer) { return .failed(failure) }
+            let count = ExtensionResults.items(in: answer, sourceKey: "probe").count
+            if count > 0 { return .worked(count) }
+            // An extension that catches its own error logs it and answers with nothing.
+            if let error = runtime.log.last(where: { $0.level == "error" }) { return .failed(error.message) }
+            return .empty
+        } catch {
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -320,7 +352,8 @@ extension SourceRepositoryStore {
     func check(_ listing: RegistryExtension, in repository: SourceRepository) async -> ExtensionCheck {
         busy.insert(listing.id)
         defer { busy.remove(listing.id) }
-        var result = ExtensionCheck(version: listing.version, compatibility: nil, author: nil, types: [], hosts: [])
+        var result = ExtensionCheck(version: listing.version, revision: ExtensionCompatibility.rulesRevision,
+                                    compatibility: nil, author: nil, types: [], hosts: [])
         do {
             let package = try await downloadPackage(listing)
             result.compatibility = await Self.assess(package, listing: listing)
@@ -351,7 +384,7 @@ extension SourceRepositoryStore {
         let package = try await downloadPackage(listing)
         let compatibility = await Self.assess(package, listing: listing)
         checks[checkKey(listing, in: repository)] = ExtensionCheck(
-            version: listing.version, compatibility: compatibility, author: package.manifest.author,
+            version: listing.version, revision: ExtensionCompatibility.rulesRevision, compatibility: compatibility, author: package.manifest.author,
             types: package.manifest.types, hosts: package.manifest.permissions?.network ?? [])
         guard compatibility.status != .incompatible else {
             save()

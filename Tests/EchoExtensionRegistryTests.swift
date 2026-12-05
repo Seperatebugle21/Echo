@@ -116,12 +116,28 @@ final class EchoExtensionRegistryTests: XCTestCase {
                           category: nil, tags: tags, minAppVersion: nil, updated: nil)
     }
 
-    func testExtensionsNeedingNativeRuntimeFeaturesAreIncompatible() throws {
+    func testMissingRuntimeFeaturesTurnOffOnlyWhatNeedsThem() throws {
         let needs = try manifest(#"{"name":"x","type":["metadata_provider","download_provider"],"requiredRuntimeFeatures":["signedSession@3","sessionGrant@1"]}"#)
-        let result = ExtensionCompatibility.assess(manifest: needs, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl"])
-        XCTAssertEqual(result.status, .incompatible)
-        XCTAssertEqual(result.notes, [.missingRuntimeFeatures(["signedSession@3", "sessionGrant@1"])])
-        XCTAssertTrue(result.capabilities.isEmpty)
+        let exports = ["searchTracks", "getAlbum", "getDownloadUrl"]
+        let missing = ExtensionCompatibility.Note.missingRuntimeFeatures(["signedSession@3", "sessionGrant@1"])
+
+        // Not tested yet: usable for metadata, never for downloads, even from a self-hosted registry.
+        let untested = ExtensionCompatibility.assess(manifest: needs, listing: listing(tags: ["self-hosted"]), script: "", exports: exports)
+        XCTAssertEqual(untested.status, .partial)
+        XCTAssertEqual(untested.notes, [missing])
+        XCTAssertEqual(untested.capabilities, [.search, .artwork])
+        XCTAssertFalse(untested.features.contains(.audio))
+
+        let worked = ExtensionCompatibility.assess(manifest: needs, listing: listing(), script: "", exports: exports, probe: .worked(5))
+        XCTAssertEqual(worked.status, .partial)
+        XCTAssertEqual(worked.notes, [missing, .searchWorked(5)])
+        XCTAssertEqual(worked.features, [.search, .artwork, .album])
+
+        let failed = ExtensionCompatibility.assess(manifest: needs, listing: listing(), script: "", exports: exports,
+                                                   probe: .failed("signed session runtime is not available"))
+        XCTAssertEqual(failed.status, .incompatible)
+        XCTAssertEqual(failed.notes, [missing, .searchFailed("signed session runtime is not available")])
+        XCTAssertTrue(failed.capabilities.isEmpty)
     }
 
     func testDownloadsOnlyForSelfHostedExtensions() throws {
@@ -311,7 +327,7 @@ final class EchoExtensionRegistryTests: XCTestCase {
             let check = try XCTUnwrap(store.check(for: listing, in: repository), listing.id)
             XCTAssertNil(check.error, "\(listing.id): \(check.error ?? "")")
             let compatibility = try XCTUnwrap(check.compatibility, listing.id)
-            report.append("\(listing.id): \(compatibility.status.rawValue) \(compatibility.features.map(\.rawValue)) "
+            report.append("Extension check: \(listing.id): \(compatibility.status.rawValue) \(compatibility.features.map(\.rawValue)) "
                           + compatibility.notes.map(\.message).joined(separator: " | "))
         }
         print(report.joined(separator: "\n"))
@@ -329,10 +345,23 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertTrue(apple.features.contains(.search))
         XCTAssertFalse(apple.features.contains(.audio))
 
-        for id in ["deezer", "tidal-web", "qobuz-web"] {
+        // Extensions asking for features Echo lacks: never downloads, and a real search decided the rest.
+        for listing in extensions {
+            let result = try compatibility(listing.id)
+            guard result.notes.contains(where: { if case .missingRuntimeFeatures = $0 { return true }; return false }) else { continue }
+            XCTAssertFalse(result.features.contains(.audio), listing.id)
+            XCTAssertTrue(result.notes.contains {
+                switch $0 {
+                case .searchWorked, .searchEmpty, .searchFailed: return true
+                default: return false
+                }
+            }, "\(listing.id) was test-searched")
+        }
+        // Qobuz and Beatport fetch even their search results through the signed proxy.
+        for id in ["qobuz-web", "beatport"] {
             let result = try compatibility(id)
             XCTAssertEqual(result.status, .incompatible, id)
-            XCTAssertTrue(result.notes.contains { if case .missingRuntimeFeatures = $0 { return true }; return false }, id)
+            XCTAssertTrue(result.notes.contains { if case .searchFailed = $0 { return true }; return false }, id)
         }
     }
 

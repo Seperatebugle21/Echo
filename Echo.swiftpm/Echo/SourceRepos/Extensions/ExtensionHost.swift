@@ -44,6 +44,15 @@ enum ExtensionSettings {
         }
     }
 
+    /// The manifest's defaults, for an extension that is not installed yet.
+    static func defaults(of manifest: ExtensionManifest) -> [String: Any] {
+        var result: [String: Any] = [:]
+        for setting in manifest.settings where !setting.isButton {
+            if let value = setting.default, value != .null { result[setting.key] = value.foundation }
+        }
+        return result
+    }
+
     /// The object passed to the extension's `initialize`.
     static func configuration(for installed: InstalledExtension) -> [String: Any] {
         var result: [String: Any] = [:]

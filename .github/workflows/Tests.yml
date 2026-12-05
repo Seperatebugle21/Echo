@@ -108,7 +108,7 @@ jobs:
           STATUS=$?
           set -e
           # Short summary in the job log; the full log is uploaded below.
-          grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST" "$LOG" || tail -n 80 "$LOG"
+          grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST|^Extension check:" "$LOG" || tail -n 80 "$LOG"
           exit $STATUS
 
       - name: Upload results
