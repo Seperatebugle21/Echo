@@ -272,6 +272,9 @@ final class ExtensionRuntime: @unchecked Sendable {
             result = true
         case "fileDownload":
             result = download(text(0), to: text(1), headers: arguments.count > 2 ? arguments[2] as? [String: Any] : nil)
+        case "fileDownloadSegments":
+            result = downloadSegments(arguments.count > 0 ? arguments[0] : nil,
+                                      to: text(1), options: arguments.count > 2 ? arguments[2] as? [String: Any] : nil)
         case "fileExists":
             result = sandboxed(text(0)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         case "fileSize":
@@ -432,6 +435,48 @@ final class ExtensionRuntime: @unchecked Sendable {
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.intValue ?? 0
         return ["success": true, "path": destination.path, "size": size]
+    }
+
+    /// Downloads an ordered list of ordinary, permitted media segments and joins
+    /// their bytes into one sandboxed file. Each segment URL and redirect is
+    /// checked against the extension's declared network permissions.
+    private func downloadSegments(_ raw: Any?, to path: String, options: [String: Any]?) -> [String: Any] {
+        guard allowsFiles else { return ["success": false, "error": "Downloading is not allowed for this extension in Echo"] }
+        guard let specs = raw as? [[String: Any]], !specs.isEmpty, specs.count <= 20_000 else {
+            return ["success": false, "error": "Segments must be a non-empty array with at most 20000 entries"]
+        }
+        guard let destination = sandboxed(path) else {
+            return ["success": false, "error": "Path outside the extension's folder"]
+        }
+        let commonHeaders = options?["headers"] as? [String: Any] ?? [:]
+        let maxBytes = min(max((options?["maxBytes"] as? NSNumber)?.int64Value ?? 2_000_000_000, 1), 2_000_000_000)
+        var output = Data()
+        output.reserveCapacity(min(Int(maxBytes), 16 * 1024 * 1024))
+        for (index, spec) in specs.enumerated() {
+            guard let address = spec["url"] as? String, let url = URL(string: address),
+                  Self.isAllowed(url, hosts: allowedHosts, allowHTTP: allowHTTP) else {
+                return ["success": false, "error": "Segment \(index) host is not allowed by the extension's permissions"]
+            }
+            var request = URLRequest(url: url)
+            for (key, value) in commonHeaders.merging(spec["headers"] as? [String: Any] ?? [:], uniquingKeysWith: { _, new in new }) {
+                if let value = SourceRepositoryParser.text(value) { request.setValue(value, forHTTPHeaderField: key) }
+            }
+            let (data, response, error) = perform(request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data else {
+                return ["success": false, "error": "Segment \(index) failed: \(error?.localizedDescription ?? "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")"]
+            }
+            guard Int64(output.count) + Int64(data.count) <= maxBytes else {
+                return ["success": false, "error": "Segmented download exceeds the configured size limit"]
+            }
+            output.append(data)
+        }
+        do {
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try output.write(to: destination, options: .atomic)
+            return ["success": true, "path": destination.path, "size": output.count, "segments": specs.count, "attempts": specs.count]
+        } catch {
+            return ["success": false, "error": error.localizedDescription]
+        }
     }
 
     // MARK: Crypto
