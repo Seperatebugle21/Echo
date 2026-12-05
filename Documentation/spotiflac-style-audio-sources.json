@@ -1,0 +1,28 @@
+{
+  "echoSources": 1,
+  "name": "Echo audio download sources",
+  "author": "Echo community",
+  "description": "Search and download music from sources that explicitly provide downloadable audio. Jamendo requires your own free API client ID.",
+  "sources": [
+    {
+      "id": "jamendo-download",
+      "name": "Jamendo",
+      "description": "Search and download Creative Commons music. Supports the download formats exposed by Jamendo for each track; availability depends on the track and API account.",
+      "capabilities": ["search", "audio", "artwork"],
+      "search": {
+        "url": "https://api.jamendo.com/v3.0/tracks/?client_id=YOUR_JAMENDO_CLIENT_ID&format=json&limit=25&audioformat=mp31&audiodlformat=flac&imagesize=600&search={query}",
+        "items": "results",
+        "fields": {
+          "id": "id",
+          "title": "name",
+          "artist": "artist_name",
+          "album": "album_name",
+          "artwork": "album_image",
+          "duration": "duration",
+          "audio": "audiodownload",
+          "format": "audioformat"
+        }
+      }
+    }
+  ]
+}
