@@ -121,7 +121,7 @@ final class MornyeDownloader {
         case "done":
             downloads[id] = nil
             if let path = event["path"] as? String {
-                let lyrics = (event["lyrics"] as? String).flatMap(EmbeddedLyrics.usable)
+                let lyrics = EmbeddedLyrics.usable(event["lyrics"] as? String)
                 pending.continuation.resume(returning: MornyeDownloadedFile(
                     url: URL(fileURLWithPath: path),
                     lyrics: lyrics

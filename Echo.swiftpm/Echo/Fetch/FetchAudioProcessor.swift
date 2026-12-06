@@ -229,7 +229,7 @@ final class FetchAudioProcessor {
 
         // Lyrics the source handed over, else any the downloaded file carries.
         var embeddedLyrics =
-            item.embeddedLyrics.flatMap(EmbeddedLyrics.usable)
+            EmbeddedLyrics.usable(item.embeddedLyrics)
 
         if embeddedLyrics == nil {
             embeddedLyrics =
