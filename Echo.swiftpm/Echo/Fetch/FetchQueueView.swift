@@ -318,7 +318,7 @@ private struct FetchGroupHeader: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            FetchArtwork(
+            FetchCoverView(
                 url: group.artworkURL ?? items.first?.artworkURL,
                 symbol: group.kind == .album ? "square.stack.fill" : "music.note.list",
                 size: 92,
@@ -355,7 +355,7 @@ struct FetchGroupRow: View {
                     .fill(Color.secondary.opacity(0.18))
                     .frame(width: 44, height: 44)
                     .offset(y: -6)
-                FetchArtwork(
+                FetchCoverView(
                     url: group.artworkURL ?? items.first?.artworkURL,
                     symbol: group.kind == .album ? "square.stack.fill" : "music.note.list",
                     size: 52
@@ -448,7 +448,7 @@ struct FetchItemRow: View {
 
         HStack(spacing: 12) {
 
-            FetchArtwork(url: item.artworkURL)
+            FetchCoverView(url: item.artworkURL)
 
             VStack(
                 alignment: .leading,
@@ -623,7 +623,7 @@ struct FetchItemRow: View {
 // ============================================================
 
 /// A cover, or a symbol on a soft tile while there is none.
-struct FetchArtwork: View {
+struct FetchCoverView: View {
 
     let url: URL?
     var symbol = "music.note"

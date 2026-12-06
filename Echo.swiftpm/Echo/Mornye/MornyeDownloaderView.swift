@@ -555,7 +555,7 @@ struct MornyeTrackRow: View {
                     .monospacedDigit()
                     .frame(width: 24)
             } else {
-                FetchArtwork(url: track.coverURL, size: 48)
+                FetchCoverView(url: track.coverURL, size: 48)
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -603,9 +603,9 @@ struct MornyeCollectionRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if item.kind == .artist {
-                FetchArtwork(url: item.coverURL, symbol: "music.mic", size: 52, cornerRadius: 26)
+                FetchCoverView(url: item.coverURL, symbol: "music.mic", size: 52, cornerRadius: 26)
             } else {
-                FetchArtwork(url: item.coverURL, symbol: item.kind == .album ? "square.stack.fill" : "music.note.list", size: 52)
+                FetchCoverView(url: item.coverURL, symbol: item.kind == .album ? "square.stack.fill" : "music.note.list", size: 52)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
@@ -836,10 +836,10 @@ struct MornyeTrackList: View {
         Section {
             VStack(spacing: 14) {
                 if kind == .artist {
-                    FetchArtwork(url: coverURL, symbol: "music.mic", size: 150, cornerRadius: 75)
+                    FetchCoverView(url: coverURL, symbol: "music.mic", size: 150, cornerRadius: 75)
                         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
                 } else {
-                    FetchArtwork(url: coverURL, symbol: kind == .album ? "square.stack.fill" : "music.note.list",
+                    FetchCoverView(url: coverURL, symbol: kind == .album ? "square.stack.fill" : "music.note.list",
                                  size: 180, cornerRadius: 20)
                         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
                 }
