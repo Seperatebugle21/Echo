@@ -139,6 +139,12 @@ final class FetchItem: Identifiable {
     var mornyeKey: String?
     /// The song's id in Mornye's own queue while Mornye downloads it.
     var mornyeQueueID: String?
+    /// The source and quality picked for Mornye's download; nil for Mornye's defaults.
+    var mornyeService: String?
+    var mornyeQuality: String?
+
+    /// The format to save this song in, when it was picked for this download.
+    var outputFormat: FetchFormat?
 
     /// When the song was added and when it finished, for sorting the list.
     let addedAt = Date()

@@ -1268,6 +1268,8 @@ final class FetchManager {
         defer { item.mornyeQueueID = nil }
         let file = try await MornyeDownloader.shared.download(
             track: track,
+            service: item.mornyeService,
+            quality: item.mornyeQuality,
             into: folder,
             started: { [weak item] id in
                 guard let item else { return }

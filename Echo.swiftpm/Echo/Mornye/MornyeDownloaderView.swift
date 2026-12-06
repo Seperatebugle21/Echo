@@ -413,6 +413,7 @@ struct MornyeSearchView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: results.map(\.key))
+        .mornyeDownloadPrompt()
         .echoBackground()
         .navigationTitle("mornye_search")
         .navigationBarTitleDisplayMode(.inline)
@@ -636,11 +637,17 @@ struct MornyeDownloadButton: View {
 
     let track: MornyeItem
     @State private var manager = FetchManager.shared
+    @Environment(\.mornyeAskDownload) private var ask
 
     var body: some View {
         let state = MornyeFetchQueue.state(of: track)
         Button {
-            MornyeFetchQueue.download(track)
+            // A failed song is tried again as it was asked for.
+            if let item = MornyeFetchQueue.queueItem(for: track), item.queueState == .failed {
+                FetchManager.shared.retry(item)
+            } else {
+                MornyeDownloadStart.start(.track(track), ask: ask)
+            }
         } label: {
             ZStack {
                 switch state {
@@ -751,6 +758,7 @@ struct MornyeCollectionView: View {
         .overlay {
             if loading && collection == nil { ProgressView().controlSize(.large) }
         }
+        .mornyeDownloadPrompt()
         .echoBackground()
         .navigationTitle(item.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -784,6 +792,11 @@ struct MornyeLinkView: View {
     let destination: MornyeLinkDestination
 
     var body: some View {
+        content.mornyeDownloadPrompt()
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch destination.result {
         case .artist(let artist):
             MornyeCollectionView(item: artist)
@@ -827,7 +840,7 @@ struct MornyeTrackList: View {
     let tracks: [MornyeItem]
 
     @State private var manager = FetchManager.shared
-    @State private var queuing = false
+    @Environment(\.mornyeAskDownload) private var ask
     @State private var message: String?
 
     var body: some View {
@@ -864,7 +877,7 @@ struct MornyeTrackList: View {
                 if !tracks.isEmpty {
                     HStack(spacing: 10) {
                         Button {
-                            Task { await downloadAll(asPlaylist: false) }
+                            downloadAll(asPlaylist: false)
                         } label: {
                             Label(
                                 missing > 0
@@ -877,18 +890,17 @@ struct MornyeTrackList: View {
                             .padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(missing == 0 || queuing)
+                        .disabled(missing == 0)
 
                         if kind == .playlist {
                             Button {
-                                Task { await downloadAll(asPlaylist: true) }
+                                downloadAll(asPlaylist: true)
                             } label: {
                                 Label("mornye_save_as_playlist", systemImage: "text.badge.plus")
                                     .font(.subheadline.weight(.semibold))
                                     .padding(.vertical, 6)
                             }
                             .buttonStyle(.bordered)
-                            .disabled(queuing)
                         }
                     }
                     .controlSize(.large)
@@ -925,20 +937,26 @@ struct MornyeTrackList: View {
         return " · " + formatted
     }
 
-    private func downloadAll(asPlaylist: Bool) async {
-        queuing = true
-        defer { queuing = false }
-        let queued = await MornyeFetchQueue.downloadAll(
-            tracks,
+    private func downloadAll(asPlaylist: Bool) {
+        let request = MornyeDownloadRequest(
+            target: .collection(
+                tracks: tracks,
+                kind: kind == .album ? .album : .playlist,
+                key: key,
+                asPlaylist: asPlaylist
+            ),
             title: title,
             subtitle: subtitle,
             coverURL: coverURL,
-            kind: kind == .album ? .album : .playlist,
-            key: key,
-            asPlaylist: asPlaylist
+            onQueued: { queued in
+                withAnimation(.snappy) {
+                    message = String(
+                        format: EchoLocalization.string(asPlaylist ? "mornye_playlist_queued" : "mornye_queued"),
+                        queued
+                    )
+                }
+            }
         )
-        withAnimation(.snappy) {
-            message = String(format: EchoLocalization.string(asPlaylist ? "mornye_playlist_queued" : "mornye_queued"), queued)
-        }
+        MornyeDownloadStart.start(request, ask: ask)
     }
 }

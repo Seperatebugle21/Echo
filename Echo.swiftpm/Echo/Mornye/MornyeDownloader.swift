@@ -193,6 +193,11 @@ final class MornyeDownloader {
         try? await loadOverview()
     }
 
+    func setAskQuality(_ enabled: Bool) async throws {
+        _ = try await call("setAskQuality", ["enabled": enabled])
+        try? await loadOverview()
+    }
+
     func setDownloadService(_ id: String) async throws {
         _ = try await call("setDownloadService", ["id": id])
         try? await loadOverview()
@@ -250,12 +255,17 @@ final class MornyeDownloader {
     /// Cancelling the task cancels the download in Mornye's queue.
     func download(
         track: String,
+        service: String? = nil,
+        quality: String? = nil,
         into folder: URL,
         started: @escaping (String) -> Void,
         progress: @escaping (MornyeDownloadProgress) -> Void
     ) async throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let result = try await call("download", ["track": track, "destination": folder.path]) as? [String: Any]
+        var arguments: [String: Any] = ["track": track, "destination": folder.path]
+        if let service { arguments["service"] = service }
+        if let quality { arguments["quality"] = quality }
+        let result = try await call("download", arguments) as? [String: Any]
         guard let id = result?["id"] as? String else { throw Failure.failed("") }
         started(id)
         return try await withTaskCancellationHandler {
@@ -303,6 +313,9 @@ struct MornyeOverview {
     let searchProviders: [MornyeSearchProvider]
     let downloadService: String
     let downloadServices: [MornyeService]
+    /// Whether Mornye asks for a source and quality before each download.
+    let asksQuality: Bool
+    let defaultQuality: String
     let repositories: [MornyeRepository]
     let extensions: [MornyeExtension]
     let catalog: [MornyeCatalogEntry]
@@ -314,6 +327,8 @@ struct MornyeOverview {
         searchProviders = (map["searchProviders"] as? [[String: Any]] ?? []).map(MornyeSearchProvider.init)
         downloadService = map["downloadService"] as? String ?? ""
         downloadServices = (map["downloadServices"] as? [[String: Any]] ?? []).map(MornyeService.init)
+        asksQuality = map["askQuality"] as? Bool ?? true
+        defaultQuality = map["defaultQuality"] as? String ?? ""
         repositories = (map["repositories"] as? [[String: Any]] ?? []).map(MornyeRepository.init)
         extensions = (map["extensions"] as? [[String: Any]] ?? []).map(MornyeExtension.init)
         catalog = (map["catalog"] as? [[String: Any]] ?? []).map(MornyeCatalogEntry.init)
@@ -360,11 +375,59 @@ struct MornyeService: Identifiable, Hashable {
     let id: String
     let name: String
     let iconPath: String?
+    let qualities: [MornyeQuality]
 
     init(_ map: [String: Any]) {
         id = map["id"] as? String ?? ""
         name = map["name"] as? String ?? ""
         iconPath = map["iconPath"] as? String
+        qualities = (map["qualities"] as? [[String: Any]] ?? []).map(MornyeQuality.init)
+    }
+}
+
+/// A quality a download source offers, such as FLAC or MP3 320.
+struct MornyeQuality: Identifiable, Hashable {
+    let id: String
+    let label: String
+    let summary: String?
+
+    init(_ map: [String: Any]) {
+        id = map["id"] as? String ?? ""
+        label = map["label"] as? String ?? id
+        summary = (map["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Echo's own names for the qualities Mornye names itself.
+    var title: String {
+        switch id.uppercased() {
+        case "LOSSLESS": return EchoLocalization.string("mornye_quality_lossless")
+        case "HI_RES": return EchoLocalization.string("mornye_quality_hires")
+        case "HI_RES_LOSSLESS": return EchoLocalization.string("mornye_quality_hires_max")
+        default: return label
+        }
+    }
+
+    var detail: String? {
+        switch id.uppercased() {
+        case "LOSSLESS": return EchoLocalization.string("mornye_quality_lossless_detail")
+        case "HI_RES": return EchoLocalization.string("mornye_quality_hires_detail")
+        case "HI_RES_LOSSLESS": return EchoLocalization.string("mornye_quality_hires_max_detail")
+        default: return summary
+        }
+    }
+
+    var systemImage: String {
+        let upper = id.uppercased()
+        if upper.hasPrefix("HI_RES") { return "sparkles" }
+        if upper == "LOSSLESS" || upper.contains("FLAC") { return "waveform" }
+        if upper.hasPrefix("MP3") || upper.hasPrefix("AAC") || upper.hasPrefix("OPUS") { return "music.note" }
+        return "waveform"
+    }
+
+    /// Whether the files are lossless, so ALAC or FLAC are worth saving.
+    var isLossless: Bool {
+        let upper = id.uppercased()
+        return upper.contains("LOSSLESS") || upper.hasPrefix("HI_RES") || upper.contains("FLAC")
     }
 }
 

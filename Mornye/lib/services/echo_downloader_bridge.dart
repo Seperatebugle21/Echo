@@ -136,6 +136,11 @@ class EchoDownloaderBridge {
               .read(settingsProvider.notifier)
               .setSearchProvider(args['id'] as String?);
           return true;
+        case 'setAskQuality':
+          _container
+              .read(settingsProvider.notifier)
+              .setAskQualityBeforeDownload(args['enabled'] == true);
+          return true;
         case 'setDownloadService':
           _container
               .read(settingsProvider.notifier)
@@ -180,6 +185,8 @@ class EchoDownloaderBridge {
           return _download(
             trackJson: _string(args, 'track'),
             destination: _string(args, 'destination'),
+            service: args['service'] as String?,
+            quality: args['quality'] as String?,
           );
         case 'cancel':
           _cancel(_string(args, 'id'));
@@ -240,8 +247,22 @@ class EchoDownloaderBridge {
       'downloadServices': [
         for (final ext in installed)
           if (ext.enabled && ext.hasDownloadProvider)
-            {'id': ext.id, 'name': ext.displayName, 'iconPath': ext.iconPath},
+            {
+              'id': ext.id,
+              'name': ext.displayName,
+              'iconPath': ext.iconPath,
+              'qualities': [
+                for (final quality in ext.qualityOptions)
+                  {
+                    'id': quality.id,
+                    'label': quality.label,
+                    'description': ?quality.description,
+                  },
+              ],
+            },
       ],
+      'askQuality': settings.askQualityBeforeDownload,
+      'defaultQuality': settings.audioQuality,
       'repositories': [
         for (final source in repo.sources)
           {
@@ -347,7 +368,9 @@ class EchoDownloaderBridge {
       raw = await PlatformBridge.customSearchWithExtension(
         ext.id,
         trimmed,
-        options: {'filter': filter ?? 'track'},
+        // No filter is "all", as Mornye's own search does it: an extension
+        // need not know a "track" filter.
+        options: filter == null ? null : {'filter': filter},
         cancelPrevious: true,
       );
     } else {
@@ -541,6 +564,8 @@ class EchoDownloaderBridge {
   Map<String, dynamic> _download({
     required String trackJson,
     required String destination,
+    String? service,
+    String? quality,
   }) {
     final track = Track.fromJson(
       Map<String, dynamic>.from(jsonDecode(trackJson) as Map),
@@ -554,10 +579,19 @@ class EchoDownloaderBridge {
               ext.enabled && ext.hasDownloadProvider && ext.id == track.source,
         )
         .firstOrNull;
-    final service =
-        own?.id ??
-        resolveEffectiveDownloadService(settings.defaultService, extensions);
-    if (service.isEmpty) {
+    // The source picked in Echo, else the song's own, else the default.
+    final picked = service?.trim() ?? '';
+    final chosen =
+        extensions.extensions.any(
+          (ext) => ext.enabled && ext.hasDownloadProvider && ext.id == picked,
+        )
+        ? picked
+        : own?.id ??
+              resolveEffectiveDownloadService(
+                settings.defaultService,
+                extensions,
+              );
+    if (chosen.isEmpty) {
       throw PlatformException(
         code: 'noDownloadSource',
         message: 'No source can download songs yet.',
@@ -566,9 +600,13 @@ class EchoDownloaderBridge {
     _listen();
     final id = _container
         .read(downloadQueueProvider.notifier)
-        .addToQueue(track, service);
+        .addToQueue(
+          track,
+          chosen,
+          qualityOverride: (quality?.isNotEmpty ?? false) ? quality : null,
+        );
     _downloads[id] = _EchoDownload(destination, DateTime.now());
-    return {'id': id, 'service': service};
+    return {'id': id, 'service': chosen};
   }
 
   void _cancel(String id) {

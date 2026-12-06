@@ -126,7 +126,7 @@ final class FetchAudioProcessor {
         // ALAC and FLAC need a lossless source; anything else is written as
         // MP3 at the chosen bitrate.
         let wantedFormat =
-            FetchSettings.shared.format
+            item.outputFormat ?? FetchSettings.shared.format
 
         let sourceAudio =
             wantedFormat == .mp3

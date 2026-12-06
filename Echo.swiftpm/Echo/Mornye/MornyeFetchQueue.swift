@@ -20,6 +20,21 @@ enum MornyeTrackState: Equatable {
     case failed
 }
 
+/// What was picked before a download; nil fields mean the saved defaults.
+struct MornyeDownloadChoice: Equatable {
+    var service: String?
+    var quality: String?
+    var format: FetchFormat?
+
+    static let defaults = MornyeDownloadChoice()
+
+    func apply(to item: FetchItem) {
+        item.mornyeService = service
+        item.mornyeQuality = quality
+        item.outputFormat = format
+    }
+}
+
 @MainActor
 enum MornyeFetchQueue {
 
@@ -53,11 +68,17 @@ enum MornyeFetchQueue {
 
     /// Queues one song; a failed earlier attempt is tried again.
     @discardableResult
-    static func download(_ track: MornyeItem, group: FetchGroup? = nil, playlist: (UUID, Int)? = nil) -> Bool {
+    static func download(
+        _ track: MornyeItem,
+        choice: MornyeDownloadChoice = .defaults,
+        group: FetchGroup? = nil,
+        playlist: (UUID, Int)? = nil
+    ) -> Bool {
         guard let json = track.track else { return false }
         if let failed = queueItem(for: track), failed.queueState == .failed {
             if let playlist { failed.destinationPlaylistPositions[playlist.0] = playlist.1 }
             if failed.group == nil { failed.group = group }
+            choice.apply(to: failed)
             FetchManager.shared.retry(failed)
             return true
         }
@@ -73,6 +94,7 @@ enum MornyeFetchQueue {
         item.mornyeTrack = json
         item.mornyeKey = track.key
         item.group = group
+        choice.apply(to: item)
         FetchManager.shared.addPreparedItem(item)
         return true
     }
@@ -89,7 +111,8 @@ enum MornyeFetchQueue {
         coverURL: URL?,
         kind: FetchGroup.Kind,
         key: String,
-        asPlaylist: Bool
+        asPlaylist: Bool,
+        choice: MornyeDownloadChoice = .defaults
     ) async -> Int {
         var playlistID: UUID?
         if asPlaylist {
@@ -114,7 +137,7 @@ enum MornyeFetchQueue {
                 continue
             }
             guard needsDownload(track) else { continue }
-            if download(track, group: group, playlist: playlistID.map { ($0, position) }) { queued += 1 }
+            if download(track, choice: choice, group: group, playlist: playlistID.map { ($0, position) }) { queued += 1 }
         }
         return queued
     }

@@ -99,6 +99,18 @@ struct MornyeOptionsView: View {
                     ForEach(overview.downloadServices) { Text($0.name).tag($0.id) }
                 }
             }
+
+            Toggle(isOn: Binding(
+                get: { overview.asksQuality },
+                set: { enabled in Task { await run("ask") { try await downloader.setAskQuality(enabled) } } }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("mornye_ask_each_time")
+                    Text("mornye_ask_each_time_detail")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         } header: {
             Text("mornye_defaults")
         } footer: {

@@ -1,0 +1,402 @@
+import SwiftUI
+
+// ============================================================
+// MARK: - Download choices
+// ============================================================
+//
+// Before a download, as in Mornye: which source downloads it and in which
+// quality, plus the format Echo saves it in. Mornye's "ask before each
+// download" setting decides whether this shows; without it a download uses
+// the saved defaults.
+
+/// A song, or a whole album or playlist, waiting for its download choices.
+struct MornyeDownloadRequest: Identifiable {
+
+    enum Target {
+        case track(MornyeItem)
+        case collection(
+            tracks: [MornyeItem],
+            kind: FetchGroup.Kind,
+            key: String,
+            asPlaylist: Bool
+        )
+    }
+
+    let id = UUID()
+    let target: Target
+    let title: String
+    let subtitle: String?
+    let coverURL: URL?
+    /// Told how many songs were queued.
+    var onQueued: ((Int) -> Void)? = nil
+
+    static func track(_ track: MornyeItem) -> MornyeDownloadRequest {
+        MornyeDownloadRequest(
+            target: .track(track),
+            title: track.title,
+            subtitle: track.artist.isEmpty ? nil : track.artist,
+            coverURL: track.coverURL
+        )
+    }
+
+    var tracks: [MornyeItem] {
+        switch target {
+        case .track(let track): return [track]
+        case .collection(let tracks, _, _, _): return tracks
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Shows the download choices of the screen this view is in.
+    @Entry var mornyeAskDownload: ((MornyeDownloadRequest) -> Void)? = nil
+}
+
+extension View {
+    /// Lets the download buttons in this screen ask for download choices.
+    func mornyeDownloadPrompt() -> some View {
+        modifier(MornyeDownloadPromptModifier())
+    }
+}
+
+private struct MornyeDownloadPromptModifier: ViewModifier {
+
+    @State private var request: MornyeDownloadRequest?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.mornyeAskDownload, { request = $0 })
+            .sheet(item: $request) { request in
+                MornyeDownloadSheet(request: request)
+            }
+    }
+}
+
+@MainActor
+enum MornyeDownloadStart {
+
+    /// Asks for the choices when Mornye is set to ask; otherwise queues
+    /// right away with the defaults.
+    static func start(_ request: MornyeDownloadRequest, ask: ((MornyeDownloadRequest) -> Void)?) {
+        if let ask, MornyeDownloader.shared.overview?.asksQuality ?? true {
+            ask(request)
+        } else {
+            Task {
+                let queued = await perform(request, choice: .defaults)
+                request.onQueued?(queued)
+            }
+        }
+    }
+
+    /// Queues the request; returns how many songs were queued.
+    static func perform(_ request: MornyeDownloadRequest, choice: MornyeDownloadChoice) async -> Int {
+        switch request.target {
+        case .track(let track):
+            return MornyeFetchQueue.download(track, choice: choice) ? 1 : 0
+        case .collection(let tracks, let kind, let key, let asPlaylist):
+            return await MornyeFetchQueue.downloadAll(
+                tracks,
+                title: request.title,
+                subtitle: request.subtitle,
+                coverURL: request.coverURL,
+                kind: kind,
+                key: key,
+                asPlaylist: asPlaylist,
+                choice: choice
+            )
+        }
+    }
+}
+
+
+// ============================================================
+// MARK: - Sheet
+// ============================================================
+
+struct MornyeDownloadSheet: View {
+
+    let request: MornyeDownloadRequest
+
+    @State private var downloader = MornyeDownloader.shared
+    @State private var service = ""
+    @State private var format = FetchSettings.shared.format
+    @State private var working = false
+    @State private var queued = 0
+    @Environment(\.dismiss) private var dismiss
+
+    private var services: [MornyeService] { downloader.overview?.downloadServices ?? [] }
+
+    private var current: MornyeService? {
+        services.first { $0.id == service } ?? services.first
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    header
+
+                    if services.isEmpty {
+                        noSource
+                    } else {
+                        if services.count > 1 { sourceSection }
+                        qualitySection
+                        formatSection
+                        askSection
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+            }
+            .echoBackground()
+            .navigationTitle("mornye_download_options")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(Text("mornye_close"))
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sensoryFeedback(.success, trigger: queued)
+        .task {
+            if downloader.overview == nil { try? await downloader.loadOverview() }
+            if service.isEmpty { service = preferredService }
+        }
+    }
+
+    /// The song's own source when it can download, else Mornye's default.
+    private var preferredService: String {
+        let own = request.tracks.first?.provider ?? ""
+        if services.contains(where: { $0.id == own }) { return own }
+        return downloader.overview?.downloadService ?? services.first?.id ?? ""
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            FetchCoverView(
+                url: request.coverURL,
+                symbol: request.tracks.count > 1 ? "square.stack.fill" : "music.note",
+                size: 60,
+                cornerRadius: 12
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(request.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(headerDetail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .echoCard()
+    }
+
+    private var headerDetail: String {
+        let count = request.tracks.count
+        let songs = count > 1 ? String(format: EchoLocalization.string("mornye_track_count"), count) : nil
+        return [request.subtitle, songs].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: Source
+
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("mornye_source")
+                .font(.headline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(services) { item in
+                        let selected = item.id == current?.id
+                        Button {
+                            withAnimation(.snappy) { service = item.id }
+                        } label: {
+                            HStack(spacing: 8) {
+                                MornyeIcon(path: item.iconPath, size: 24)
+                                Text(item.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.leading, 6)
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 6)
+                            .background(
+                                selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
+                                in: Capsule()
+                            )
+                            .overlay {
+                                Capsule().stroke(
+                                    selected ? Color.accentColor : Color.primary.opacity(0.07),
+                                    lineWidth: selected ? 1.5 : 1
+                                )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(1)
+            }
+        }
+    }
+
+    // MARK: Quality
+
+    private var qualitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("mornye_quality")
+                .font(.headline)
+
+            VStack(spacing: 0) {
+                let qualities = current?.qualities ?? []
+                if qualities.isEmpty {
+                    qualityRow(nil)
+                } else {
+                    ForEach(Array(qualities.enumerated()), id: \.element.id) { index, quality in
+                        if index > 0 {
+                            Divider().padding(.leading, 70)
+                        }
+                        qualityRow(quality)
+                    }
+                }
+            }
+            .echoCard()
+            .animation(.snappy, value: current?.id)
+
+            Text("mornye_quality_footer")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func qualityRow(_ quality: MornyeQuality?) -> some View {
+        let tint: Color = quality?.id.uppercased().hasPrefix("HI_RES") == true ? .purple
+            : quality?.isLossless == true ? .blue : .orange
+        let isDefault = quality != nil && quality?.id == downloader.overview?.defaultQuality
+
+        return Button {
+            Task { await start(quality) }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: quality?.systemImage ?? "arrow.down")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 40, height: 40)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(quality?.title ?? EchoLocalization.string("mornye_download"))
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        if isDefault {
+                            Text("mornye_default")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.07), in: Capsule())
+                        }
+                    }
+                    Text(quality.map { $0.detail ?? "" } ?? EchoLocalization.string("mornye_quality_default_detail"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title2)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+    }
+
+    // MARK: Format
+
+    private var formatSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("mornye_save_as")
+                .font(.headline)
+            Picker("mornye_save_as", selection: $format) {
+                ForEach(FetchFormat.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text(LocalizedStringKey(format.isLossless ? "mornye_save_as_lossless_footer" : "mornye_save_as_footer"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var askSection: some View {
+        Toggle(isOn: Binding(
+            get: { downloader.overview?.asksQuality ?? true },
+            set: { enabled in Task { try? await downloader.setAskQuality(enabled) } }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("mornye_ask_each_time")
+                    .font(.subheadline.weight(.semibold))
+                Text("mornye_ask_each_time_detail")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .echoCard()
+    }
+
+    private var noSource: some View {
+        Label("mornye_no_download_source", systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .echoCard()
+    }
+
+    // MARK: Start
+
+    private func start(_ quality: MornyeQuality?) async {
+        guard !working else { return }
+        working = true
+        let choice = MornyeDownloadChoice(service: current?.id, quality: quality?.id, format: format)
+        let count = await MornyeDownloadStart.perform(request, choice: choice)
+        request.onQueued?(count)
+        queued += 1
+        dismiss()
+    }
+}
+
+private extension View {
+    /// The rounded card Fetch uses for its sections.
+    func echoCard() -> some View {
+        background(
+            Color.primary.opacity(0.045),
+            in: RoundedRectangle(cornerRadius: 23, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+        }
+    }
+}
