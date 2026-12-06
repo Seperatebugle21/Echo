@@ -1129,6 +1129,8 @@ final class FetchManager {
 
             if let addedSong {
 
+                MusicLibraryManager.shared.storeEmbeddedLyrics(processedAudio.lyrics, for: addedSong)
+
                 for album in item.destinationAlbums {
                     MusicLibraryManager.shared.addSongs([addedSong.id], toAlbum: album)
                 }
@@ -1266,7 +1268,7 @@ final class FetchManager {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("MornyeDownloads", isDirectory: true)
         defer { item.mornyeQueueID = nil }
-        let file = try await MornyeDownloader.shared.download(
+        let downloaded = try await MornyeDownloader.shared.download(
             track: track,
             service: item.mornyeService,
             quality: item.mornyeQuality,
@@ -1287,11 +1289,13 @@ final class FetchManager {
                 }
             }
         )
+        let file = downloaded.url
         // Removed from the list while Mornye was still finishing.
         guard items.contains(where: { $0.id == item.id }) else {
             try? FileManager.default.removeItem(at: file)
             throw CancellationError()
         }
+        if let lyrics = downloaded.lyrics { item.embeddedLyrics = lyrics }
         return FetchAudioResult(downloadURL: file, suggestedFileName: file.lastPathComponent)
     }
 
@@ -1796,6 +1800,8 @@ final class FetchManager {
                 )
 
             if let addedSong {
+
+                MusicLibraryManager.shared.storeEmbeddedLyrics(processed.lyrics, for: addedSong)
 
                 for album in item.destinationAlbums {
                     MusicLibraryManager.shared.addSongs([addedSong.id], toAlbum: album)

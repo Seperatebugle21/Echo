@@ -145,6 +145,8 @@ final class FetchItem: Identifiable {
 
     /// The format to save this song in, when it was picked for this download.
     var outputFormat: FetchFormat?
+    /// Lyrics the source handed over with the file (Mornye), stored in the result.
+    var embeddedLyrics: String?
 
     /// When the song was added and when it finished, for sorting the list.
     let addedAt = Date()

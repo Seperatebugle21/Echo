@@ -125,7 +125,7 @@ enum FLACTags {
     private static let picture: UInt8 = 6
 
     /// The file with its tags replaced, or nil when `data` is not FLAC.
-    static func tagged(_ data: Data, title: String, artist: String, album: String?, artwork: Data?) -> Data? {
+    static func tagged(_ data: Data, title: String, artist: String, album: String?, artwork: Data?, lyrics: String? = nil) -> Data? {
         let bytes = [UInt8](data)
         guard bytes.count >= 8, bytes[0..<4] == [0x66, 0x4C, 0x61, 0x43] else { return nil } // "fLaC"
 
@@ -148,6 +148,7 @@ enum FLACTags {
 
         var comments = ["TITLE=\(title)", "ARTIST=\(artist)"]
         if let album, !album.isEmpty { comments.append("ALBUM=\(album)") }
+        if let lyrics, !lyrics.isEmpty { comments.append("LYRICS=\(lyrics)") }
         kept.append((vorbisComment, ArraySlice(vorbisCommentBody(comments))))
         if let artwork, !artwork.isEmpty, artwork.count < 0xFF_FF00 {
             kept.append((picture, ArraySlice(pictureBody(artwork))))

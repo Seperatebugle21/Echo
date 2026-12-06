@@ -1,11 +1,5 @@
 import SwiftUI
 
-struct LyricLine: Identifiable {
-    let id = UUID()
-    let time: Double
-    let text: String
-}
-
 /// Full-screen lyrics on the song's living background. Now Playing shows the same
 /// `LyricsScroller` inline in place of the cover.
 struct LyricsView: View {

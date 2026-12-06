@@ -182,6 +182,8 @@ class AudioPlayerManager:
     var lyricsStatusKey: String?
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
     @ObservationIgnored private var lyricsRequestID = UUID()
+    /// Songs whose file was already checked for lyrics this session.
+    @ObservationIgnored private var embeddedLyricsChecked: Set<UUID> = []
 
     var lyricsNeedsInternet =
         false
@@ -209,7 +211,22 @@ class AudioPlayerManager:
 
     var currentTime:
         Double =
-        0
+        0 {
+        didSet { currentTimeDate = Date() }
+    }
+
+    /// When `currentTime` was last written, to follow playback between ticks.
+    @ObservationIgnored private var currentTimeDate = Date()
+
+    /// The playback position at `date`, smoother than `currentTime`, which
+    /// changes ten times a second. For lyrics that fill word by word.
+    func livePlaybackTime(at date: Date = Date()) -> Double {
+        let time = currentTime
+        guard isPlaying else { return time }
+        let rate = isPodcast ? 1 : (player?.currentRate ?? 1)
+        let elapsed = min(max(date.timeIntervalSince(currentTimeDate), 0), 1)
+        return time + elapsed * (rate > 0 ? rate : 1)
+    }
 
 
     var duration:
@@ -990,8 +1007,33 @@ class AudioPlayerManager:
                 currentSyncedLyrics = saved.syncedLyrics
                 currentLyricsSource = saved.lyricsSource.flatMap(LyricsProvider.init(rawValue:))
                 currentLyricsSourceURL = saved.lyricsSourceURL
+                // Lyrics inside the file win over ones found online earlier.
+                if saved.lyricsSource != LyricsProvider.embedded.rawValue,
+                   !embeddedLyricsChecked.contains(song.id) {
+                    lyricsTask = Task { @MainActor [weak self] in
+                        guard let self, let text = await self.embeddedLyrics(of: song) else { return }
+                        guard !Task.isCancelled, lyricsRequestID == requestID, currentSong?.id == song.id else { return }
+                        applyEmbeddedLyrics(text, for: song)
+                    }
+                }
                 return
             }
+        }
+        if provider == .embedded {
+            isLoadingLyrics = true
+            lyricsTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                embeddedLyricsChecked.remove(song.id)
+                let text = await embeddedLyrics(of: song)
+                guard !Task.isCancelled, lyricsRequestID == requestID, currentSong?.id == song.id else { return }
+                isLoadingLyrics = false
+                if let text {
+                    applyEmbeddedLyrics(text, for: song)
+                } else {
+                    lyricsStatusKey = "lyrics_fetch_failed"
+                }
+            }
+            return
         }
         // Genius works without a token (public search); Musixmatch needs a user token or an API key.
         if provider == .musixmatch, MusixmatchUserToken.token.isEmpty,
@@ -1003,6 +1045,14 @@ class AudioPlayerManager:
         isLoadingLyrics = true
         lyricsTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            // The song's own file comes first; online sources only without it.
+            if provider == .automatic, let text = await embeddedLyrics(of: song) {
+                guard !Task.isCancelled, lyricsRequestID == requestID, currentSong?.id == song.id else { return }
+                isLoadingLyrics = false
+                applyEmbeddedLyrics(text, for: song)
+                return
+            }
+            guard !Task.isCancelled, lyricsRequestID == requestID else { return }
             let result = await lyricsManager.fetchLyrics(for: song, duration: songDuration, provider: provider)
             guard !Task.isCancelled, lyricsRequestID == requestID, currentSong?.id == song.id else { return }
             isLoadingLyrics = false
@@ -1018,6 +1068,27 @@ class AudioPlayerManager:
                 lyricsStatusKey = "lyrics_fetch_failed"
             }
         }
+    }
+
+    /// The lyrics stored in the song's audio file, read once per session.
+    private func embeddedLyrics(of song: Song) async -> String? {
+        guard song.podcastEpisodeID == nil, !song.fileName.isEmpty,
+              !embeddedLyricsChecked.contains(song.id) else { return nil }
+        embeddedLyricsChecked.insert(song.id)
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(song.fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return await EmbeddedLyrics.read(from: url)
+    }
+
+    private func applyEmbeddedLyrics(_ text: String, for song: Song) {
+        let parts = EmbeddedLyrics.parts(of: text)
+        currentLyrics = parts.plain
+        currentSyncedLyrics = parts.synced
+        currentLyricsSource = .embedded
+        currentLyricsSourceURL = nil
+        lyricsStatusKey = nil
+        MusicLibraryManager.shared.storeEmbeddedLyrics(text, for: song)
     }
 
     func refreshLyrics(provider: LyricsProvider) {

@@ -4,6 +4,8 @@ enum LyricsProvider: String, Codable, CaseIterable, Identifiable {
     case automatic, musixmatch, lrclib, genius
     /// Lyrics sources from repositories added in Fetch.
     case sources
+    /// Lyrics stored in the song's own audio file.
+    case embedded
     var id: String { rawValue }
     var titleKey: String { "lyrics_provider_\(rawValue)" }
 }

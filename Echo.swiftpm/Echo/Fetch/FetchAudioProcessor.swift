@@ -227,6 +227,21 @@ final class FetchAudioProcessor {
             )
 
 
+        // Lyrics the source handed over, else any the downloaded file carries.
+        var embeddedLyrics =
+            item.embeddedLyrics.flatMap(EmbeddedLyrics.usable)
+
+        if embeddedLyrics == nil {
+            embeddedLyrics =
+                await EmbeddedLyrics.read(
+                    from: sourceURL
+                )
+        }
+
+        let lyrics =
+            embeddedLyrics
+
+
         progress(
             0.05
         )
@@ -280,7 +295,8 @@ final class FetchAudioProcessor {
                         title: snapshot.title,
                         artist: snapshot.artist,
                         album: snapshot.album,
-                        artwork: snapshot.artworkData
+                        artwork: snapshot.artworkData,
+                        lyrics: lyrics
                     )
 
                 switch format {
@@ -292,6 +308,18 @@ final class FetchAudioProcessor {
                             progress:
                                 progressBridge
                         )
+
+                    // LAME's ID3 writer has no lyrics frame.
+                    if let lyrics {
+                        do {
+                            try EmbeddedLyrics.writeMP3(
+                                lyrics,
+                                to: snapshot.temporaryMP3URL
+                            )
+                        } catch {
+                            print("FETCH LYRICS: could not tag MP3:", error.localizedDescription)
+                        }
+                    }
 
                 case .aac, .alac:
                     try await FetchAudioEncoders
@@ -382,7 +410,9 @@ final class FetchAudioProcessor {
             album:
                 item.album,
             artworkData:
-                originalArtwork
+                originalArtwork,
+            lyrics:
+                lyrics
         )
     }
 

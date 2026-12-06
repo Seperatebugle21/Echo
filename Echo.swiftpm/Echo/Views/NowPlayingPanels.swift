@@ -53,7 +53,7 @@ struct LyricsScroller: View {
                     } else {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             LyricsLineRow(
-                                text: line.text,
+                                line: line,
                                 distance: activeIndex < 0 ? index + 1 : index - activeIndex,
                                 userScrolling: userScrolling,
                                 size: embedded ? 30 : 32,
@@ -229,7 +229,7 @@ private struct LyricsTimeTracker: View {
 /// One lyric line. Lines after the sung one follow it with a small delay each,
 /// so a line change ripples down the page.
 private struct LyricsLineRow: View {
-    let text: String
+    let line: LyricLine
     let distance: Int
     let userScrolling: Bool
     let size: CGFloat
@@ -239,6 +239,9 @@ private struct LyricsLineRow: View {
     let action: () -> Void
 
     private var isCurrent: Bool { distance == 0 }
+    private var text: String { line.text }
+    /// Word-timed lines fill word by word while sung, from a dim base.
+    private var isWordTimed: Bool { !line.words.isEmpty }
 
     private var opacity: Double {
         if isCurrent { return 1 }
@@ -256,16 +259,18 @@ private struct LyricsLineRow: View {
             Group {
                 if text.isEmpty {
                     LyricsBreathingDots(active: isCurrent)
+                } else if isWordTimed {
+                    LyricsWordLine(line: line, size: size, isCurrent: isCurrent)
                 } else {
                     Text(text)
                         .font(.system(size: size, weight: .bold))
-                        .multilineTextAlignment(.leading)
+                        .multilineTextAlignment(line.isTrailing ? .trailing : .leading)
                 }
             }
-            .foregroundStyle(.white.opacity(opacity))
+            .foregroundStyle(.white.opacity(isWordTimed && isCurrent ? 0.4 : opacity))
             .blur(radius: blur)
-            .scaleEffect(isCurrent || reduceMotion ? 1 : 0.96, anchor: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scaleEffect(isCurrent || reduceMotion ? 1 : 0.96, anchor: line.isTrailing ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: line.isTrailing ? .trailing : .leading)
             .padding(.vertical, 2)
             .contentShape(.rect)
         }
@@ -474,28 +479,3 @@ private extension View {
     }
 }
 
-/// Remembers the parsed lines of the last lyrics text.
-@MainActor
-final class LyricsParseCache {
-    static let shared = LyricsParseCache()
-    private var source: String?
-    private var parsed: [LyricLine] = []
-
-    func lines(for synced: String?) -> [LyricLine] {
-        guard let synced else { return [] }
-        if synced != source {
-            source = synced
-            parsed = synced.components(separatedBy: .newlines).compactMap(Self.parseLine)
-        }
-        return parsed
-    }
-
-    private static func parseLine(_ line: String) -> LyricLine? {
-        guard line.hasPrefix("["), let closing = line.firstIndex(of: "]") else { return nil }
-        let timeString = String(line[line.index(after: line.startIndex)..<closing])
-        let text = String(line[line.index(after: closing)...]).trimmingCharacters(in: .whitespaces)
-        let parts = timeString.split(separator: ":")
-        guard parts.count == 2, let minutes = Double(parts[0]), let seconds = Double(parts[1]) else { return nil }
-        return LyricLine(time: minutes * 60 + seconds, text: text)
-    }
-}

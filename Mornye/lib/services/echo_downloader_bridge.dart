@@ -15,6 +15,7 @@ import 'package:mornye/services/extension_link_resolver.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/lyrics_metadata_helper.dart';
 
 final _log = AppLogger('EchoDownloader');
 
@@ -700,6 +701,8 @@ class EchoDownloaderBridge {
       }
       final source = File(path);
       if (!await source.exists()) throw StateError('The file is missing');
+      // Read before the file moves: its sidecar stays behind.
+      final lyrics = await _lyricsOf(path, item.track);
       final folder = Directory(download.destination);
       await folder.create(recursive: true);
       final name = path.split(Platform.pathSeparator).last;
@@ -721,7 +724,12 @@ class EchoDownloaderBridge {
         await source.copy(target.path);
       }
       _downloads.remove(id);
-      await _event({'type': 'done', 'id': id, 'path': target.path});
+      await _event({
+        'type': 'done',
+        'id': id,
+        'path': target.path,
+        'lyrics': ?lyrics,
+      });
       _container.read(downloadQueueProvider.notifier).dismissItem(id);
       // Tidying Mornye's records afterwards: Echo has the file already.
       if (isNew) {
@@ -735,6 +743,50 @@ class EchoDownloaderBridge {
       _downloads.remove(id);
       _container.read(downloadQueueProvider.notifier).dismissItem(id);
       await _event({'type': 'failed', 'id': id, 'error': _message(error)});
+    }
+  }
+
+  /// The song's lyrics for Echo: Mornye's `.lrc` beside the file, else the
+  /// lyrics Mornye embedded, else Mornye's own lyrics search. Synced lyrics
+  /// keep Apple Music's word timing (enhanced LRC) when Mornye has it.
+  Future<String?> _lyricsOf(String path, Track track) async {
+    String? usable(String? text) {
+      if (text == null || !hasUsableLyricsContent(text)) return null;
+      if (isInstrumentalLyricsMarker(text)) return null;
+      return text;
+    }
+
+    try {
+      final dot = path.lastIndexOf('.');
+      if (dot > 0) {
+        final sidecar = File('${path.substring(0, dot)}.lrc');
+        if (await sidecar.exists()) {
+          final text = usable(await sidecar.readAsString());
+          if (text != null) return text;
+        }
+      }
+    } catch (error) {
+      _log.d('No lyrics file beside $path: $error');
+    }
+    try {
+      final metadata = await PlatformBridge.readFileMetadata(path);
+      final text = usable(metadata['lyrics']?.toString());
+      if (text != null) return text;
+    } catch (error) {
+      _log.d('Could not read lyrics in $path: $error');
+    }
+    try {
+      final found = await PlatformBridge.getLyricsLRC(
+        track.id,
+        track.name,
+        track.artistName,
+        filePath: path,
+        durationMs: track.duration * 1000,
+      ).timeout(const Duration(seconds: 20));
+      return usable(found);
+    } catch (error) {
+      _log.d('No lyrics found for ${track.name}: $error');
+      return null;
     }
   }
 

@@ -12,6 +12,8 @@ enum FetchAudioEncoders {
         let artist: String
         let album: String?
         let artwork: Data?
+        /// Plain or LRC lyrics to store in the file.
+        var lyrics: String? = nil
     }
 
     enum EncoderError: LocalizedError {
@@ -144,6 +146,9 @@ enum FetchAudioEncoders {
             let type = FetchArtwork.isPNG(artwork) ? kCMMetadataBaseDataType_PNG : kCMMetadataBaseDataType_JPEG
             items.append(item(.iTunesMetadataCoverArt, artwork as NSData, dataType: type as String))
         }
+        if let lyrics = tags.lyrics, !lyrics.isEmpty {
+            items.append(item(.iTunesMetadataLyrics, lyrics as NSString))
+        }
         return items
     }
 
@@ -228,7 +233,8 @@ enum FetchAudioEncoders {
         progress(0.92)
         let encoded = try Data(contentsOf: destination)
         guard let tagged = FLACTags.tagged(encoded, title: tags.title, artist: tags.artist,
-                                           album: tags.album, artwork: tags.artwork) else {
+                                           album: tags.album, artwork: tags.artwork,
+                                           lyrics: tags.lyrics) else {
             throw EncoderError.cannotWrite("FLAC tags")
         }
         try tagged.write(to: destination, options: .atomic)

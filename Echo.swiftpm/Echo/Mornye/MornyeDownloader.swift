@@ -46,7 +46,7 @@ final class MornyeDownloader {
     @ObservationIgnored private var early: [String: [[String: Any]]] = [:]
 
     private struct PendingDownload {
-        let continuation: CheckedContinuation<URL, Error>
+        let continuation: CheckedContinuation<MornyeDownloadedFile, Error>
         let progress: (MornyeDownloadProgress) -> Void
     }
 
@@ -121,7 +121,11 @@ final class MornyeDownloader {
         case "done":
             downloads[id] = nil
             if let path = event["path"] as? String {
-                pending.continuation.resume(returning: URL(fileURLWithPath: path))
+                let lyrics = (event["lyrics"] as? String).flatMap(EmbeddedLyrics.usable)
+                pending.continuation.resume(returning: MornyeDownloadedFile(
+                    url: URL(fileURLWithPath: path),
+                    lyrics: lyrics
+                ))
             } else {
                 pending.continuation.resume(throwing: Failure.failed(""))
             }
@@ -251,7 +255,8 @@ final class MornyeDownloader {
     // MARK: - Downloads
     // ========================================================
 
-    /// Downloads a song through Mornye into `folder`; returns the file.
+    /// Downloads a song through Mornye into `folder`; returns the file and
+    /// the lyrics Mornye found for it.
     /// Cancelling the task cancels the download in Mornye's queue.
     func download(
         track: String,
@@ -260,7 +265,7 @@ final class MornyeDownloader {
         into folder: URL,
         started: @escaping (String) -> Void,
         progress: @escaping (MornyeDownloadProgress) -> Void
-    ) async throws -> URL {
+    ) async throws -> MornyeDownloadedFile {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var arguments: [String: Any] = ["track": track, "destination": folder.path]
         if let service { arguments["service"] = service }
@@ -640,4 +645,11 @@ enum MornyeLinkResult {
         default: self = .none
         }
     }
+}
+
+/// A song Mornye downloaded.
+struct MornyeDownloadedFile: Sendable {
+    let url: URL
+    /// Plain or LRC lyrics, when the source had them.
+    let lyrics: String?
 }
