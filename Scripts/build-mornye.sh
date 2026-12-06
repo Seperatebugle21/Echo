@@ -60,6 +60,51 @@ cp "$MORNYE/rust_backend/target/ios/MornyeBackend.swift" "$BACKEND/"
 # ---------------------------------------------------------------------------
 # 2. Flutter module
 # ---------------------------------------------------------------------------
+# FFmpegKit's prebuilt XCFrameworks. Mornye's own app gets them through the
+# plugin's Swift package; the pod `flutter build ios-framework` uses expects
+# them in its Frameworks folder. Package.swift names the URLs and checksums.
+FFMPEG="$MORNYE/third_party/ffmpeg_kit_flutter_new_audio/ios"
+if [ ! -d "$FFMPEG/Frameworks/ffmpegkit.xcframework" ]; then
+    echo "==> Downloading FFmpegKit's frameworks"
+    python3 - "$FFMPEG" <<'PYTHON'
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+ios = sys.argv[1]
+manifest = open(os.path.join(ios, "ffmpeg_kit_flutter_new_audio", "Package.swift")).read()
+tag = re.search(r'let ffmpegTag = "([^"]+)"', manifest).group(1)
+base = re.search(r'let ffmpegBase = "([^"]+)"', manifest).group(1).replace("\\(ffmpegTag)", tag)
+libraries = re.findall(r'\("([A-Za-z0-9_]+)", "([0-9a-f]{64})"\)', manifest)
+assert libraries, "no FFmpeg libraries in Package.swift"
+target = os.path.join(ios, "Frameworks")
+os.makedirs(target, exist_ok=True)
+with tempfile.TemporaryDirectory() as scratch:
+    for name, checksum in libraries:
+        url = f"{base}/{name}.xcframework.zip"
+        archive = os.path.join(scratch, f"{name}.zip")
+        with urllib.request.urlopen(url) as response, open(archive, "wb") as handle:
+            shutil.copyfileobj(response, handle)
+        digest = hashlib.sha256(open(archive, "rb").read()).hexdigest()
+        if digest != checksum:
+            raise SystemExit(f"{url}: checksum {digest}, expected {checksum}")
+        unpacked = os.path.join(scratch, name)
+        subprocess.run(["ditto", "-x", "-k", archive, unpacked], check=True)
+        found = [os.path.join(root, entry) for root, entries, _ in os.walk(unpacked)
+                 for entry in entries if entry == f"{name}.xcframework"]
+        if not found:
+            raise SystemExit(f"{url} has no {name}.xcframework")
+        shutil.rmtree(os.path.join(target, f"{name}.xcframework"), ignore_errors=True)
+        shutil.move(found[0], target)
+        print(f"    {name}.xcframework ({tag})")
+PYTHON
+fi
+
 echo "==> Preparing the Flutter module"
 FLUTTER_ROOT="$(cd "$(dirname "$(command -v flutter)")/.." && pwd)"
 flutter --version
