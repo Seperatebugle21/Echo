@@ -275,6 +275,8 @@ final class ExtensionRuntime: @unchecked Sendable {
         case "fileDownloadSegments":
             result = downloadSegments(arguments.count > 0 ? arguments[0] : nil,
                                       to: text(1), options: arguments.count > 2 ? arguments[2] as? [String: Any] : nil)
+        case "ffmpegCopy":
+            result = copyStream(text(0), to: text(1))
         case "fileExists":
             result = sandboxed(text(0)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         case "fileSize":
@@ -474,6 +476,26 @@ final class ExtensionRuntime: @unchecked Sendable {
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try output.write(to: destination, options: .atomic)
             return ["success": true, "path": destination.path, "size": output.count, "segments": specs.count, "attempts": specs.count]
+        } catch {
+            return ["success": false, "error": error.localizedDescription]
+        }
+    }
+
+    /// `ffmpeg.convert(input, output, {codec: "copy"})`: joined segments are already a
+    /// complete file, so the copy moves it into place inside the extension's folder.
+    private func copyStream(_ input: String, to output: String) -> [String: Any] {
+        guard let source = sandboxed(input), let destination = sandboxed(output) else {
+            return ["success": false, "error": "Path outside the extension's folder"]
+        }
+        guard FileManager.default.fileExists(atPath: source.path) else {
+            return ["success": false, "error": "Input file not found"]
+        }
+        do {
+            if source != destination {
+                try? FileManager.default.removeItem(at: destination)
+                try FileManager.default.moveItem(at: source, to: destination)
+            }
+            return ["success": true, "path": destination.path]
         } catch {
             return ["success": false, "error": error.localizedDescription]
         }

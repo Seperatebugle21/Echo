@@ -931,34 +931,41 @@ final class FetchManager {
                 )
 
 
-            var downloadedFile =
-                try await
-                FetchDownloadEngine.shared
-                    .download(
-                        item:
-                            item,
+            // An extension that wrote the file itself already downloaded it.
+            var downloadedFile: URL
+            if downloadResult.downloadURL.isFileURL {
+                downloadedFile = downloadResult.downloadURL
+                item.status = .downloading(0.90)
+            } else {
+                downloadedFile =
+                    try await
+                    FetchDownloadEngine.shared
+                        .download(
+                            item:
+                                item,
 
-                        result:
-                            downloadResult
-                    ) {
-                        localProgress in
-
-
-                        let overall =
-                            0.70
-                            +
-                            (
-                                localProgress
-                                *
-                                0.20
-                            )
+                            result:
+                                downloadResult
+                        ) {
+                            localProgress in
 
 
-                        item.status =
-                            .downloading(
-                                overall
-                            )
-                    }
+                            let overall =
+                                0.70
+                                +
+                                (
+                                    localProgress
+                                    *
+                                    0.20
+                                )
+
+
+                            item.status =
+                                .downloading(
+                                    overall
+                                )
+                        }
+            }
 
 
             // A source's file is judged by its contents, not its name:
@@ -1051,6 +1058,9 @@ final class FetchManager {
                     .markSourceConsumed(
                         downloadedFile
                     )
+                if downloadResult.downloadURL.isFileURL {
+                    try? FileManager.default.removeItem(at: downloadedFile)
+                }
             }
 
 

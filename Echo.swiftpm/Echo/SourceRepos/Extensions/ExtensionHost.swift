@@ -306,7 +306,51 @@ actor ExtensionHost {
                 failure = .failed(error.localizedDescription)
             }
         }
+        // Extensions such as SoundCloud write the file themselves (from HLS segments, for example).
+        if runtime.has("download") {
+            return try await downloadFile(trackID, in: installed, runtime: runtime, quality: quality, options: options)
+        }
         throw failure ?? .noLink
+    }
+
+    /// Lets the extension's `download(trackID, quality, outputPath, onProgress, options)` write
+    /// the file in its own folder, then moves it out as a local file for Fetch to process.
+    /// Every request it makes went through the runtime's host checks.
+    private func downloadFile(_ trackID: String, in installed: InstalledExtension, runtime: ExtensionRuntime,
+                              quality: String, options: [String: Any]) async throws -> ExtensionResolvedAudio {
+        let folder = ExtensionFiles.files(for: installed.id).standardizedFileURL
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let output = folder.appendingPathComponent("echo-\(UUID().uuidString).audio")
+        let answer: Any?
+        do {
+            answer = try await runtime.call("download", [trackID, quality, output.path, NSNull(), options], timeout: 600)
+        } catch let error as ExtensionRuntime.RuntimeError {
+            throw ExtensionDownloadError.failed(error.localizedDescription)
+        }
+        if let failure = ExtensionAudioAnswer.failure(in: answer) { throw ExtensionDownloadError.failed(failure) }
+        let object = answer as? [String: Any] ?? [:]
+        // The extension may change the name (an extension that suits the format); it must stay in its folder.
+        let written = ["file_path", "path", "output_path", "filePath"]
+            .lazy.compactMap { SourceRepositoryParser.text(object[$0]) }.first.map { URL(fileURLWithPath: $0) } ?? output
+        let file = written.standardizedFileURL
+        guard file.path.hasPrefix(folder.path + "/"), FileManager.default.fileExists(atPath: file.path) else {
+            throw ExtensionDownloadError.noLink
+        }
+        let moved = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString)-extension")
+            .appendingPathExtension(file.pathExtension)
+        try FileManager.default.moveItem(at: file, to: moved)
+
+        var audio = ExtensionResolvedAudio(url: moved)
+        let ext = file.pathExtension.lowercased()
+        if FetchAudioSniffer.Format(fileExtension: ext) != nil { audio.format = ext }
+        if let format = SourceRepositoryParser.text(object["format"]) ?? SourceRepositoryParser.text(object["actual_extension"]) {
+            audio.format = ExtensionAudioAnswer.normalizedFormat(format) ?? audio.format
+        }
+        audio.codec = SourceRepositoryParser.text(object["audio_codec"])
+        audio.bitDepth = ((object["bit_depth"] as? NSNumber)?.intValue).flatMap { $0 > 0 ? $0 : nil }
+        audio.sampleRate = ((object["sample_rate"] as? NSNumber)?.intValue).flatMap { $0 > 0 ? $0 : nil }
+        return audio
     }
 
     /// Runs a settings button (`testConnection`, `clearSession`…) and returns its message.

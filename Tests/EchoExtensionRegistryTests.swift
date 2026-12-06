@@ -195,9 +195,13 @@ final class EchoExtensionRegistryTests: XCTestCase {
         let segments = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1","downloadSegments@1"]}"#)
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: segments, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
                        .direct(.declared("creative-commons")))
-        let fileOnly = ExtensionCompatibility.assess(manifest: archive, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "download"])
-        XCTAssertEqual(fileOnly.download, .fileOnly)
-        XCTAssertEqual(fileOnly.status, .partial)
+        // An extension whose `download` writes the file itself (SoundCloud) downloads too.
+        let writesFile = ExtensionCompatibility.assess(manifest: archive, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "download"])
+        XCTAssertEqual(writesFile.download, .direct(.declared("creative-commons")))
+        XCTAssertTrue(writesFile.features.contains(.audio))
+        let nothingToCall = ExtensionCompatibility.assess(manifest: archive, listing: listing(), script: "", exports: ["searchTracks"])
+        XCTAssertEqual(nothingToCall.download, .fileOnly)
+        XCTAssertEqual(nothingToCall.status, .partial)
         let metadata = try manifest(#"{"name":"x","type":["metadata_provider"]}"#)
         let none = ExtensionCompatibility.assess(manifest: metadata, listing: listing(), script: "", exports: ["searchTracks"])
         XCTAssertEqual(none.download, .unavailable)
@@ -357,6 +361,32 @@ final class EchoExtensionRegistryTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return try ExtensionRuntime(id: "test.\(UUID().uuidString)", manifest: manifest, script: script,
                                     allowsFiles: false, directory: folder)
+    }
+
+    func testStreamCopyMovesJoinedSegmentsInsideTheExtensionFolder() async throws {
+        let manifest = try manifest(#"{"name":"t","permissions":{"network":[]}}"#)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ext-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let files = folder.appendingPathComponent("files", isDirectory: true)
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        try Data("joined".utf8).write(to: files.appendingPathComponent("song.m4a.sc-stream"))
+        let extensionRuntime = try ExtensionRuntime(id: "test.\(UUID().uuidString)", manifest: manifest, script: """
+        registerExtension({
+          copy: function () { return ffmpeg.convert("song.m4a.sc-stream", "song.m4a", { codec: "copy" }); },
+          encode: function () { return ffmpeg.convert("song.m4a", "song.mp3", { codec: "libmp3lame" }); },
+          escape: function () { return ffmpeg.convert("song.m4a", "../outside.m4a", { codec: "copy" }); }
+        });
+        """, allowsFiles: true, directory: folder)
+
+        let copied = try XCTUnwrap(try await extensionRuntime.call("copy") as? [String: Any])
+        XCTAssertEqual(copied["success"] as? Bool, true)
+        XCTAssertEqual(try String(contentsOf: files.appendingPathComponent("song.m4a"), encoding: .utf8), "joined")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.appendingPathComponent("song.m4a.sc-stream").path))
+
+        let encoded = try XCTUnwrap(try await extensionRuntime.call("encode") as? [String: Any])
+        XCTAssertEqual(encoded["success"] as? Bool, false)
+        let escaped = try XCTUnwrap(try await extensionRuntime.call("escape") as? [String: Any])
+        XCTAssertEqual(escaped["success"] as? Bool, false)
     }
 
     func testRuntimeGivesTheHostAPI() async throws {
@@ -566,8 +596,8 @@ final class EchoExtensionRegistryTests: XCTestCase {
             XCTAssertTrue(features.contains { $0.hasPrefix("signedSession") }, id)
         }
         if ids.contains("soundcloud") {
-            XCTAssertFalse(try compatibility("soundcloud").downloadSupport.reason.contains("downloadSegments@1"),
-                           "The ordered, permission-checked segment downloader is implemented")
+            // It downloads through its own `download`, which writes the file from HLS segments.
+            XCTAssertEqual(try compatibility("soundcloud").download, .direct(.extensionHosts))
         }
         if ids.contains("jiosaavn") {
             guard case .direct(.extensionHosts) = try compatibility("jiosaavn").downloadSupport else {

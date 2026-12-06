@@ -263,8 +263,14 @@ enum ExtensionPrelude {
     transformPatternedBlocks: function () { return unsupported("Decrypting"); }
   };
 
+  // Only a stream copy is offered: joined segments (fragmented MP4, MP3) are
+  // already a playable file, so "copy" moves them into place. Fetch converts afterwards.
   global.ffmpeg = {
-    convert: function () { return unsupported("FFmpeg"); },
+    convert: function (input, output, options) {
+      var o = options || {};
+      if (o.codec !== "copy") return unsupported("FFmpeg encoding");
+      return host("ffmpegCopy", [String(input), String(output)]) || unsupported("FFmpeg");
+    },
     execute: function () { return unsupported("FFmpeg"); }
   };
 

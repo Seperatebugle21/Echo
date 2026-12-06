@@ -174,6 +174,13 @@ through an extension when all of these hold:
    at the server you entered; otherwise it must point at a host in
    `permissions.network`.
 
+When no function gives a link and the extension registers `download`, Echo
+calls `download(trackID, quality, outputPath, null, {quality, preparedContext})`.
+The extension writes the file inside its own folder (with `file.download` or
+`file.downloadSegments`, so every request is checked against its declared hosts)
+and answers `{success: true, file_path}`. Echo moves that file out of the
+extension's folder and processes it like any other download.
+
 The link is resolved again for every download attempt and retry, because such
 links are often temporary. Headers go only with that link and stay in memory.
 The downloaded file is recognized by its contents, not its name:
@@ -202,16 +209,19 @@ that hand out decrypted subscription audio (`api.zarz.moe`, `dl.musicdl.me`).
   is the extension marked not compatible, with the extension's own error.
 - `file.downloadSegments` is implemented for non-DRM segment URLs on the
   extension's declared hosts, for extensions that may download (rule 3 above).
-- `file.transformPatternedBlocks` and `ffmpeg` remain unsupported.
+- `ffmpeg.convert(input, output, {codec: "copy"})` is a stream copy: joined
+  segments (fragmented MP4, MP3) are already a complete file, so it moves the
+  file into place inside the extension's folder. Encoding and `ffmpeg.execute`
+  are not supported; Fetch converts the file afterwards.
+- `file.transformPatternedBlocks` remains unsupported.
 
-In the Mornye registry, Jellyfin downloads from your own server and JioSaavn
-from the hosts it declares. The others do not download:
+In the Mornye registry, Jellyfin downloads from your own server, and JioSaavn
+and SoundCloud from the hosts they declare. The others do not download:
 
 | Extensions | Reason |
 |---|---|
 | Amazon, Deezer, Qobuz, Tidal, Beatport | They need a signed session to a service that hands out decrypted subscription audio. |
 | YouTube Music | It declares `api.zarz.moe`. |
-| SoundCloud | It only has a `download` function that writes the file itself; Echo does not call those. |
 
 For songs from these extensions, Fetch finds the audio the usual way.
 Installed extensions are judged again under the current rules each time Echo starts.

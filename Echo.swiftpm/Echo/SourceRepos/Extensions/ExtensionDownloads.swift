@@ -24,7 +24,7 @@ enum ExtensionDownloadSupport: Codable, Hashable, Sendable {
     case needsRuntimeFeatures([String])
     /// The extension has a download path, but nothing establishes that it may be used.
     case notPermitted(Refusal)
-    /// Downloads only through a function that writes files itself, without a link Echo can check.
+    /// A download provider without a function Echo can call to download.
     case fileOnly
     /// The extension does not offer downloads.
     case unavailable
@@ -80,7 +80,8 @@ enum ExtensionDownloadPolicy {
 
         let blocking = missing.filter { downloadFeatures.contains(baseName(of: $0)) }
         if !blocking.isEmpty { return .needsRuntimeFeatures(blocking) }
-        guard resolver != nil else { return .fileOnly }
+        // A resolver gives a link; `download` writes the file in the extension's own folder.
+        guard resolver != nil || has("download") else { return .fileOnly }
 
         let networkHosts = (manifest.permissions?.network ?? []).compactMap(ExtensionRuntime.hostPattern)
         let services = networkHosts.filter(isThirdPartyService)

@@ -270,7 +270,7 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     ]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 8
+    static let rulesRevision = 9
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
