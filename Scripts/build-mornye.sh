@@ -172,7 +172,10 @@ def tidy(xcframework):
     symbols (Xcode copies them all to one place, where some collide) and, for
     a static library, its headers in a folder of its own (Xcode copies every
     library's headers to one include folder, where Echo's IDevice already has
-    a module.modulemap)."""
+    a module.modulemap). A signed XCFramework (Flutter's own) stays as it
+    is: changing it would break its signature, which Xcode checks."""
+    if os.path.isdir(os.path.join(xcframework, "_CodeSignature")):
+        return
     info_path = os.path.join(xcframework, "Info.plist")
     with open(info_path, "rb") as handle:
         info = plistlib.load(handle)
