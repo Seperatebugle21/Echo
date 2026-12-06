@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Use your microphone to talk to Echo Intelligence.</string>
+    <string>Use your microphone to talk to Echo Intelligence, and in Mornye to identify music playing nearby. Only a sound fingerprint leaves your device.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Transcribe your spoken questions for Echo Intelligence. Offline Only requires on-device recognition.</string>
     <key>CADisableMinimumFrameDurationOnPhone</key>
@@ -93,7 +93,63 @@
                 <string>echo-spotify-login</string>
             </array>
         </dict>
+
+        <!-- Mornye (embedded): extension sign-in callbacks, its widget and Discord. -->
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLName</key>
+            <string>com.zarz.mornye</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>mornye</string>
+                <string>discord-1549854098801692862</string>
+            </array>
+        </dict>
     </array>
+
+    <!-- Audio files opened with Echo play in Mornye. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+                <string>org.xiph.flac</string>
+                <string>org.xiph.ogg-audio</string>
+                <string>org.xiph.opus</string>
+            </array>
+        </dict>
+    </array>
+
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>spotify</string>
+        <string>discord</string>
+        <string>deezer</string>
+        <string>tidal</string>
+        <string>youtube-music</string>
+    </array>
+
+    <key>NSCalendarsUsageDescription</key>
+    <string>Add a concert to your calendar after you review and save it.</string>
+
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Mornye needs access to save album artwork</string>
+
+    <!-- Mornye's widget and Now Playing extension share Echo's App Group. -->
+    <key>PlayerWidgetAppGroup</key>
+    <string>group.com.echomusic.app</string>
+
+    <!-- The embedded Mornye's version, which its extensions check. -->
+    <key>MornyeVersion</key>
+    <string>5.5.1</string>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>com.echomusic.app.podcast-refresh</string>
@@ -103,10 +159,13 @@
         <string>com.echomusic.app.*</string>
     </array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Echo connects to Echo for Windows on your network to transfer music and control playback, and Bridge uses it to reach this iPhone's Music library through LocalDevVPN.</string>
+    <string>Echo connects to Echo for Windows on your network to transfer music and control playback, and Bridge uses it to reach this iPhone's Music library through LocalDevVPN. Mornye uses it to connect to your music servers and network storage, and to cast to speakers and TVs.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_remotepairing._tcp</string>
+        <string>_mornye._tcp</string>
+        <string>_googlecast._tcp</string>
+        <string>_fcast._tcp</string>
     </array>
     <key>NSAppTransportSecurity</key>
     <dict>

@@ -1,0 +1,1897 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:ui' show BoxHeightStyle, ImageFilter;
+
+import 'package:audio_service/audio_service.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/rendering.dart'
+    show
+        ItemExtentBuilder,
+        OverflowBoxFit,
+        RenderAbstractViewport,
+        ScrollDirection;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
+import 'package:mornye/utils/lyrics_timeline.dart';
+import 'package:mornye/utils/synced_lyrics_scroll.dart';
+import 'package:mornye/utils/text_direction.dart';
+import 'package:mornye/utils/view_display.dart';
+import 'package:mornye/widgets/aligned_lyric_pronunciation.dart';
+import 'package:mornye/widgets/lyric_blur.dart';
+import 'package:mornye/widgets/lyric_supplement_transition.dart';
+import 'package:mornye/widgets/lyric_scroll_motion.dart';
+import 'package:mornye/widgets/lyric_gap_indicator.dart';
+import 'package:mornye/widgets/mornye_player_slider.dart';
+import 'package:mornye/widgets/lyrics_text_scale.dart';
+import 'package:mornye/widgets/tv_navigation.dart';
+
+part 'player_lyrics_line_style.dart';
+part 'player_lyrics_word_sweep.dart';
+
+const _mornyeLyricFontSize = 34.0;
+
+/// Material lyric sizes on desktop, where the lyrics panel is far wider than
+/// a phone. Null keeps the text theme's size (phones and tablets).
+double? get _materialLyricFontSize => isDesktopPlatform ? 32 : null;
+double get _materialBackgroundLyricFontSize => isDesktopPlatform ? 24 : 18;
+const mornyeLyricsContentInset = 28.0 + MornyePlayerSlider.horizontalInset;
+
+/// How much of the lyrics area's bottom the player's controls cover. The
+/// Mornye phone player lays lyrics out under its controls so they can grow
+/// when the controls hide; content that is not a scrolling lyric list keeps
+/// clear of this part.
+class LyricsCoveredBottom extends InheritedWidget {
+  const LyricsCoveredBottom({
+    super.key,
+    required this.height,
+    required super.child,
+  });
+
+  final double height;
+
+  static double of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<LyricsCoveredBottom>()
+          ?.height ??
+      0;
+
+  @override
+  bool updateShouldNotify(LyricsCoveredBottom oldWidget) =>
+      height != oldWidget.height;
+}
+
+/// Keeps lyrics out of the last row of a [ShaderMask] that fades them out.
+///
+/// The mask only partly covers a bottom edge that falls between device pixels,
+/// so the text in that row would show through as a thin line.
+class LyricsMaskEdgeClip extends StatelessWidget {
+  const LyricsMaskEdgeClip({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      ClipRect(clipper: const _LyricsMaskEdgeClipper(), child: child);
+}
+
+class _LyricsMaskEdgeClipper extends CustomClipper<Rect> {
+  const _LyricsMaskEdgeClipper();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, 0, size.width, (size.height - 1).clamp(0, size.height));
+
+  @override
+  bool shouldReclip(_LyricsMaskEdgeClipper oldClipper) => false;
+}
+
+/// Mornye's lyric ink: white over the player, the surface's own ink in a
+/// light side panel.
+Color _mornyeLyricInk(ColorScheme colorScheme) =>
+    colorScheme.brightness == Brightness.light
+    ? colorScheme.onSurface
+    : Colors.white;
+
+class SyncedLyricsView extends ConsumerStatefulWidget {
+  final ParsedLyrics lyrics;
+  final ValueListenable<Duration?> seekPreview;
+  final LyricsCredits? credits;
+  final ColorScheme colorScheme;
+  final bool isActive;
+  final bool showPronunciation;
+  final bool showTranslation;
+
+  /// Hidden retained panels keep line positions current without word frames.
+  final bool animateWords;
+
+  /// Long-pressing a sung line starts sharing it.
+  final ValueChanged<LyricLine>? onLongPressLine;
+
+  /// The song's [songLyricsOffsetKey], whose own timing offset is added to
+  /// the app-wide one. Empty for none.
+  final String songKey;
+
+  const SyncedLyricsView({
+    super.key,
+    required this.lyrics,
+    required this.seekPreview,
+    this.credits,
+    required this.colorScheme,
+    required this.isActive,
+    required this.showPronunciation,
+    required this.showTranslation,
+    this.animateWords = true,
+    this.onLongPressLine,
+    this.songKey = '',
+  });
+
+  @override
+  ConsumerState<SyncedLyricsView> createState() => _SyncedLyricsViewState();
+}
+
+class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  final ScrollController _scroll = ScrollController();
+  ProviderSubscription<Duration>? _positionSubscription;
+  ProviderSubscription<bool>? _playingSubscription;
+  ProviderSubscription<bool>? _loadingSubscription;
+  ProviderSubscription<int>? _offsetSubscription;
+
+  /// The listener's lyrics timing, app-wide plus the song's own, already
+  /// applied to [_lines].
+  Duration _offset = Duration.zero;
+  Timer? _lineBoundaryTimer;
+  Timer? _userScrollIdleTimer;
+  late List<LyricLine> _lines;
+  late LyricTimelineIndex _timeline;
+  late LyricDisplayLayout _displayLayout;
+  late List<GlobalKey> _lineKeys;
+  int _active = -1;
+  Set<int> _activeLines = {};
+
+  /// The line the view scrolls to; see [_focusFor].
+  int _focus = -1;
+  Duration _activeTransitionPosition = Duration.zero;
+  bool _playing = false;
+  bool _loading = false;
+  Duration _displayLead = Duration.zero;
+
+  /// How far ahead of the audio lines change while lyrics advance, in track
+  /// time; see [lyricsDisplayLead]. Paused, loading and scrubbed lyrics show
+  /// the exact position.
+  Duration get _lead {
+    if (!_playing || _loading || widget.seekPreview.value != null) {
+      return Duration.zero;
+    }
+    final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
+    return speed.isFinite && speed > 0 ? _displayLead * speed : Duration.zero;
+  }
+
+  /// The position the lines were last set for, and how far [_steady] held
+  /// it ahead of the one it was given.
+  Duration? _shownPosition;
+  Duration _heldAhead = Duration.zero;
+
+  /// [position], or the later one already shown when playback advances and
+  /// [position] is only a little behind it. Position reports land a few
+  /// tens of milliseconds either side of the lyric clock. One just behind
+  /// the end of a line brought that line back for a moment: it lit again,
+  /// and a list holding on it scrolled back and forward again. A seek back
+  /// is further away and moves at once.
+  Duration _steady(Duration position) {
+    final shown = _shownPosition;
+    if (shown != null &&
+        _playing &&
+        !_loading &&
+        widget.seekPreview.value == null &&
+        position < shown &&
+        shown - position < const Duration(milliseconds: 750)) {
+      _heldAhead = shown - position;
+      return shown;
+    }
+    _heldAhead = Duration.zero;
+    return _shownPosition = position;
+  }
+
+  bool _hasStarted = false;
+  bool _userScrolling = false;
+
+  /// Hides the list until it first lands on the playing line. A view that
+  /// opens on screen would otherwise paint the start of the lyrics, then an
+  /// estimated offset, before settling on the line.
+  bool _awaitingFirstScroll = false;
+  bool _tickerEnabled = true;
+  // An inactive app is still on screen: a desktop window behind another
+  // app's window, or a phone under a system overlay.
+  bool get _visible =>
+      widget.isActive &&
+      _tickerEnabled &&
+      switch (WidgetsBinding.instance.lifecycleState) {
+        null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+        _ => false,
+      };
+  static const double _estimatedLyricExtent = 64;
+
+  /// Each line's own direction, worked out once for these lyrics; null
+  /// follows the app's.
+  List<TextDirection?> _lineDirections = const [];
+  _LyricExtentSnapshot? _lineExtents;
+  List<(double, double, double)> _lineMeasurements = [];
+  List<LyricPronunciationLayout?> _pronunciationLayouts = [];
+  Object? _lineLayoutKey;
+  final Set<int> _unmeasuredRows = {};
+  final Set<int> _changedMeasurementRows = {};
+  TextPainter? _measurementPainter;
+  void Function(int)? _measureRow;
+  Timer? _measurementTimer;
+  int _measurementRevision = 0;
+  int _layoutMeasurementRevision = 0;
+  bool _measurementFramePending = false;
+  double? _viewportHeight;
+  Offset? _layoutVisibility;
+  late final AnimationController _rowReveal =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 420),
+        )
+        ..addListener(_revealTick)
+        ..addStatusListener(_revealStatusChanged);
+  // Rows are rebuilt only when their inputs change. A reveal tick moves row
+  // extents and the rows being revealed, which listen to it themselves.
+  bool _rowsDirty = true;
+  int _rowsRevision = 0;
+  Object? _rowInputs;
+  List<double> _revealFrom = [];
+  List<double> _revealTo = [];
+  _LyricExtentSnapshot? _targetLineExtents;
+  _LyricExtentGeometry? _extentGeometry;
+  Object? _extentGeometryKey;
+  bool _preserveRevealAnchor = false;
+  late final AnimationController _scrollMotion = AnimationController(
+    vsync: this,
+    duration: LyricScrollMotion.duration,
+    value: 1,
+  );
+  double _scrollMotionDistance = 0;
+  int _scrollMotionFocus = 0;
+  int _scrollMotionRevision = 0;
+  double _previousScrollMotionProgress = 1;
+
+  void _stopScrollMotion() {
+    _scrollMotion.stop();
+    _scrollMotion.value = 1;
+  }
+
+  void _startScrollMotion(int row, double distance) {
+    if (distance.abs() < 0.5 ||
+        widget.seekPreview.value != null ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _stopScrollMotion();
+      return;
+    }
+    setState(() {
+      _previousScrollMotionProgress = _scrollMotion.value;
+      _scrollMotionRevision++;
+      _scrollMotionDistance = distance;
+      _scrollMotionFocus = row;
+    });
+    _scrollMotion.forward(from: 0);
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    _rowsDirty = true;
+    super.setState(fn);
+  }
+
+  /// Rebuilds the list shell for the new extents and leaves the rows alone:
+  /// rebuilding every visible row on each frame of a reveal made backing
+  /// vocals and instrumental gaps stutter as they opened.
+  void _revealTick() {
+    if (mounted) super.setState(() {});
+  }
+
+  void _revealStatusChanged(AnimationStatus status) {
+    if (mounted && status.isCompleted) setState(() {});
+  }
+
+  List<double> get _rowVisibility {
+    final progress = Curves.easeInOutCubic.transform(_rowReveal.value);
+    if (progress == 1 || identical(_revealFrom, _revealTo)) return _revealTo;
+    return _LyricRowVisibility(_revealFrom, _revealTo, progress);
+  }
+
+  void _updateRowVisibility({bool immediate = false, bool sameFocus = false}) {
+    _rowsDirty = true;
+    _preserveRevealAnchor = sameFocus;
+    final target = List.generate(_lines.length, (index) {
+      final line = _lines[index];
+      if (line.text.isEmpty) return _activeLines.contains(index) ? 1.0 : 0.0;
+      if (line.isBackground) return index <= _active ? 1.0 : 0.0;
+      return 1.0;
+    });
+    if (immediate || MediaQuery.disableAnimationsOf(context)) {
+      _rowReveal.stop();
+      _revealFrom = target;
+      _revealTo = target;
+      return;
+    }
+    if (listEquals(target, _revealTo)) return;
+    _revealFrom = List.of(_rowVisibility);
+    _revealTo = target;
+    _rowReveal.forward(from: 0);
+  }
+
+  // The header stays fixed when controls collapse. Anchor lyrics to it, not
+  // to a fraction of the growing viewport, including during the transition.
+  double get _focusInset =>
+      (MediaQuery.sizeOf(context).height * 0.06).clamp(16.0, 48.0);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _listenOffset();
+    _resetLineKeys();
+    widget.seekPreview.addListener(_previewChanged);
+  }
+
+  /// Follows the offset of [SyncedLyricsView.songKey]; a change re-times the
+  /// lines at once.
+  void _listenOffset() {
+    _offsetSubscription?.close();
+    _offsetSubscription = ref.listenManual<int>(
+      lyricsOffsetMsForSongProvider(widget.songKey),
+      (previous, next) => _setOffset(next),
+    );
+    _offset = Duration(milliseconds: _offsetSubscription!.read());
+  }
+
+  void _setOffset(int offsetMs) {
+    final offset = Duration(milliseconds: offsetMs);
+    if (offset == _offset) return;
+    setState(() {
+      _offset = offset;
+      _resetLineKeys();
+    });
+    _syncPositionSubscription(resetUserScroll: false);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rowsDirty = true;
+    _displayLead = lyricsDisplayLead(
+      displayOf(View.maybeOf(context))?.refreshRate,
+    );
+    // Appearance can rebuild when transport controls fade (for example with
+    // custom glass clarity). Keep the existing playback subscription and the
+    // user's scroll ownership; only new lyrics/page activation should reset it.
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if ((_positionSubscription != null) != _visible) {
+      _syncPositionSubscription(resetUserScroll: false);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Focus moving between windows keeps the lyrics running as they are.
+    if ((_positionSubscription != null) != _visible) {
+      _syncPositionSubscription(resetUserScroll: false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant SyncedLyricsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A parent rebuild with the same inputs leaves the rows as they are. A
+    // row's long press reads the current callback when it fires.
+    if (oldWidget.colorScheme != widget.colorScheme ||
+        oldWidget.isActive != widget.isActive ||
+        oldWidget.animateWords != widget.animateWords ||
+        oldWidget.showPronunciation != widget.showPronunciation ||
+        oldWidget.showTranslation != widget.showTranslation ||
+        oldWidget.seekPreview != widget.seekPreview ||
+        (oldWidget.onLongPressLine == null) !=
+            (widget.onLongPressLine == null) ||
+        oldWidget.credits?.writers != widget.credits?.writers ||
+        oldWidget.credits?.provider != widget.credits?.provider ||
+        (oldWidget.credits == null) != (widget.credits == null)) {
+      _rowsDirty = true;
+    }
+    if (oldWidget.seekPreview != widget.seekPreview) {
+      oldWidget.seekPreview.removeListener(_previewChanged);
+      widget.seekPreview.addListener(_previewChanged);
+    }
+    var offsetChanged = false;
+    if (oldWidget.songKey != widget.songKey) {
+      final before = _offset;
+      _listenOffset();
+      offsetChanged = _offset != before;
+    }
+    if (oldWidget.lyrics != widget.lyrics || offsetChanged) {
+      _resetLineKeys();
+    }
+    if (oldWidget.showPronunciation != widget.showPronunciation ||
+        oldWidget.showTranslation != widget.showTranslation) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_userScrolling && _scroll.hasClients) {
+          // Cancel a pending line-scroll once, then let layout preserve the
+          // current anchor throughout the supplement animation.
+          _scroll.jumpTo(_scroll.offset);
+        }
+      });
+    }
+    if (oldWidget.isActive != widget.isActive ||
+        oldWidget.lyrics != widget.lyrics ||
+        offsetChanged) {
+      _syncPositionSubscription();
+    }
+  }
+
+  void _resetLineKeys() {
+    _rowsDirty = true;
+    _stopScrollMotion();
+    _measurementTimer?.cancel();
+    _measurementTimer = null;
+    _measurementPainter?.dispose();
+    _measurementPainter = null;
+    _measureRow = null;
+    _unmeasuredRows.clear();
+    _changedMeasurementRows.clear();
+    _hasStarted = false;
+    _lineExtents = null;
+    _lineLayoutKey = null;
+    _lines = lyricsWithDisplayEnds(
+      lyricsTimelineWithGaps(lyricsShiftedBy(widget.lyrics.lines, _offset)),
+    );
+    _lineDirections = lyricLineDirections(_lines.map((line) => line.text));
+    _timeline = LyricTimelineIndex(_lines);
+    _rowReveal.stop();
+    _revealFrom = _revealTo = [
+      for (final line in _lines)
+        if (line.isBackground || line.text.isEmpty) 0.0 else 1.0,
+    ];
+    _targetLineExtents = null;
+    _extentGeometry = null;
+    _extentGeometryKey = null;
+    _displayLayout = LyricDisplayLayout(_lines);
+    _lineKeys = List<GlobalKey>.generate(
+      _lines.length,
+      (index) => GlobalKey(debugLabel: 'lyric-line-$index'),
+      growable: false,
+    );
+  }
+
+  void _syncPositionSubscription({bool resetUserScroll = true}) {
+    _rowsDirty = true;
+    _positionSubscription?.close();
+    _playingSubscription?.close();
+    _loadingSubscription?.close();
+    _lineBoundaryTimer?.cancel();
+    _positionSubscription = null;
+    _playingSubscription = null;
+    _loadingSubscription = null;
+    if (!_visible) {
+      _userScrollIdleTimer?.cancel();
+      _measurementTimer?.cancel();
+      _measurementTimer = null;
+      _stopScrollMotion();
+      _rowReveal.stop();
+      return;
+    }
+    _userScrollIdleTimer?.cancel();
+    if (resetUserScroll) _userScrolling = false;
+    if (_userScrolling) _scheduleUserScrollReturn();
+    _scheduleLineMeasurements();
+
+    _playing = ref.read(playbackPlayingProvider);
+    _loading = ref.read(playbackLoadingProvider);
+    _shownPosition = null;
+    final position = _steady(_displayPosition);
+    _active = _activeIndexAt(position);
+    _activeLines = _timeline.activeIndices(position, _active);
+    _focus = _focusFor(_active, _activeLines, position);
+    _updateRowVisibility(immediate: true);
+    _activeTransitionPosition = position - _lead;
+    // Only before the first layout: a list already on screen keeps its
+    // lines while it moves.
+    _awaitingFirstScroll = !_scroll.hasClients && _focus >= 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final scrolled = _visible
+          ? _maybeAutoScroll(_active, immediate: true)
+          : Future<void>.value();
+      unawaited(scrolled.whenComplete(_endFirstScroll));
+    });
+    _scheduleNextLine(position);
+    _positionSubscription = ref.listenManual<Duration>(
+      playbackPositionProvider,
+      (previous, next) {
+        if (widget.seekPreview.value != null) return;
+        final shown = _steady(next + _lead);
+        final active = _steadyActiveIndex(_activeIndexAt(shown), shown);
+        _setActiveLine(active, position: shown);
+        _scheduleNextLine(shown);
+      },
+    );
+    _playingSubscription = ref.listenManual<bool>(playbackPlayingProvider, (
+      previous,
+      next,
+    ) {
+      _playing = next;
+      final position = _steady(_displayPosition);
+      _setActiveLine(_activeIndexAt(position), position: position);
+      _scheduleNextLine(position);
+    });
+    _loadingSubscription = ref.listenManual<bool>(playbackLoadingProvider, (
+      previous,
+      next,
+    ) {
+      _loading = next;
+      final position = _steady(_displayPosition);
+      _setActiveLine(_activeIndexAt(position), position: position);
+      _scheduleNextLine(position);
+    });
+  }
+
+  void _endFirstScroll() {
+    if (!mounted || !_awaitingFirstScroll) return;
+    setState(() => _awaitingFirstScroll = false);
+  }
+
+  /// Where a line shown at [shown] is sung in the track, before the lyrics
+  /// timing setting moved it, for seeking to it and sharing it.
+  Duration _sungTime(Duration shown) {
+    final time = shown - _offset;
+    return time < Duration.zero ? Duration.zero : time;
+  }
+
+  /// The position lyrics are drawn for: the scrub preview, else the audio
+  /// position plus [_lead].
+  Duration get _displayPosition =>
+      widget.seekPreview.value ??
+      (ref.read(playbackStateProvider).value?.position ?? Duration.zero) +
+          _lead;
+
+  void _scheduleUserScrollReturn() {
+    _userScrollIdleTimer?.cancel();
+    if (!_visible) return;
+    _userScrollIdleTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted || !_visible) return;
+      _userScrolling = false;
+      unawaited(_maybeAutoScroll(_active));
+    });
+  }
+
+  void _previewChanged() {
+    if (!mounted || !_visible) return;
+    final position = _steady(_displayPosition);
+    final wasUserScrolling = _userScrolling;
+    _userScrolling = false;
+    _userScrollIdleTimer?.cancel();
+    final active = _activeIndexAt(position);
+    if (active == _active && (wasUserScrolling || active < 0)) {
+      unawaited(_maybeAutoScroll(active));
+    }
+    _setActiveLine(active, position: position);
+    _scheduleNextLine(position);
+  }
+
+  int _activeIndexAt(Duration position) {
+    // Scrubbing is an explicit preview, even at zero or while audio buffers.
+    if (widget.seekPreview.value != null) {
+      return LyricsParser.activeIndex(_lines, position);
+    }
+    if (context.isMornye) {
+      // Read one transport snapshot: playing/loading derived providers can
+      // notify separately during the same playback event.
+      final playback = ref.read(playbackStateProvider).value;
+      if (playback?.processingState == AudioProcessingState.loading ||
+          playback?.processingState == AudioProcessingState.buffering) {
+        return -1;
+      }
+      _hasStarted =
+          _hasStarted || playback?.playing == true || position > Duration.zero;
+      if (!_hasStarted) return -1;
+    }
+    return LyricsParser.activeIndex(_lines, position);
+  }
+
+  /// [active] at [position], keeping the line already shown while playback
+  /// advances. The boundary timer moves to a line at its start, and a
+  /// position report that arrives late (common over Link) would otherwise
+  /// step back to the line before for a moment.
+  int _steadyActiveIndex(int active, Duration position) {
+    final shown = _active;
+    if (!_playing ||
+        _loading ||
+        shown < 0 ||
+        shown >= _timeline.starts.length) {
+      return active;
+    }
+    return steadySyncedLyricsIndex(
+      index: active,
+      shown: shown,
+      shownStart: _timeline.starts[shown],
+      position: position,
+    );
+  }
+
+  /// The scroll anchor for [active]. When the next line starts while the
+  /// previous one is still being sung, the view holds on the earlier line
+  /// until its timed end, so both stay fully visible instead of the unfinished
+  /// one scrolling away. Only the directly preceding lead line can hold.
+  int _focusFor(int active, Set<int> activeLines, Duration position) {
+    if (active < 0) return -1;
+    final focus = _displayLayout.focusForLine[active];
+    final start = _lines[focus].time;
+    for (var i = focus - 1; i >= 0; i--) {
+      final line = _lines[i];
+      if (line.isBackground || line.time >= start) continue;
+      if (line.text.isEmpty) return focus;
+      final end = line.end;
+      final held = _displayLayout.focusForLine[i];
+      return activeLines.contains(i) && end != null && end > position
+          ? held
+          : focus;
+    }
+    return focus;
+  }
+
+  void _setActiveLine(int active, {required Duration position}) {
+    if (!mounted) return;
+    final activeLines = _timeline.activeIndices(position, active);
+    final indexChanged = active != _active;
+    final previousFocus = _focus;
+    if (!indexChanged &&
+        activeLines.length == _activeLines.length &&
+        activeLines.containsAll(_activeLines)) {
+      return;
+    }
+    final focus = _focusFor(active, activeLines, position);
+    setState(() {
+      _active = active;
+      _activeLines = activeLines;
+      _focus = focus;
+      // The word sweep keeps the audio position and adds the lead itself.
+      _activeTransitionPosition = position - _lead;
+      _updateRowVisibility(sameFocus: focus >= 0 && focus == previousFocus);
+    });
+    if (focus == previousFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visible && active == _active) {
+        unawaited(_maybeAutoScroll(active));
+      }
+    });
+  }
+
+  void _scheduleNextLine(Duration position) {
+    _lineBoundaryTimer?.cancel();
+    if (!_visible ||
+        !_playing ||
+        _loading ||
+        widget.seekPreview.value != null) {
+      return;
+    }
+
+    final lines = _lines;
+    final dueIndex = syncedLyricsDueLineIndex(
+      lineStarts: _timeline.starts,
+      currentIndex: _active,
+      position: position,
+    );
+    _setActiveLine(dueIndex, position: position);
+
+    final nextIndex = dueIndex + 1;
+    Duration? nextBoundary = nextIndex < lines.length
+        ? lines[nextIndex].time
+        : null;
+    for (final index in _activeLines) {
+      final end = lines[index].end;
+      if ((index != dueIndex ||
+              lines[index].voice != null ||
+              lines[index].isBackground) &&
+          end != null &&
+          end > position &&
+          (nextBoundary == null || end < nextBoundary)) {
+        nextBoundary = end;
+      }
+    }
+    if (nextBoundary == null) return;
+    final boundary = nextBoundary;
+    // A held position is ahead of the audio, which has that much further
+    // to go to the boundary.
+    final remaining = boundary - position + _heldAhead;
+    final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
+    final delay = speed.isFinite && speed > 0
+        ? Duration(microseconds: (remaining.inMicroseconds / speed).ceil())
+        : remaining;
+    _lineBoundaryTimer = Timer(delay, () {
+      if (!mounted || !_visible || !_playing || _loading) return;
+      // A delayed callback must catch up to the audio clock, rather than
+      // treating its scheduled boundary as the current playback position.
+      _scheduleNextLine(_steady(_displayPosition));
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.seekPreview.removeListener(_previewChanged);
+    _positionSubscription?.close();
+    _playingSubscription?.close();
+    _loadingSubscription?.close();
+    _offsetSubscription?.close();
+    _lineBoundaryTimer?.cancel();
+    _userScrollIdleTimer?.cancel();
+    _measurementTimer?.cancel();
+    _measurementPainter?.dispose();
+    _scroll.dispose();
+    _rowReveal.dispose();
+    _scrollMotion.dispose();
+    super.dispose();
+  }
+
+  void _measureMornyeLines(BuildContext context, double width) {
+    final style = _primaryLyricStyle(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final key = (width, style, scaler, direction, locale);
+    if (_lineLayoutKey == key) {
+      _measureVisibleRows();
+      _scheduleLineMeasurements();
+      return;
+    }
+    _lineLayoutKey = key;
+    _measurementTimer?.cancel();
+    _measurementTimer = null;
+    _measurementPainter?.dispose();
+    final painter = _measurementPainter = TextPainter(
+      textDirection: direction,
+      textScaler: scaler,
+      locale: locale,
+    );
+    _lineMeasurements = List.filled(_lines.length, (
+      _estimatedLyricExtent,
+      0.0,
+      0.0,
+    ));
+    _pronunciationLayouts = List.filled(_lines.length, null);
+    _unmeasuredRows
+      ..clear()
+      ..addAll(Iterable.generate(_lines.length));
+    _changedMeasurementRows.clear();
+    _measurementRevision++;
+    _measureRow = (row) {
+      if (!_unmeasuredRows.remove(row)) return;
+      _changedMeasurementRows.add(row);
+      final index = _displayLayout.lineOrder[row];
+      final line = _lines[index];
+      if (line.text.isEmpty) {
+        _lineMeasurements[row] = (56, 0, 0);
+        _measurementRevision++;
+        return;
+      }
+      final lineDirection = _lineDirections[index] ?? direction;
+      painter.textDirection = lineDirection;
+      painter.text = TextSpan(
+        text: line.text,
+        style: _primaryLyricStyle(context, background: line.isBackground),
+      );
+      painter.layout(maxWidth: width);
+      final padding = _linePadding(index).vertical;
+      var height = painter.height + padding;
+      var pronunciationHeight = 0.0;
+      var translationHeight = 0.0;
+      LyricPronunciationLayout? pronunciationLayout;
+      for (final (text, style, _, translation) in _lyricSupplements(
+        context,
+        line,
+      )) {
+        painter.textDirection = strongTextDirection(text) ?? lineDirection;
+        painter.text = TextSpan(text: text, style: style);
+        painter.layout(maxWidth: width);
+        if (translation) {
+          translationHeight = 6 + painter.height;
+        } else {
+          pronunciationHeight = 6 + painter.height;
+          final aligned = LyricPronunciationLayout.measure(
+            line: line,
+            primaryStyle: _primaryLyricStyle(
+              context,
+              background: line.isBackground,
+            ),
+            pronunciationStyle: style,
+            maxWidth: width,
+            textScaler: scaler,
+            textDirection: lineDirection,
+            locale: locale,
+          );
+          if (aligned != null) {
+            pronunciationLayout = aligned;
+            height = aligned.primaryHeight + padding;
+            pronunciationHeight = aligned.pronunciationHeight;
+          }
+        }
+      }
+      _lineMeasurements[row] = (height, pronunciationHeight, translationHeight);
+      _pronunciationLayouts[index] = pronunciationLayout;
+      _measurementRevision++;
+    };
+    if (_lines.length <= 128) {
+      while (_unmeasuredRows.isNotEmpty) {
+        _measureRow!(_unmeasuredRows.first);
+      }
+    } else {
+      _measureVisibleRows();
+    }
+    _scheduleLineMeasurements();
+  }
+
+  void _measureVisibleRows() {
+    final measure = _measureRow;
+    if (measure == null || _unmeasuredRows.isEmpty) return;
+    final extents = _lineExtents;
+    final anchor = _scroll.hasClients && extents != null
+        ? _rowAtScrollOffset(extents, _scroll.offset)
+        : _focus < 0
+        ? 0
+        : _displayLayout.rowForLine[_focus];
+    // Exact geometry for the viewport and a small overscan. The rest is
+    // prepared in bounded idle batches, including hidden supplements.
+    final first = (anchor - 4).clamp(0, _lines.length);
+    final last = (anchor + 28).clamp(0, _lines.length);
+    for (var row = first; row < last; row++) {
+      measure(row);
+    }
+  }
+
+  void _scheduleLineMeasurements() {
+    if (!_visible || _measurementTimer != null || _unmeasuredRows.isEmpty) {
+      return;
+    }
+    _measurementTimer = Timer(const Duration(milliseconds: 16), () {
+      _measurementTimer = null;
+      if (!mounted || !_visible || _unmeasuredRows.isEmpty) return;
+      if ((_scroll.hasClients && _scroll.position.isScrollingNotifier.value) ||
+          _rowReveal.isAnimating ||
+          _scrollMotion.isAnimating) {
+        _scheduleLineMeasurements();
+        return;
+      }
+      final budget = Stopwatch()..start();
+      var measured = 0;
+      while (_unmeasuredRows.isNotEmpty &&
+          measured < 32 &&
+          (measured == 0 || budget.elapsedMicroseconds < 2000)) {
+        _measureRow!(_unmeasuredRows.first);
+        measured++;
+      }
+      setState(() {});
+      _scheduleLineMeasurements();
+    });
+  }
+
+  void _scheduleVisibleMeasurements(double offset) {
+    final extents = _lineExtents;
+    if (_unmeasuredRows.isEmpty ||
+        extents == null ||
+        _measurementFramePending ||
+        !_visible) {
+      return;
+    }
+    final first = _rowAtScrollOffset(extents, offset);
+    final last = (first + 28).clamp(0, _lines.length);
+    if (!Iterable.generate(
+      last - first,
+      (index) => first + index,
+    ).any(_unmeasuredRows.contains)) {
+      return;
+    }
+    _measurementFramePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementFramePending = false;
+      if (mounted && _visible) setState(() {});
+    });
+  }
+
+  int _rowAtScrollOffset(_LyricExtentSnapshot extents, double offset) =>
+      extents.rowAtOffset((offset - _focusInset).clamp(0.0, double.infinity));
+
+  /// Jumps a viewport at a time toward the line at [index] until the list
+  /// builds it. Rows taller than the estimate, such as lines with
+  /// pronunciation or translation, leave an estimated jump short of a far
+  /// line, which would otherwise stay off screen. Returns whether it is
+  /// built.
+  Future<bool> _scrollUntilBuilt(int index) async {
+    final target = _displayLayout.rowForLine[index];
+    for (var step = 0; step < 32; step++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _userScrolling || !_scroll.hasClients) return false;
+      if (_lineKeys[index].currentContext != null) return true;
+      int? first;
+      int? last;
+      for (var line = 0; line < _lineKeys.length; line++) {
+        if (_lineKeys[line].currentContext == null) continue;
+        final row = _displayLayout.rowForLine[line];
+        if (first == null || row < first) first = row;
+        if (last == null || row > last) last = row;
+      }
+      if (first == null || last == null) return false;
+      final position = _scroll.position;
+      final next =
+          (position.pixels +
+                  (target > last
+                      ? position.viewportDimension
+                      : -position.viewportDimension))
+              .clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (next == position.pixels) return false;
+      _scroll.jumpTo(next);
+    }
+    return false;
+  }
+
+  Future<void> _maybeAutoScroll(int index, {bool immediate = false}) async {
+    // A short intro may have no countdown row. Still return to the first
+    // upcoming lyric when the user scrubs back before any vocals.
+    if (index < 0 && widget.seekPreview.value != null) index = 0;
+    if (!_visible ||
+        _userScrolling ||
+        index < 0 ||
+        index >= _lines.length ||
+        !_scroll.hasClients) {
+      return;
+    }
+    index = index == _active && _focus >= 0
+        ? _focus
+        : _displayLayout.focusForLine[index];
+    final row = _displayLayout.rowForLine[index];
+    final seeking = widget.seekPreview.value != null;
+    final duration = immediate || MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : seeking
+        ? const Duration(milliseconds: 220)
+        : LyricScrollMotion.scrollDuration;
+    // Scrubbing follows the finger quickly; playback eases between lines.
+    final curve = seeking ? Curves.easeOutCubic : LyricScrollMotion.scrollCurve;
+    if (duration == Duration.zero) _stopScrollMotion();
+    final extents = _targetLineExtents;
+    if (context.isMornye && extents != null && row < extents.length) {
+      final position = _scroll.position;
+      final target = extents.offsetForRow(row);
+      final offset = target.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (duration == Duration.zero) {
+        _scroll.jumpTo(offset);
+      } else {
+        _startScrollMotion(row, offset - position.pixels);
+        await _scroll.animateTo(offset, duration: duration, curve: curve);
+      }
+      return;
+    }
+    if (index < _lineKeys.length) {
+      final lineContext = _lineKeys[index].currentContext;
+      if (lineContext != null) {
+        final object = lineContext.findRenderObject();
+        final viewport = object == null
+            ? null
+            : RenderAbstractViewport.maybeOf(object);
+        if (duration != Duration.zero && viewport != null) {
+          _startScrollMotion(
+            row,
+            viewport.getOffsetToReveal(object!, 0.5).offset - _scroll.offset,
+          );
+        }
+        await Scrollable.ensureVisible(
+          lineContext,
+          alignment: 0.5,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+          duration: duration,
+          curve: curve,
+        );
+        return;
+      }
+    }
+
+    final position = _scroll.position;
+    final target = syncedLyricsEstimatedOffset(
+      index: row,
+      estimatedLineExtent: _estimatedLyricExtent,
+    );
+    final clamped = target.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(clamped.toDouble());
+    } else {
+      _startScrollMotion(row, clamped - position.pixels);
+      await _scroll.animateTo(
+        clamped.toDouble(),
+        duration: duration,
+        curve: curve,
+      );
+    }
+    if (!mounted ||
+        _userScrolling ||
+        (_active >= 0 && index != _focus) ||
+        index >= _lineKeys.length ||
+        !await _scrollUntilBuilt(index)) {
+      return;
+    }
+    final lineContext = _lineKeys[index].currentContext;
+    if (lineContext != null && lineContext.mounted) {
+      await Scrollable.ensureVisible(
+        lineContext,
+        alignment: 0.5,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+        duration: duration == Duration.zero
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Watch providers in build() rather than inside TweenAnimationBuilder so
+    // animation frames never leak duplicate Riverpod .select() subscriptions.
+    final loading = _visible
+        ? ref.watch(playbackLoadingProvider)
+        : ref.read(playbackLoadingProvider);
+    final mornye = context.isMornye;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final blurStrength = ref.watch(
+      themeProvider.select((theme) => theme.lyricsBlur),
+    );
+    final blurLyrics =
+        mornye &&
+        !highContrast &&
+        blurStrength > 0 &&
+        // Defocused lines are filtered on every frame while their focus eases.
+        ref.watch(mornyeLiquidGlassProvider);
+    // Turning pronunciation or translation on resizes every line, so the
+    // lines below move: Material's slow spatial spring stops at the new
+    // size, and Mornye moves them as content, on its standard spring.
+    final supplements = AppMotion.spatialSlow(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+      mornye: MornyeMotion.standard,
+    );
+    return LyricsTextScale(
+      child: TweenAnimationBuilder<Offset>(
+        tween: Tween(
+          end: Offset(
+            widget.showPronunciation ? 1 : 0,
+            widget.showTranslation ? 1 : 0,
+          ),
+        ),
+        duration: supplements.duration,
+        curve: supplements.curve,
+        builder: (context, visibility, _) => _buildLyrics(
+          context,
+          visibility,
+          loading: loading,
+          mornye: mornye,
+          highContrast: highContrast,
+          blurStrength: blurStrength,
+          blurLyrics: blurLyrics,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLyrics(
+    BuildContext context,
+    Offset visibility, {
+    required bool loading,
+    required bool mornye,
+    required bool highContrast,
+    required double blurStrength,
+    required bool blurLyrics,
+  }) {
+    final lines = _lines;
+    final active = _active;
+    final rowVisibility = _rowVisibility;
+    // Line emphasis eases over most of the scroll, so the new line brightens
+    // as it arrives instead of switching ahead of the movement.
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 420);
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth != 0 ||
+            notification.metrics.axis != Axis.vertical) {
+          return false;
+        }
+        if (notification is ScrollUpdateNotification) {
+          _scheduleVisibleMeasurements(notification.metrics.pixels);
+        }
+        final dragging =
+            (notification is ScrollStartNotification &&
+                notification.dragDetails != null) ||
+            (notification is ScrollUpdateNotification &&
+                notification.dragDetails != null) ||
+            (notification is UserScrollNotification &&
+                notification.direction != ScrollDirection.idle);
+        if (dragging) {
+          _stopScrollMotion();
+          _userScrolling = true;
+          _userScrollIdleTimer?.cancel();
+        } else if (notification is ScrollEndNotification && _userScrolling) {
+          // Start the return-to-playback timeout only after the drag and its
+          // momentum finish. A direction notification is not an idle event:
+          // a long drag can keep that direction while controls fade in/out.
+          _scheduleUserScrollReturn();
+        }
+        return false;
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inset = mornye ? mornyeLyricsContentInset : 24.0;
+          final contentWidth = (constraints.maxWidth - inset * 2).clamp(
+            0.0,
+            double.infinity,
+          );
+          // Lay out at the existing lyric width, then fit the whole line to
+          // the timeline. Scaling text, phrase gaps and supplements together
+          // preserves wrapping instead of pushing extra words onto a new row.
+          final layoutWidth = (constraints.maxWidth - 48).clamp(
+            0.0,
+            double.infinity,
+          );
+          final lyricScale = mornye && layoutWidth > 0
+              ? contentWidth / layoutWidth
+              : 1.0;
+          if (mornye) {
+            final previousExtents = _lineExtents;
+            final previousScrollAnchor =
+                previousExtents != null && _scroll.hasClients
+                ? _rowAtScrollOffset(previousExtents, _scroll.offset)
+                : 0;
+            final focusAnchor = _focus < 0
+                ? 0
+                : _displayLayout.rowForLine[_focus];
+            final previousScrollOffset =
+                previousExtents?.offsetForRow(previousScrollAnchor) ?? 0;
+            final previousFocusOffset =
+                previousExtents?.offsetForRow(focusAnchor) ?? 0;
+            _measureMornyeLines(context, layoutWidth);
+            // Reuse text measurements; only interpolate row heights as the
+            // supplements fade. Scrolling follows the same animation clock.
+            final geometryKey = (
+              _lineMeasurements,
+              lyricScale,
+              _revealFrom,
+              _revealTo,
+            );
+            if (_extentGeometryKey != geometryKey) {
+              _extentGeometryKey = geometryKey;
+              _extentGeometry = _LyricExtentGeometry(
+                _lineMeasurements,
+                _displayLayout.lineOrder,
+                _revealFrom,
+                _revealTo,
+                (index) => _lines[index].text.isEmpty ? 1.0 : lyricScale,
+                (index) => _linePadding(index).vertical,
+              );
+            } else {
+              for (final row in _changedMeasurementRows) {
+                _extentGeometry!.updateRow(row, _lineMeasurements[row]);
+              }
+            }
+            _changedMeasurementRows.clear();
+            _lineExtents = _LyricExtentSnapshot(
+              _extentGeometry!,
+              visibility,
+              Curves.easeInOutCubic.transform(_rowReveal.value),
+            );
+            _targetLineExtents = _LyricExtentSnapshot(
+              _extentGeometry!,
+              visibility,
+              1,
+            );
+            if (previousExtents != null &&
+                ((_layoutMeasurementRevision != _measurementRevision) ||
+                    (_layoutVisibility != null &&
+                        _layoutVisibility != visibility) ||
+                    (_preserveRevealAnchor &&
+                        previousExtents.progress != _lineExtents!.progress)) &&
+                previousExtents.length == _lineExtents!.length &&
+                _scroll.hasClients) {
+              final preserveScroll =
+                  _userScrolling ||
+                  _layoutMeasurementRevision != _measurementRevision;
+              final anchor = preserveScroll
+                  ? previousScrollAnchor
+                  : focusAnchor;
+              final correction =
+                  _lineExtents!.offsetForRow(anchor) -
+                  (preserveScroll ? previousScrollOffset : previousFocusOffset);
+              // Correct before the ListView lays out/paints. A post-frame
+              // jump leaves every painted frame one animation step behind.
+              if (correction != 0) _scroll.position.correctBy(correction);
+            }
+          }
+          _layoutVisibility = visibility;
+          _layoutMeasurementRevision = _measurementRevision;
+          if (_viewportHeight != constraints.maxHeight) {
+            _viewportHeight = constraints.maxHeight;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                unawaited(_maybeAutoScroll(_active, immediate: true));
+              }
+            });
+          }
+          final topPadding = mornye
+              ? _focusInset
+              : syncedLyricsCenterPadding(
+                  viewportDimension: constraints.maxHeight,
+                  estimatedLineExtent: _estimatedLyricExtent,
+                );
+          // Leave enough trailing space for the final line to reach the same
+          // upper focus position as every other line.
+          final bottomPadding = mornye && _lineExtents!.isNotEmpty
+              ? (constraints.maxHeight - _lineExtents!.last - topPadding).clamp(
+                  topPadding,
+                  double.infinity,
+                )
+              : topPadding;
+          final ambientDirection = Directionality.of(context);
+          final rowInputs = (
+            visibility,
+            loading,
+            mornye,
+            highContrast,
+            blurStrength,
+            blurLyrics,
+            motion,
+            constraints.maxWidth,
+            _measurementRevision,
+            widget.seekPreview.value != null,
+            _visible,
+            _rowReveal.isAnimating,
+            ambientDirection,
+          );
+          if (_rowsDirty || rowInputs != _rowInputs) {
+            _rowsDirty = false;
+            _rowInputs = rowInputs;
+            _rowsRevision++;
+          }
+          final creditsHeight = mornye && widget.credits != null
+              ? widget.credits!.heightFor(context, contentWidth)
+              : null;
+          final list = _lyricList(
+            revision: _rowsRevision,
+            controller: _scroll,
+            itemExtentBuilder: mornye
+                ? (index, _) => index < lines.length
+                      ? _lineExtents![index]
+                      : creditsHeight!
+                : null,
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              topPadding,
+              inset,
+              bottomPadding,
+            ),
+            itemCount: lines.length + (widget.credits == null ? 0 : 1),
+            itemBuilder: (context, row) {
+              if (row == lines.length) return widget.credits!;
+              final index = _displayLayout.lineOrder[row];
+              final line = lines[index];
+              final leadIndex = _displayLayout.leadForLine[index];
+              final textAlign = _lyricTextAlign(context, lines[leadIndex]);
+              // Each line reads in its own direction: a Latin line in an
+              // Arabic song stays left to right, and the reverse.
+              final lineDirection = _lineDirections[index] ?? ambientDirection;
+              // A row about to open is built now: no later frame of its
+              // reveal rebuilds it.
+              if (rowVisibility[index] == 0 &&
+                  !(_rowReveal.isAnimating && _revealTo[index] != 0)) {
+                return SizedBox.shrink(key: _lineKeys[index]);
+              }
+              final isActive = _activeLines.contains(index);
+              final isPast = index < active;
+
+              final color = mornye
+                  ? _mornyeLyricInk(widget.colorScheme)
+                  : isActive
+                  ? widget.colorScheme.onSurface
+                  : isPast
+                  ? widget.colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
+                  : widget.colorScheme.onSurfaceVariant.withValues(alpha: 0.8);
+
+              if (line.text.isEmpty) {
+                return _revealRow(
+                  index,
+                  textAlign,
+                  lineDirection,
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: context.tokens.lyricsLinePaddingV,
+                    ),
+                    child: SizedBox(
+                      height: 24,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child:
+                            isActive &&
+                                _visible &&
+                                (!loading || widget.seekPreview.value != null)
+                            ? ValueListenableBuilder<Duration?>(
+                                valueListenable: widget.seekPreview,
+                                builder: (context, preview, _) =>
+                                    LyricGapIndicator(
+                                      key: ValueKey(line.time),
+                                      start: line.time,
+                                      end: line.end!,
+                                      color: color,
+                                      position: preview,
+                                    ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              final timed =
+                  isActive &&
+                  (line.hasWordTiming || line.romanizationWords.isNotEmpty);
+              Widget content;
+              if (timed) {
+                content = _WordHighlightedLyricLine(
+                  line: line,
+                  colorScheme: widget.colorScheme,
+                  animate: _visible && widget.animateWords,
+                  initialPosition: _activeTransitionPosition,
+                  seekPreview: widget.seekPreview,
+                  supplementVisibility: visibility,
+                  pronunciationLayout: mornye
+                      ? _pronunciationLayouts[index]
+                      : null,
+                  textAlign: textAlign,
+                );
+              } else {
+                content = Text(
+                  line.text,
+                  textAlign: textAlign,
+                  style: _primaryLyricStyle(
+                    context,
+                    background: line.isBackground,
+                  ).copyWith(color: color),
+                );
+                content = _withLyricSupplements(
+                  context,
+                  line,
+                  content,
+                  color,
+                  direction: lineDirection,
+                  visibility: visibility,
+                  pronunciationLayout: mornye
+                      ? _pronunciationLayouts[index]
+                      : null,
+                  textAlign: textAlign,
+                );
+              }
+              content = AnimatedSwitcher(
+                // The first word of a timed line is already being sung:
+                // its sweep must not arrive under a slow fade.
+                duration: Duration(milliseconds: timed ? 160 : 320),
+                reverseDuration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic.flipped,
+                transitionBuilder: mornye
+                    ? LyricBlur.fadeTransition
+                    : AnimatedSwitcher.defaultTransitionBuilder,
+                child: KeyedSubtree(
+                  key: ValueKey(timed),
+                  child: SizedBox(width: double.infinity, child: content),
+                ),
+              );
+              if (mornye) {
+                final activeLead = active < 0 ? -1 : _focus;
+                final distance = activeLead < 0
+                    ? row + 1
+                    : (_displayLayout.rowForLine[leadIndex] -
+                              _displayLayout.rowForLine[activeLead])
+                          .abs();
+                // Nearby lines need visible defocus at the larger lyric size;
+                // progressively soften lines further from the current one.
+                final sigma = !blurLyrics || isActive || leadIndex == activeLead
+                    ? 0.0
+                    : blurStrength *
+                          (active < 0
+                              ? 4.8
+                              : distance == 1
+                              ? 2.4
+                              : distance == 2
+                              ? 3.6
+                              : 4.8);
+                final blurContentKey = (
+                  index,
+                  line.text,
+                  line.romanization,
+                  line.translation,
+                  timed,
+                  visibility,
+                  layoutWidth,
+                  textAlign,
+                  lineDirection,
+                  _pronunciationLayouts[index],
+                  _primaryLyricStyle(context, background: line.isBackground),
+                );
+                content = TweenAnimationBuilder<double>(
+                  tween: Tween(end: sigma),
+                  duration: motion,
+                  curve: Curves.easeInOutCubic,
+                  child: content,
+                  builder: (context, value, child) => LyricBlur(
+                    sigma: value,
+                    settled: value == sigma,
+                    contentKey: blurContentKey,
+                    child: child!,
+                  ),
+                );
+                content = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(width: layoutWidth, child: content),
+                );
+              }
+
+              return _revealRow(
+                index,
+                textAlign,
+                lineDirection,
+                Padding(
+                  padding: _linePadding(index),
+                  child: TvTapTarget(
+                    onTap: () => ref
+                        .read(musicPlayerControllerProvider)
+                        .seek(_sungTime(line.time)),
+                    onLongPress: widget.onLongPressLine == null
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            widget.onLongPressLine!(
+                              LyricLine(
+                                time: _sungTime(line.time),
+                                text: line.text,
+                              ),
+                            );
+                          },
+                    child: _LyricFocusScale(
+                      // Focus changes paint scale, never font metrics or
+                      // wrapping shared by the plain and word-timed line.
+                      scale: isActive ? 1.0 : 0.96,
+                      alignment:
+                          (textAlign == TextAlign.end
+                                  ? AlignmentDirectional.centerEnd
+                                  : AlignmentDirectional.centerStart)
+                              .resolve(lineDirection),
+                      duration: motion,
+                      curve: Curves.easeOutCubic,
+                      // The fade sits above the scroll motion, whose shape
+                      // changes as focus moves, so the fade keeps its state.
+                      child: AnimatedOpacity(
+                        opacity: mornye
+                            ? (isActive || highContrast ? 1 : 0.48)
+                            : (isActive ? 1.0 : (isPast ? 0.55 : 0.85)),
+                        duration: motion,
+                        // A word-timed line brightens at once for the same
+                        // reason; other lines brighten as they arrive.
+                        curve: timed
+                            ? Curves.easeOutCubic
+                            : Curves.easeInOutCubic,
+                        child: LyricScrollMotion(
+                          progress: _scrollMotion,
+                          distance: _scrollMotionDistance,
+                          rowsAfterFocus: row - _scrollMotionFocus,
+                          motionRevision: _scrollMotionRevision,
+                          previousProgress: _previousScrollMotionProgress,
+                          child: RepaintBoundary(child: content),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+          // Laid out but not painted while it finds the playing line.
+          return Opacity(opacity: _awaitingFirstScroll ? 0 : 1, child: list);
+        },
+      ),
+    );
+  }
+
+  /// [child] and its reveal, laid out in [direction], the line's own.
+  Widget _revealRow(
+    int index,
+    TextAlign align,
+    TextDirection direction,
+    Widget child,
+  ) {
+    final AlignmentGeometry alignment = align == TextAlign.end
+        ? AlignmentDirectional.topEnd
+        : align == TextAlign.center
+        ? Alignment.topCenter
+        : AlignmentDirectional.topStart;
+    // A fixed-extent row is already shrinking. Measure its contents at full
+    // height so fitting does not scale it twice.
+    final fullHeight = OverflowBox(
+      minHeight: 0,
+      maxHeight: double.infinity,
+      fit: OverflowBoxFit.deferToChild,
+      alignment: Alignment.topCenter,
+      child: child,
+    );
+    return KeyedSubtree(
+      key: _lineKeys[index],
+      child: Directionality(
+        textDirection: direction,
+        child: !_lines[index].isBackground && _lines[index].text.isNotEmpty
+            ? child
+            // Only these rows open and close. They follow the reveal clock
+            // themselves, so the other rows are not rebuilt on its frames.
+            : ListenableBuilder(
+                listenable: _rowReveal,
+                child: fullHeight,
+                builder: (context, fullHeight) {
+                  final visibility = _rowVisibility[index];
+                  return IgnorePointer(
+                    ignoring: visibility < 1,
+                    child: _lines[index].isBackground
+                        ? LyricBackingTransition(
+                            visibility: visibility,
+                            alignment: alignment,
+                            child: fullHeight!,
+                          )
+                        : LyricSupplementTransition(
+                            visibility: visibility,
+                            alignment: alignment,
+                            child: fullHeight!,
+                          ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+
+  EdgeInsets _linePadding(int index) {
+    final row = _displayLayout.rowForLine[index];
+    final order = _displayLayout.lineOrder;
+    final hasBackingBelow =
+        row + 1 < order.length &&
+        _lines[order[row + 1]].isBackground &&
+        _displayLayout.leadForLine[order[row + 1]] ==
+            _displayLayout.leadForLine[index];
+    return EdgeInsets.only(
+      top: _lines[index].isBackground ? 6 : context.tokens.lyricsLinePaddingV,
+      bottom: hasBackingBelow ? 0 : context.tokens.lyricsLinePaddingV,
+    );
+  }
+}
+
+/// A [ListView.builder] whose built rows stay as they are until [revision]
+/// changes. Rows that scroll into view are still built on demand.
+ListView _lyricList({
+  required int revision,
+  required ScrollController controller,
+  required ItemExtentBuilder? itemExtentBuilder,
+  required EdgeInsets padding,
+  required int itemCount,
+  required NullableIndexedWidgetBuilder itemBuilder,
+}) => ListView.custom(
+  controller: controller,
+  itemExtentBuilder: itemExtentBuilder,
+  padding: padding,
+  childrenDelegate: _LyricRowsDelegate(
+    itemBuilder,
+    childCount: itemCount,
+    revision: revision,
+  ),
+);
+
+class _LyricRowsDelegate extends SliverChildBuilderDelegate {
+  _LyricRowsDelegate(
+    super.builder, {
+    required super.childCount,
+    required this.revision,
+  });
+
+  final int revision;
+
+  @override
+  bool shouldRebuild(covariant _LyricRowsDelegate oldDelegate) =>
+      oldDelegate.revision != revision;
+}
+
+class _LyricRowVisibility extends ListBase<double> {
+  _LyricRowVisibility(this.from, this.to, this.progress);
+
+  final List<double> from;
+  final List<double> to;
+  final double progress;
+
+  @override
+  int get length => from.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('Immutable lyric visibility');
+
+  @override
+  double operator [](int index) =>
+      from[index] + (to[index] - from[index]) * progress;
+
+  @override
+  void operator []=(int index, double value) =>
+      throw UnsupportedError('Immutable lyric visibility');
+}
+
+/// Prefix coefficients separate text geometry from the three animation values.
+/// Row reads are constant time; a Fenwick tree updates measured rows and finds
+/// anchor offsets without copying the entire document on each frame/batch.
+class _LyricExtentGeometry {
+  _LyricExtentGeometry(
+    List<(double, double, double)> measurements,
+    this.order,
+    this.revealFrom,
+    this.revealTo,
+    this.scaleForLine,
+    this.paddingForLine,
+  ) : starts = List.filled(measurements.length, (0, 0, 0)),
+      changes = List.filled(measurements.length, (0, 0, 0)),
+      prefixStarts = List.filled(measurements.length + 1, (0, 0, 0)),
+      prefixChanges = List.filled(measurements.length + 1, (0, 0, 0)) {
+    for (var row = 0; row < measurements.length; row++) {
+      updateRow(row, measurements[row], updatePrefix: false);
+      prefixStarts[row + 1] = starts[row];
+      prefixChanges[row + 1] = changes[row];
+    }
+    for (var node = 1; node < prefixStarts.length; node++) {
+      final parent = node + (node & -node);
+      if (parent >= prefixStarts.length) continue;
+      for (final tree in [prefixStarts, prefixChanges]) {
+        final value = tree[node];
+        final previous = tree[parent];
+        tree[parent] = (
+          previous.$1 + value.$1,
+          previous.$2 + value.$2,
+          previous.$3 + value.$3,
+        );
+      }
+    }
+  }
+
+  final List<int> order;
+  final List<double> revealFrom;
+  final List<double> revealTo;
+  final double Function(int) scaleForLine;
+  final double Function(int) paddingForLine;
+  final List<(double, double, double)> starts;
+  final List<(double, double, double)> changes;
+  final List<(double, double, double)> prefixStarts;
+  final List<(double, double, double)> prefixChanges;
+
+  void updateRow(
+    int row,
+    (double, double, double) measurement, {
+    bool updatePrefix = true,
+  }) {
+    final index = order[row];
+    final (primary, pronunciation, translation) = measurement;
+    final scale = scaleForLine(index);
+    final padding = paddingForLine(index);
+    final base = padding + (primary - padding) * scale;
+    final from = revealFrom[index];
+    final delta = revealTo[index] - from;
+    final start = (
+      base * from,
+      pronunciation * scale * from,
+      translation * scale * from,
+    );
+    final change = (
+      base * delta,
+      pronunciation * scale * delta,
+      translation * scale * delta,
+    );
+    if (updatePrefix) {
+      _updatePrefix(prefixStarts, row, starts[row], start);
+      _updatePrefix(prefixChanges, row, changes[row], change);
+    }
+    starts[row] = start;
+    changes[row] = change;
+  }
+
+  void _updatePrefix(
+    List<(double, double, double)> tree,
+    int row,
+    (double, double, double) previous,
+    (double, double, double) next,
+  ) {
+    for (var node = row + 1; node < tree.length; node += node & -node) {
+      final value = tree[node];
+      tree[node] = (
+        value.$1 + next.$1 - previous.$1,
+        value.$2 + next.$2 - previous.$2,
+        value.$3 + next.$3 - previous.$3,
+      );
+    }
+  }
+
+  (double, double, double) prefix(
+    List<(double, double, double)> tree,
+    int row,
+  ) {
+    var result = (0.0, 0.0, 0.0);
+    for (var node = row; node > 0; node -= node & -node) {
+      final value = tree[node];
+      result = (
+        result.$1 + value.$1,
+        result.$2 + value.$2,
+        result.$3 + value.$3,
+      );
+    }
+    return result;
+  }
+}
+
+class _LyricExtentSnapshot extends ListBase<double> {
+  _LyricExtentSnapshot(this.geometry, this.visibility, this.progress);
+
+  final _LyricExtentGeometry geometry;
+  final Offset visibility;
+  final double progress;
+
+  double _value(
+    (double, double, double) from,
+    (double, double, double) change,
+  ) =>
+      from.$1 +
+      change.$1 * progress +
+      (from.$2 + change.$2 * progress) * visibility.dx +
+      (from.$3 + change.$3 * progress) * visibility.dy;
+
+  double offsetForRow(int row) => _value(
+    geometry.prefix(geometry.prefixStarts, row),
+    geometry.prefix(geometry.prefixChanges, row),
+  );
+
+  int rowAtOffset(double offset) {
+    var low = 0;
+    var high = length;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (offsetForRow(middle) <= offset) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
+
+  @override
+  int get length => geometry.starts.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('Immutable lyric extents');
+
+  @override
+  double operator [](int index) =>
+      _value(geometry.starts[index], geometry.changes[index]);
+
+  @override
+  void operator []=(int index, double value) =>
+      throw UnsupportedError('Immutable lyric extents');
+}
+
+class LyricsCredits extends StatelessWidget {
+  const LyricsCredits({super.key, this.writers, this.provider});
+
+  final String? writers;
+  final String? provider;
+
+  String _text(BuildContext context) => [
+    if (writers != null) context.l10n.nowPlayingWrittenBy(writers!),
+    if (provider != null) context.l10n.nowPlayingLyricsProvider(provider!),
+  ].join('\n');
+
+  TextStyle _style(BuildContext context) =>
+      Theme.of(context).textTheme.bodyMedium!.copyWith(
+        fontSize: context.isMornye ? 17 : 14,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.48),
+      );
+
+  double heightFor(BuildContext context, double width) {
+    final painter = TextPainter(
+      text: TextSpan(text: _text(context), style: _style(context)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: width.clamp(0, double.infinity));
+    final height = painter.height + 32;
+    painter.dispose();
+    return height;
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Text(_text(context), style: _style(context)),
+  );
+}
+
+/// Wraps [AnimatedScale] so a lyric line scales as a cached picture during its
+/// brief focus transition instead of re-rasterizing the glyph atlas at every
+/// intermediate scale, then drops [filterQuality] at rest for zero extra
+/// compositing passes and crisp native glyphs.
+class _LyricFocusScale extends StatefulWidget {
+  const _LyricFocusScale({
+    required this.scale,
+    required this.alignment,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final double scale;
+  final Alignment alignment;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_LyricFocusScale> createState() => _LyricFocusScaleState();
+}
+
+class _LyricFocusScaleState extends State<_LyricFocusScale> {
+  bool _scaling = false;
+
+  @override
+  void didUpdateWidget(covariant _LyricFocusScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scale != oldWidget.scale && widget.duration > Duration.zero) {
+      _scaling = true;
+    } else if (widget.duration == Duration.zero) {
+      _scaling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: widget.scale,
+    alignment: widget.alignment,
+    duration: widget.duration,
+    curve: widget.curve,
+    filterQuality: _scaling ? FilterQuality.low : null,
+    onEnd: () {
+      if (_scaling && mounted) setState(() => _scaling = false);
+    },
+    child: widget.child,
+  );
+}

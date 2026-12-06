@@ -112,6 +112,11 @@ struct EchoApp: App {
             }
 
 
+            // MARK: - Mornye
+
+            .mornyePresentation()
+
+
             // MARK: - Language
 
             .environment(
@@ -179,6 +184,11 @@ struct EchoApp: App {
             .onOpenURL { url in
 
                 if EchoWidgetDeepLink.handle(url) {
+                    return
+                }
+
+                // Mornye's links, its widget and audio files opened with Echo.
+                if MornyePresenter.shared.handle(url) {
                     return
                 }
 

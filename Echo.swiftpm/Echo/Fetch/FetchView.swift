@@ -184,6 +184,30 @@ struct FetchView: View {
 
             Spacer()
 
+            // Mornye, the music app embedded in Echo.
+            Button {
+
+                MornyePresenter.shared.open()
+
+            } label: {
+
+                MornyeMark()
+                    .frame(width: 17, height: 21)
+                    .foregroundStyle(.primary)
+                    .frame(
+                        width: 42,
+                        height: 42
+                    )
+                    .background(
+                        .thinMaterial,
+                        in: Circle()
+                    )
+            }
+            .buttonStyle(HomePressStyle())
+            .accessibilityLabel(
+                "mornye_open"
+            )
+
             Button {
 
                 showURLInput = true

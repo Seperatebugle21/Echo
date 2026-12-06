@@ -1,0 +1,1629 @@
+import 'dart:math' as math;
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart'
+    show PipelineOwner, RenderProxySliver, RenderTransform;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
+import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/mornye_bar_anchor.dart';
+import 'package:mornye/widgets/separated_wrap.dart';
+import 'package:mornye/widgets/settled_blur.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+
+/// Corner of the sheet the list under a Material header rises as.
+const materialHeaderSheetEdge = 28.0;
+
+/// The side of a Mornye phone album's centered cover, 253 pt on a 390 pt
+/// screen as on the reference phone.
+double mornyeCenteredCoverSize(double width) => math.min(width * 0.65, 280);
+
+/// How far a page with that cover scrolls before its title has left.
+double mornyeCenteredTitleOffset(BuildContext context) =>
+    mornyeCenteredCoverSize(MediaQuery.widthOf(context)) + 62;
+
+/// Collapsing album-detail header shared by the album, local-album, and
+/// downloaded-album screens: full-bleed [background] (optionally blurred and
+/// scrimmed), bottom gradient, centered square cover, title, optional
+/// subtitle/meta/actions rows, and a circular back button. Content fades out
+/// below 30% expansion; the [title] fades into the toolbar instead.
+///
+/// Colours come from a scheme derived from [paletteSource] (see [CoverPalette])
+/// and are published to descendants through [HeaderPalette], so the header
+/// follows both the artwork and the app's light/dark mode instead of assuming a
+/// black backdrop with white text. The Material desktop header scopes the same
+/// scheme to its artwork and details (see [desktopDetailHeaderSlivers]).
+class AlbumDetailHeader extends StatelessWidget {
+  const AlbumDetailHeader({
+    super.key,
+    required this.title,
+    required this.expandedHeight,
+    required this.showTitleInAppBar,
+    this.showTitleListenable,
+    required this.background,
+    this.paletteSource,
+    this.blurAndScrimBackground = true,
+    this.coverBuilder,
+    this.coverShadow = true,
+    this.subtitle,
+    this.meta,
+    this.actions,
+    this.appBarActions,
+    this.appBarTitle,
+    this.leading,
+    this.backgroundColor,
+    this.immersive = false,
+    this.squareArtwork = true,
+    this.moreMenu,
+    this.desktopCompactArtworkSize,
+    this.desktopDescription,
+  });
+
+  /// Mornye on a computer: a smaller header with the cover at this side.
+  final double? desktopCompactArtworkSize;
+
+  /// Mornye on a computer: notes over the actions, as an album's.
+  final Widget? desktopDescription;
+
+  /// Desktop only: page actions behind a "More" button in the toolbar.
+  final List<List<ContextMenuAction>> Function()? moreMenu;
+
+  final String title;
+  final double expandedHeight;
+  final bool showTitleInAppBar;
+
+  /// Replaces [showTitleInAppBar] when set; see [headerToolbarTitle].
+  final ValueListenable<bool>? showTitleListenable;
+
+  /// Full-bleed background content (cover image, motion banner, placeholder).
+  final Widget background;
+
+  /// Cover URL or local path the header palette is derived from. Null keeps the
+  /// app's own colour scheme.
+  final String? paletteSource;
+
+  /// Blur the background and dim it 35%; disable for motion banners and
+  /// placeholder backgrounds.
+  final bool blurAndScrimBackground;
+
+  /// Builds the centered square cover for the given side length; null hides
+  /// the cover block (the header wraps it in the shared shadow + rounding).
+  final Widget Function(BuildContext context, double coverSize)? coverBuilder;
+
+  /// Whether the Material phone cover casts its shadow. A loading screen
+  /// turns it off: its cover is a flat placeholder, and a picture that has
+  /// not arrived would leave the shadow alone on the page as a grey blur.
+  final bool coverShadow;
+
+  /// Artist line under the title (plain text or a clickable artist widget).
+  final Widget? subtitle;
+
+  /// "•"-joined meta row under the subtitle.
+  final Widget? meta;
+
+  /// Action row (play/shuffle, download-all, ...) under the meta row.
+  final Widget? actions;
+
+  /// Extra toolbar actions (top-right).
+  final List<Widget>? appBarActions;
+
+  /// Toolbar title when it should differ from [title] (e.g. a selection
+  /// count); defaults to [title].
+  final String? appBarTitle;
+
+  /// Replaces the default circular back button.
+  final Widget? leading;
+
+  final Color? backgroundColor;
+  final bool immersive;
+
+  /// Ordinary cover art stays 1:1; provider-supplied banners may fill a header.
+  final bool squareArtwork;
+
+  /// Shrinks long titles so up to three lines fit the header.
+  double _titleFontSize() {
+    final length = title.trim().length;
+    if (length > 45) return 18;
+    if (length > 30) return 21;
+    return 24;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (isDesktopPlatform ||
+        (context.isMornye && (coverBuilder != null || immersive))) {
+      final scheme = Theme.of(context).colorScheme;
+      return HeaderPalette(
+        scheme: scheme,
+        child: Builder(
+          builder: (context) =>
+              SliverMainAxisGroup(slivers: buildSlivers(context)),
+        ),
+      );
+    }
+    return CoverPaletteBuilder(
+      imageSource: paletteSource,
+      builder: (context, headerScheme) => _buildAppBar(context, headerScheme),
+    );
+  }
+
+  /// Keep the toolbar at the collection scroll-view level so it stays pinned
+  /// after the dynamically sized artwork and metadata have scrolled away.
+  List<Widget> buildSlivers(BuildContext context) {
+    if (isDesktopPlatform) return _buildDesktopSlivers(context);
+    if (!context.isMornye || (coverBuilder == null && !immersive)) {
+      return [this];
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final edgeInset = detailHeaderEdgeInset(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    // On a phone the artwork spans the width, however wide the phone or
+    // small its Interface size; only tablets cap it. Landscape screens are
+    // short: the artwork also yields to the height so the title and actions
+    // stay on the first screen.
+    final artworkSize = math.min(
+      screenSize.shortestSide >= 600
+          ? screenSize.width.clamp(0.0, 440.0)
+          : screenSize.width,
+      math.max(240.0, screenSize.height * 0.55),
+    );
+    final details = _buildMornyeDetails(context);
+    // Built once, so toolbar rebuilds keep the same glass button element.
+    final back = Padding(
+      padding: EdgeInsetsDirectional.only(start: edgeInset),
+      child: MornyeBarAnchor(
+        child:
+            leading ??
+            HeaderCircleButton(
+              icon: CupertinoIcons.back,
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: () => Navigator.pop(context),
+            ),
+      ),
+    );
+    // The title dissolves in on the effects spring, and with reduced motion
+    // as well.
+    final titleFade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 180), Curves.linear),
+    );
+    Widget toolbar({bool collapsed = true}) => SliverAppBar(
+      pinned: true,
+      backgroundColor: collapsed ? scheme.surface : Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      title: headerToolbarTitle(
+        showTitleListenable,
+        showTitleInAppBar,
+        (showTitle) => AnimatedOpacity(
+          opacity: showTitle || appBarTitle != null || (immersive && collapsed)
+              ? 1
+              : 0,
+          duration: titleFade.duration,
+          curve: titleFade.curve,
+          child: Text(
+            appBarTitle ?? title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+      leadingWidth: kToolbarHeight + edgeInset,
+      leading: back,
+      actionsPadding: EdgeInsetsDirectional.only(end: edgeInset),
+      actions: appBarActions,
+    );
+    if (immersive) {
+      final detailsTop = (artworkSize - 20).clamp(0.0, double.infinity);
+      final artwork = Stack(
+        fit: StackFit.expand,
+        children: [
+          background,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.48, 1],
+                colors: [
+                  Colors.black.withValues(alpha: 0.12),
+                  scheme.surface.withValues(alpha: 0),
+                  scheme.surface,
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+      return [
+        // The toolbar paints above the header without reserving a second
+        // status-bar inset. Metadata still has its natural, scrollable height.
+        Builder(
+          builder: (context) {
+            final toolbarHeight =
+                kToolbarHeight + MediaQuery.paddingOf(context).top;
+            final collapseOffset = detailsTop - toolbarHeight;
+            return SliverLayoutInfoBuilder(
+              select: (constraints) =>
+                  constraints.scrollOffset >= collapseOffset,
+              builder: (context, collapsed) =>
+                  _AlbumOverlayToolbar(child: toolbar(collapsed: collapsed)),
+            );
+          },
+        ),
+        SliverToBoxAdapter(
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned.fill(
+                child: squareArtwork
+                    ? Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox.square(
+                          dimension: artworkSize,
+                          child: _AlbumStretchArtwork(child: artwork),
+                        ),
+                      )
+                    : _AlbumStretchArtwork(child: artwork),
+              ),
+              Column(
+                children: [
+                  SizedBox(height: detailsTop),
+                  details,
+                ],
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    return [
+      Builder(builder: (_) => toolbar()),
+      SliverToBoxAdapter(child: details),
+    ];
+  }
+
+  List<Widget> _buildDesktopSlivers(BuildContext context) =>
+      desktopDetailHeaderSlivers(
+        context,
+        title: title,
+        artwork: (context, size) =>
+            coverBuilder?.call(context, size) ?? background,
+        paletteSource: paletteSource,
+        subtitle: subtitle,
+        meta: meta,
+        description: desktopDescription,
+        actions: actions,
+        appBarActions: appBarActions,
+        moreMenu: moreMenu,
+        appBarTitle: appBarTitle,
+        leading: leading,
+        backgroundColor: backgroundColor,
+        compactArtworkSize: desktopCompactArtworkSize,
+      );
+
+  // A centered cover's details sit as tight as the platform's and close with
+  // a line over the first song.
+  Widget _buildMornyeDetails(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      20,
+      immersive ? 0 : 12,
+      20,
+      immersive ? 28 : 0,
+    ),
+    child: Column(
+      children: [
+        if (!immersive)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: mornyeCenteredCoverSize(MediaQuery.widthOf(context)),
+            ),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 20,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        coverBuilder!(context, constraints.maxWidth),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (!immersive) const SizedBox(height: 20),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (subtitle != null) ...[
+          SizedBox(height: immersive ? 5 : 1),
+          subtitle!,
+        ],
+        if (meta != null) ...[if (immersive) const SizedBox(height: 5), meta!],
+        if (actions != null) ...[
+          SizedBox(height: immersive ? 16 : 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: actions!,
+          ),
+        ],
+        if (!immersive) ...[
+          const SizedBox(height: 23),
+          Divider(
+            height: 1,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.16),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _buildAppBar(BuildContext context, ColorScheme headerScheme) {
+    final tokens = context.tokens;
+    final plainArtworkHeader = context.isMornye && coverBuilder != null;
+    // Material: the list below comes forward as a sheet over the backdrop.
+    final sheetEdge = context.isMornye ? 0.0 : materialHeaderSheetEdge;
+    final contentBottom = sheetEdge == 0 ? 40.0 : sheetEdge + 24;
+    final sheetColor = Theme.of(context).colorScheme.surface;
+    // iOS does not add horizontal safe-area padding in portrait. Give toolbar
+    // controls and header content an explicit inset so circular actions do not
+    // sit against the glass edge on either iPhone or iPad. Android uses a
+    // smaller inset for the same reason.
+    final iosEdgeInset = detailHeaderEdgeInset(context);
+    // Scrim and gradient are drawn from the palette surface instead of black,
+    // so a light theme gets a light header with dark text and a dark theme
+    // keeps the familiar dark treatment — both tinted by the artwork.
+    final scrimColor = headerScheme.surface;
+    final onHeader = headerScheme.onSurface;
+    final expressive = materialExpressiveEnabled(context);
+    final fallbackMotion = AppMotionSpec(tokens.motionFast, Curves.linear);
+    final titleSlide = AppMotion.spatial(context, fallbackMotion);
+    final titleFade = AppMotion.effects(context, fallbackMotion);
+    Widget toolbarTitle(bool showTitle) {
+      final fading = AnimatedOpacity(
+        duration: titleFade.duration,
+        curve: titleFade.curve,
+        opacity: showTitle ? 1.0 : 0.0,
+        child: Text(
+          appBarTitle ?? title,
+          style: TextStyle(
+            color: onHeader,
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+      if (!expressive) return fading;
+      return AnimatedSlide(
+        duration: titleSlide.duration,
+        curve: titleSlide.curve,
+        offset: showTitle ? Offset.zero : const Offset(0, 0.6),
+        child: fading,
+      );
+    }
+
+    return SliverAppBar(
+      expandedHeight: expandedHeight,
+      pinned: true,
+      stretch: true,
+      backgroundColor: backgroundColor ?? headerScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      title: headerToolbarTitle(
+        showTitleListenable,
+        showTitleInAppBar,
+        toolbarTitle,
+      ),
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          final collapseRatio =
+              (constraints.maxHeight - kToolbarHeight) /
+              (expandedHeight - kToolbarHeight);
+          final showContent = collapseRatio > 0.3;
+          // Expressive headers shrink and fade the hero content with the
+          // scroll instead of hiding it at one threshold.
+          final contentProgress = Curves.easeOut.transform(
+            ((collapseRatio - 0.3) / 0.5).clamp(0.0, 1.0),
+          );
+          final toolbarBottom =
+              MediaQuery.paddingOf(context).top + kToolbarHeight;
+          final detailsHeight =
+              contentBottom +
+              20 +
+              58 +
+              (subtitle == null ? 0 : 28) +
+              (meta == null ? 0 : 34) +
+              (actions == null ? 0 : 64);
+          final coverSize = math.min(
+            (constraints.maxWidth * 0.5).clamp(150.0, 210.0),
+            math.max(96.0, expandedHeight - toolbarBottom - detailsHeight),
+          );
+          final content = _AlbumHeaderBody(
+            coverBuilder: coverBuilder,
+            coverSize: coverSize,
+            coverShadow: coverShadow,
+            plainArtworkHeader: plainArtworkHeader,
+            shadowColor: headerScheme.shadow,
+            title: title,
+            titleColor: onHeader,
+            titleFontSize: _titleFontSize(),
+            subtitle: subtitle,
+            meta: meta,
+            actions: actions,
+          );
+
+          // The sheet's rounded top edge covers the backdrop's end and
+          // flattens as the header docks under the toolbar.
+          final rise =
+              (constraints.maxHeight -
+                      MediaQuery.paddingOf(context).top -
+                      kToolbarHeight)
+                  .clamp(0.0, sheetEdge);
+          final sheet = Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: rise,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                key: const ValueKey('header-sheet-edge'),
+                decoration: BoxDecoration(
+                  color: sheetColor,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(rise),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final bar = FlexibleSpaceBar(
+            collapseMode: CollapseMode.pin,
+            background: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (plainArtworkHeader)
+                  ColoredBox(color: headerScheme.surface)
+                else if (blurAndScrimBackground)
+                  SettledBlur(sigma: 32, child: background)
+                else if (coverBuilder != null)
+                  // A placeholder's icon would show past the cover block,
+                  // which already carries it.
+                  ColoredBox(color: headerScheme.surfaceContainerHighest)
+                else
+                  background,
+                if (!plainArtworkHeader && blurAndScrimBackground)
+                  ColoredBox(color: scrimColor.withValues(alpha: 0.4)),
+                if (!plainArtworkHeader)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: expandedHeight * 0.65,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            scrimColor.withValues(alpha: 0),
+                            scrimColor.withValues(alpha: 0.92),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 20 + iosEdgeInset,
+                  right: 20 + iosEdgeInset,
+                  bottom: contentBottom,
+                  child: expressive
+                      ? IgnorePointer(
+                          ignoring: contentProgress == 0,
+                          child: Opacity(
+                            opacity: contentProgress,
+                            child: Transform.scale(
+                              scale: 0.9 + 0.1 * contentProgress,
+                              alignment: Alignment.bottomCenter,
+                              // Picture-scale during header collapse so text
+                              // glyphs are not re-rasterized on every frame.
+                              filterQuality:
+                                  contentProgress > 0 && contentProgress < 1
+                                  ? FilterQuality.low
+                                  : null,
+                              child: content,
+                            ),
+                          ),
+                        )
+                      : AnimatedOpacity(
+                          duration: titleFade.duration,
+                          curve: titleFade.curve,
+                          opacity: showContent ? 1.0 : 0.0,
+                          child: content,
+                        ),
+                ),
+              ],
+            ),
+            stretchModes: const [StretchMode.zoomBackground],
+          );
+          // One Stack either way, so docking keeps the bar's subtree.
+          return Stack(
+            fit: StackFit.expand,
+            children: [bar, if (rise > 0) sheet],
+          );
+        },
+      ),
+      leadingWidth: kToolbarHeight + iosEdgeInset,
+      leading: Padding(
+        padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
+        child:
+            leading ??
+            // Centered so the tight leading slot cannot stretch the circle.
+            Center(
+              child: AppIconButton.filledTonal(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: AppIcon(
+                  context.isMornye ? Icons.chevron_left : Icons.arrow_back,
+                ),
+                style: IconButton.styleFrom(
+                  minimumSize: Size.square(tokens.minTouchTarget),
+                  backgroundColor: headerScheme.surfaceContainerHigh.withValues(
+                    alpha: 0.75,
+                  ),
+                  foregroundColor: headerScheme.onSurfaceVariant,
+                ),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
+      ),
+      actionsPadding: EdgeInsetsDirectional.only(end: iosEdgeInset),
+      actions: appBarActions,
+    );
+  }
+}
+
+/// Caches the header body widget across vertical scroll ticks so collapsing
+/// [LayoutBuilder] rebuilds do not reconstruct cover artwork and metadata.
+class _AlbumHeaderBody extends StatefulWidget {
+  const _AlbumHeaderBody({
+    required this.coverBuilder,
+    required this.coverSize,
+    required this.coverShadow,
+    required this.plainArtworkHeader,
+    required this.shadowColor,
+    required this.title,
+    required this.titleColor,
+    required this.titleFontSize,
+    required this.subtitle,
+    required this.meta,
+    required this.actions,
+  });
+
+  final Widget Function(BuildContext context, double coverSize)? coverBuilder;
+  final double coverSize;
+  final bool coverShadow;
+  final bool plainArtworkHeader;
+  final Color shadowColor;
+  final String title;
+  final Color titleColor;
+  final double titleFontSize;
+  final Widget? subtitle;
+  final Widget? meta;
+  final Widget? actions;
+
+  @override
+  State<_AlbumHeaderBody> createState() => _AlbumHeaderBodyState();
+}
+
+class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
+  Widget? _cached;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cached = null;
+  }
+
+  @override
+  void didUpdateWidget(_AlbumHeaderBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coverBuilder != widget.coverBuilder ||
+        oldWidget.coverSize != widget.coverSize ||
+        oldWidget.coverShadow != widget.coverShadow ||
+        oldWidget.plainArtworkHeader != widget.plainArtworkHeader ||
+        oldWidget.shadowColor != widget.shadowColor ||
+        oldWidget.title != widget.title ||
+        oldWidget.titleColor != widget.titleColor ||
+        oldWidget.titleFontSize != widget.titleFontSize ||
+        oldWidget.subtitle != widget.subtitle ||
+        oldWidget.meta != widget.meta ||
+        oldWidget.actions != widget.actions) {
+      _cached = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cached = _cached;
+    if (cached != null) return cached;
+    final tokens = context.tokens;
+    // Material uses the expressive extra-large corner.
+    final coverRadius = context.isMornye ? tokens.radiusControl : 28.0;
+    final built = Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.coverBuilder != null) ...[
+          Container(
+            width: widget.coverSize,
+            height: widget.coverSize,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(
+                widget.plainArtworkHeader ? tokens.radiusCover : coverRadius,
+              ),
+              boxShadow: [
+                if (widget.coverShadow)
+                  BoxShadow(
+                    color: widget.shadowColor.withValues(alpha: 0.45),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(coverRadius),
+              child: widget.coverBuilder!(context, widget.coverSize),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+        Text(
+          widget.title,
+          style: TextStyle(
+            color: widget.titleColor,
+            fontSize: widget.titleFontSize,
+            fontWeight: FontWeight.bold,
+            height: 1.2,
+          ),
+          textAlign: TextAlign.center,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (widget.subtitle != null) ...[
+          const SizedBox(height: 6),
+          widget.subtitle!,
+        ],
+        if (widget.meta != null) ...[const SizedBox(height: 12), widget.meta!],
+        if (widget.actions != null) ...[
+          const SizedBox(height: 16),
+          // A tablet's width would stretch Play across the whole page.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: widget.actions!,
+          ),
+        ],
+      ],
+    );
+    _cached = built;
+    return built;
+  }
+}
+
+/// Marks header buttons grouped in one glass capsule, where they drop their
+/// own glass circle.
+class HeaderActionGroup extends InheritedWidget {
+  const HeaderActionGroup({super.key, this.extent, required super.child});
+
+  /// The capsule's height when it is not the default, which its buttons
+  /// take as theirs.
+  final double? extent;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeaderActionGroup>() != null;
+
+  static double? extentOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeaderActionGroup>()?.extent;
+
+  @override
+  bool updateShouldNotify(HeaderActionGroup oldWidget) =>
+      extent != oldWidget.extent;
+}
+
+/// Mornye page actions grouped in one glass capsule.
+class MornyeActionCapsule extends ConsumerWidget {
+  const MornyeActionCapsule({
+    super.key,
+    this.extent,
+    this.inset = 2,
+    required this.children,
+  });
+
+  /// The capsule's height; null keeps 44, level with the round back button.
+  final double? extent;
+
+  /// Room at the capsule's ends; none keeps a single control round.
+  final double inset;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Level with the round back button beside it.
+    final radius = (extent ?? 44) / 2;
+    return Center(
+      widthFactor: 1,
+      // Stays put while its page slides, as the system's bar does.
+      child: MornyeBarAnchor(
+        // On a computer only the button under the pointer lights, at once.
+        child: MornyeGlassPress(
+          radius: radius,
+          enabled: !isDesktopPlatform,
+          child: MornyeGlass.navigation(
+            radius: radius,
+            tintColor: dark ? Colors.black : Colors.white,
+            tintOpacity: dark ? 0.45 : 0.55,
+            blurEnabled: ref.watch(mornyeBlurEnabledProvider),
+            child: HeaderActionGroup(
+              extent: extent,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The capsule is not round, so a button's menu has no
+                    // round drop: it presses the glyph back instead.
+                    for (final child in children)
+                      MornyeMenuReturn(child: child),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AlbumStretchArtwork extends SingleChildRenderObjectWidget {
+  _AlbumStretchArtwork({required Widget child})
+    : super(child: RepaintBoundary(child: child));
+
+  ScrollPosition? _positionOf(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? null
+      : Scrollable.maybeOf(context)?.position;
+
+  @override
+  _RenderAlbumStretchArtwork createRenderObject(BuildContext context) =>
+      _RenderAlbumStretchArtwork(_positionOf(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlbumStretchArtwork renderObject,
+  ) => renderObject.position = _positionOf(context);
+}
+
+class _RenderAlbumStretchArtwork extends RenderTransform {
+  _RenderAlbumStretchArtwork(this._position)
+    : super(transform: Matrix4.identity(), alignment: Alignment.topCenter);
+
+  ScrollPosition? _position;
+  double _height = 0;
+  double _overscroll = 0;
+  double _scale = 1;
+
+  set position(ScrollPosition? value) {
+    if (identical(value, _position)) return;
+    if (attached) _position?.removeListener(_updateStretch);
+    _position = value;
+    if (attached) _position?.addListener(_updateStretch);
+    _updateStretch();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _position?.addListener(_updateStretch);
+    _updateStretch();
+  }
+
+  @override
+  void detach() {
+    _position?.removeListener(_updateStretch);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _height = size.height;
+    _updateStretch();
+  }
+
+  void _updateStretch() {
+    final position = _position;
+    final pull = position != null && position.hasContentDimensions
+        ? math.max(0.0, position.minScrollExtent - position.pixels)
+        : 0.0;
+    final scale = _height > 0 ? 1 + pull / _height : 1.0;
+    if (pull == _overscroll && scale == _scale) return;
+    _overscroll = pull;
+    _scale = scale;
+    // The viewport moves the details down during a pull. Anchor the painted
+    // image to its top edge without rebuilding or laying out the cover.
+    transform = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(0, -pull, 0);
+    filterQuality = pull > 0 ? FilterQuality.low : null;
+  }
+}
+
+/// Builds a collapsing toolbar title with [showTitle], or with [listenable]'s
+/// value when one is given, so crossing the threshold rebuilds only the title.
+Widget headerToolbarTitle(
+  ValueListenable<bool>? listenable,
+  bool showTitle,
+  Widget Function(bool showTitle) builder,
+) => listenable == null
+    ? builder(showTitle)
+    : ValueListenableBuilder<bool>(
+        valueListenable: listenable,
+        builder: (_, showTitle, _) => builder(showTitle),
+      );
+
+/// Keeps the pinned toolbar above the artwork without shifting the artwork or
+/// metadata down by the toolbar's safe-area height.
+class _AlbumOverlayToolbar extends SingleChildRenderObjectWidget {
+  const _AlbumOverlayToolbar({required super.child});
+
+  @override
+  RenderProxySliver createRenderObject(BuildContext context) =>
+      _RenderAlbumOverlayToolbar();
+}
+
+class _RenderAlbumOverlayToolbar extends RenderProxySliver {
+  @override
+  void performLayout() {
+    super.performLayout();
+    final childGeometry = geometry!;
+    if (childGeometry.scrollOffsetCorrection != null) return;
+    geometry = childGeometry.copyWith(
+      scrollExtent: 0,
+      layoutExtent: 0,
+      cacheExtent: 0,
+    );
+  }
+}
+
+/// Primary "play" pill + shuffle circle used by the local and downloaded album
+/// headers. Colours follow the [HeaderPalette].
+class AlbumPlayActions extends StatelessWidget {
+  const AlbumPlayActions({
+    super.key,
+    required this.playLabel,
+    required this.shuffleTooltip,
+    required this.onPlay,
+    required this.onShuffle,
+    this.showShuffle = true,
+    this.isPlaying = false,
+    this.onAddToPlaylist,
+    this.onDownload,
+  });
+
+  final String playLabel;
+  final String shuffleTooltip;
+  final VoidCallback onPlay;
+  final VoidCallback onShuffle;
+
+  /// Off while another app plays the music: it takes one song at a time.
+  final bool showShuffle;
+  final bool isPlaying;
+
+  /// Mornye and desktop: a round "+" after Play that adds the songs to a
+  /// playlist.
+  final VoidCallback? onAddToPlaylist;
+  final VoidCallback? onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final scheme = HeaderPalette.of(context);
+    if (isDesktopPlatform) return _buildDesktop(context, scheme);
+    if (context.isMornye) {
+      // The reference phone's row: round buttons either side of a 160 pt
+      // Play capsule.
+      Widget round(IconData icon, String tooltip, VoidCallback onPressed) =>
+          HeaderCircleButton(
+            icon: icon,
+            tooltip: tooltip,
+            tonal: true,
+            buttonSize: 48,
+            iconColor: scheme.onSurface,
+            onPressed: onPressed,
+          );
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 14,
+        children: [
+          if (onDownload != null)
+            round(
+              Icons.download_for_offline_outlined,
+              context.l10n.offlineSave,
+              onDownload!,
+            ),
+          if (showShuffle)
+            round(CupertinoIcons.shuffle, shuffleTooltip, onShuffle),
+          Flexible(
+            child: SizedBox(
+              width: 160,
+              child: HeaderFilledButton(
+                icon: isPlaying
+                    ? CupertinoIcons.pause_fill
+                    : CupertinoIcons.play_fill,
+                label: playLabel,
+                onPressed: onPlay,
+              ),
+            ),
+          ),
+          if (onAddToPlaylist != null)
+            round(
+              CupertinoIcons.add,
+              context.l10n.tooltipAddToPlaylist,
+              onAddToPlaylist!,
+            ),
+        ],
+      );
+    }
+    return ExpressiveButtonGroup(
+      flexible: {onDownload == null ? 0 : 1},
+      spacing: tokens.gapMd,
+      slotWidth: tokens.minTouchTarget,
+      children: [
+        if (onDownload != null)
+          HeaderCircleButton(
+            icon: Icons.download_for_offline_outlined,
+            tooltip: context.l10n.offlineSave,
+            onPressed: onDownload,
+          ),
+        ExpressiveButton(
+          onPressed: onPlay,
+          icon: AppIcon(isPlaying ? Icons.pause : Icons.play_arrow, size: 20),
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
+            minimumSize: Size(0, tokens.minTouchTarget),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(playLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        if (showShuffle)
+          ExpressiveIconButton(
+            tooltip: shuffleTooltip,
+            onPressed: onShuffle,
+            icon: const AppIcon(Icons.shuffle),
+            size: tokens.minTouchTarget,
+            backgroundColor: scheme.secondaryContainer,
+            foregroundColor: scheme.onSecondaryContainer,
+          ),
+      ],
+    );
+  }
+
+  /// Shuffle, Play and "+" at their own widths along the artwork's bottom
+  /// edge: shuffle, the high-contrast Play capsule, then download and "+" as
+  /// round buttons in Mornye; a filled Play button with tonal icon buttons
+  /// in Material.
+  Widget _buildDesktop(BuildContext context, ColorScheme scheme) {
+    final addLabel = context.l10n.collectionAddToPlaylist;
+    if (context.isMornye) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          if (showShuffle)
+            HeaderCircleButton(
+              icon: CupertinoIcons.shuffle,
+              tooltip: shuffleTooltip,
+              tonal: true,
+              onPressed: onShuffle,
+            ),
+          _MornyeHeaderButton(
+            icon: isPlaying
+                ? CupertinoIcons.pause_fill
+                : CupertinoIcons.play_fill,
+            label: playLabel,
+            onPressed: onPlay,
+            prominent: true,
+          ),
+          if (onDownload != null)
+            HeaderCircleButton(
+              icon: Icons.download_for_offline_outlined,
+              tooltip: context.l10n.offlineSave,
+              tonal: true,
+              onPressed: onDownload,
+            ),
+          if (onAddToPlaylist != null)
+            HeaderCircleButton(
+              icon: CupertinoIcons.add,
+              tooltip: addLabel,
+              tonal: true,
+              onPressed: onAddToPlaylist,
+            ),
+        ],
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (onDownload != null)
+          HeaderCircleButton(
+            icon: Icons.download_for_offline_outlined,
+            tooltip: context.l10n.offlineSave,
+            onPressed: onDownload,
+          ),
+        FilledButton.icon(
+          onPressed: onPlay,
+          icon: AppIcon(isPlaying ? Icons.pause : Icons.play_arrow, size: 20),
+          label: Text(playLabel),
+          // As tall as the 40dp icon buttons beside it, whatever the theme's
+          // button height and the desktop's compact density say.
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(112, 40),
+            fixedSize: const Size.fromHeight(40),
+            visualDensity: VisualDensity.standard,
+          ),
+        ),
+        if (showShuffle)
+          IconButton.filledTonal(
+            tooltip: shuffleTooltip,
+            onPressed: onShuffle,
+            icon: const AppIcon(Icons.shuffle),
+          ),
+        if (onAddToPlaylist != null)
+          IconButton.filledTonal(
+            tooltip: addLabel,
+            onPressed: onAddToPlaylist,
+            icon: const AppIcon(Icons.playlist_add),
+          ),
+      ],
+    );
+  }
+}
+
+/// Primary action pill in a detail header (download all, play all). Reads its
+/// colours from [HeaderPalette] so it works on light and dark headers alike.
+class HeaderFilledButton extends StatelessWidget {
+  const HeaderFilledButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.tonal = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final scheme = HeaderPalette.of(context);
+    if (context.isMornye) {
+      return _MornyeHeaderButton(
+        icon: mornyeIconFor(icon),
+        label: label,
+        onPressed: onPressed,
+        prominent: !tonal,
+      );
+    }
+    return ExpressiveButton(
+      onPressed: onPressed,
+      icon: AppIcon(icon, size: 18),
+      style: FilledButton.styleFrom(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        disabledBackgroundColor: scheme.primary.withValues(alpha: 0.4),
+        disabledForegroundColor: scheme.onPrimary.withValues(alpha: 0.7),
+        minimumSize: Size(0, tokens.minTouchTarget),
+        shape: const StadiumBorder(),
+      ),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+}
+
+/// Builds a [CupertinoButton] child with whether a press is on it, using the
+/// button's own reach: a press slid farther off stops counting.
+class _PressedBuilder extends StatefulWidget {
+  const _PressedBuilder({required this.builder});
+
+  final Widget Function(bool pressed) builder;
+
+  @override
+  State<_PressedBuilder> createState() => _PressedBuilderState();
+}
+
+class _PressedBuilderState extends State<_PressedBuilder> {
+  bool _pressed = false;
+
+  void _set(bool pressed) {
+    if (pressed != _pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) => _set(event.buttons == kPrimaryButton),
+    onPointerMove: (event) {
+      final size = context.size;
+      if (size == null || event.buttons != kPrimaryButton) return;
+      final reach = (Offset.zero & size).inflate(CupertinoButton.tapMoveSlop());
+      _set(reach.contains(event.localPosition));
+    },
+    onPointerUp: (_) => _set(false),
+    onPointerCancel: (_) => _set(false),
+    child: widget.builder(_pressed),
+  );
+}
+
+/// As in the reference app, the pointer lights a desktop circle a step in one
+/// frame and a press keeps that look, with no swell or fade.
+ButtonStyle _desktopCircleHover(ColorScheme scheme) => ButtonStyle(
+  animationDuration: Duration.zero,
+  splashFactory: NoSplash.splashFactory,
+  overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+  backgroundColor: WidgetStateProperty.resolveWith(
+    (states) =>
+        states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.pressed)
+        ? scheme.onSurface.withValues(alpha: 0.105)
+        : Colors.transparent,
+  ),
+);
+
+/// Circular header icon button (add-to-playlist, love-all, ...). Sized to the
+/// minimum touch target and tinted from the [HeaderPalette].
+class HeaderCircleButton extends ConsumerWidget {
+  const HeaderCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.iconColor,
+    this.tonal = false,
+    this.glassTintColor,
+    this.glassTintOpacity,
+    this.buttonSize,
+    this.iconSize = 22,
+    this.selected,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  /// Overrides the palette foreground, e.g. to mark an active "loved" state.
+  final Color? iconColor;
+
+  /// Makes the Material button a toggle: it morphs its shape on the
+  /// expressive toggle springs and crossfades a changed [icon]. Null keeps
+  /// a plain action. Mornye ignores it.
+  final bool? selected;
+
+  /// Uses the same translucent fill as the local album's Play/Shuffle pills.
+  final bool tonal;
+
+  /// Optional tint for controls floating over artwork-colored surfaces.
+  final Color? glassTintColor;
+  final double? glassTintOpacity;
+  final double? buttonSize;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final scheme = HeaderPalette.of(context);
+    // Desktop headers use pointer-sized controls.
+    final desktop = isDesktopPlatform;
+    // Tonal circles stay level with the action pills beside them.
+    final toolbarGlass = context.isMornye && !tonal;
+    final buttonSize =
+        this.buttonSize ??
+        (desktop ? (context.isMornye ? (tonal ? 36.0 : 44.0) : 40.0) : null);
+    final iconSize = desktop && this.iconSize == 22 && !toolbarGlass
+        ? 18.0
+        : this.iconSize;
+    if (context.isMornye && HeaderActionGroup.of(context)) {
+      // A shorter capsule sizes its buttons and glyphs to match.
+      final extent = HeaderActionGroup.extentOf(context);
+      return IconButton(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        icon: AppIcon(
+          mornyeIconFor(icon),
+          size: extent != null && this.iconSize == 22 ? 18 : iconSize,
+        ),
+        style: (desktop ? _desktopCircleHover(scheme) : const ButtonStyle())
+            .merge(
+              IconButton.styleFrom(
+                // Pointer controls use a compact width within the shared
+                // capsule.
+                minimumSize: extent != null
+                    ? Size.square(extent)
+                    : desktop
+                    ? Size(42, buttonSize ?? 44)
+                    : Size.square(buttonSize ?? 44),
+                padding: desktop ? EdgeInsets.zero : null,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: iconColor ?? scheme.onSurface,
+              ),
+            ),
+      );
+    }
+    if (context.isMornye) {
+      if (tonal) {
+        final dark = scheme.brightness == Brightness.dark;
+        // On a dark desktop page a press lights the fill (42 to 60 on a 30
+        // page, as measured) instead of dimming the button.
+        final lightOnPress = desktop && dark && onPressed != null;
+        Widget circle(bool pressed) => CupertinoButton(
+          padding: EdgeInsets.zero,
+          minimumSize: Size.square(buttonSize ?? 44),
+          borderRadius: BorderRadius.circular((buttonSize ?? 48) / 2),
+          pressedOpacity: lightOnPress ? 1 : 0.4,
+          // Desktop circles take a monochrome glyph; in the dark theme their
+          // fill lands on the reference app's (50 on a 34 page).
+          color: scheme.onSurface.withValues(
+            alpha: dark ? (desktop ? (pressed ? 0.16 : 0.075) : 0.10) : 0.06,
+          ),
+          onPressed: onPressed,
+          child: AppIcon(
+            mornyeIconFor(icon),
+            size: iconSize,
+            color: onPressed == null
+                ? scheme.onSurfaceVariant
+                : iconColor ?? (desktop ? scheme.onSurface : scheme.primary),
+          ),
+        );
+        final button = lightOnPress
+            ? _PressedBuilder(builder: circle)
+            : circle(false);
+        return Tooltip(
+          message: tooltip,
+          child: SizedBox.square(
+            dimension: buttonSize ?? 44,
+            // The reference app's circle does not change under the pointer.
+            child: MornyeGlassPress(
+              radius: (buttonSize ?? 44) / 2,
+              enabled: onPressed != null && !desktop,
+              child: desktop
+                  ? DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: ShapeDecoration(
+                        shape: CircleBorder(
+                          side: BorderSide(
+                            color: Colors.black.withValues(
+                              alpha: dark ? 0.35 : 0.08,
+                            ),
+                            width: 0.5,
+                          ),
+                        ),
+                      ),
+                      child: button,
+                    )
+                  : button,
+            ),
+          ),
+        );
+      }
+      final blurEnabled = ref.watch(mornyeBlurEnabledProvider);
+      var style = IconButton.styleFrom(
+        minimumSize: Size.square(buttonSize ?? 44),
+        // Keep the glass circle at the button's size for the pointer.
+        tapTargetSize: desktop ? MaterialTapTargetSize.shrinkWrap : null,
+        foregroundColor: iconColor ?? scheme.onSurface,
+      );
+      if (desktop) style = _desktopCircleHover(scheme).merge(style);
+      final button = IconButton(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        icon: AppIcon(mornyeIconFor(icon), size: iconSize),
+        style: style,
+      );
+      return Center(
+        widthFactor: 1,
+        child: MornyeGlassPress(
+          radius: (buttonSize ?? 48) / 2,
+          enabled: onPressed != null && !desktop,
+          child: MornyeGlass.navigation(
+            radius: (buttonSize ?? 48) / 2,
+            tintColor:
+                glassTintColor ??
+                (scheme.brightness == Brightness.dark
+                    ? Colors.black
+                    : Colors.white),
+            tintOpacity:
+                glassTintOpacity ??
+                (scheme.brightness == Brightness.dark ? 0.45 : 0.55),
+            blurEnabled: blurEnabled,
+            child: button,
+          ),
+        ),
+      );
+    }
+    final foreground = iconColor ?? scheme.onSurfaceVariant;
+    // A toggle's glyph carries its own colour, so the outgoing one keeps
+    // the old colour while it fades instead of taking the new one.
+    final glyph = AppIcon(
+      icon,
+      key: ValueKey(icon),
+      size: iconSize,
+      color: selected == null
+          ? null
+          : onPressed == null
+          ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)
+          : foreground,
+    );
+    return ExpressiveIconButton(
+      onPressed: onPressed,
+      icon: selected == null
+          ? glyph
+          : AnimatedSwitcher(
+              duration: AppMotion.effectsFast(
+                context,
+                const AppMotionSpec(Duration.zero, Curves.linear),
+              ).duration,
+              child: glyph,
+            ),
+      selected: selected,
+      tooltip: tooltip,
+      size: buttonSize ?? tokens.minTouchTarget,
+      backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+      foregroundColor: foreground,
+    );
+  }
+}
+
+/// The page's More button, opening [groups] below itself.
+class HeaderMoreButton extends StatelessWidget {
+  const HeaderMoreButton({super.key, required this.groups});
+
+  final List<List<ContextMenuAction>> Function() groups;
+
+  @override
+  Widget build(BuildContext context) => CompactMenuPress(
+    onOpen: () => showContextMenu(
+      context,
+      position:
+          contextMenuPositionBelow(context) ??
+          contextMenuOriginOf(context) ??
+          Offset.zero,
+      origin: contextMenuOriginOf(context),
+      // Round while it stands alone; a capsule's buttons are marked plain.
+      roundControl: true,
+      groups: groups(),
+    ),
+    builder: (context, onPressed) => HeaderCircleButton(
+      icon: context.isMornye ? CupertinoIcons.ellipsis : Icons.more_horiz,
+      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+      onPressed: onPressed,
+    ),
+  );
+}
+
+class _MornyeHeaderButton extends StatelessWidget {
+  const _MornyeHeaderButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.prominent = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool prominent;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = HeaderPalette.of(context);
+    // Desktop action pills are compact: the prominent one inverts the page
+    // (white with black content on a dark page), the rest a neutral fill.
+    final desktop = isDesktopPlatform;
+    final filled = prominent && !desktop;
+    final inverse = prominent && desktop;
+    final transport =
+        icon == CupertinoIcons.play_fill || icon == CupertinoIcons.pause_fill;
+    final foreground = onPressed == null
+        ? scheme.onSurfaceVariant
+        : inverse
+        ? scheme.surface
+        : filled
+        ? scheme.onPrimary
+        : scheme.primary;
+    return ConstrainedBox(
+      constraints: desktop
+          ? const BoxConstraints(minHeight: 36, maxHeight: 36, minWidth: 130)
+          : const BoxConstraints(minHeight: 50),
+      // The reference app's desktop pill neither dims nor swells under a
+      // press.
+      child: MornyeGlassPress(
+        radius: desktop ? 18 : 28,
+        enabled: onPressed != null && !desktop,
+        child: CupertinoButton(
+          padding: desktop
+              ? const EdgeInsets.symmetric(horizontal: 18)
+              : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          minimumSize: desktop ? const Size(130, 36) : null,
+          borderRadius: BorderRadius.circular(desktop ? 18 : 28),
+          pressedOpacity: inverse ? 1 : 0.4,
+          // The inverse pill is 95% opaque: 243 on the reference app's dark
+          // page, brighter than its 85% labels.
+          color: inverse
+              ? scheme.onSurface.withValues(alpha: 0.95)
+              : filled
+              ? scheme.primary
+              : scheme.onSurface.withValues(
+                  alpha: scheme.brightness == Brightness.dark ? 0.10 : 0.06,
+                ),
+          onPressed: onPressed,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The inverse pill's triangle is 12 by 13.5 pt, its ink 5 pt
+              // before the label, as measured; other glyphs keep a gap.
+              AppIcon(
+                icon,
+                size: desktop ? (inverse && transport ? 20 : 16) : 20,
+                color: foreground,
+              ),
+              SizedBox(width: desktop ? (inverse && transport ? 0 : 6) : 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: desktop ? 15 : 17,
+                    fontWeight: inverse ? FontWeight.w700 : FontWeight.w600,
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "•"-joined row of [HeaderMetaItem]s shown under the header subtitle
+/// (track count, duration, quality, ...).
+class HeaderMetaRow extends StatelessWidget {
+  const HeaderMetaRow({super.key, required this.items});
+
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = HeaderPalette.of(context);
+    // Mornye desktop joins its details with a middle dot.
+    final dot = isDesktopPlatform && context.isMornye;
+    // No dot is left hanging where the details break onto a second line.
+    return SeparatedWrap(
+      center: !isDesktopPlatform,
+      runSpacing: 4,
+      separator: Padding(
+        padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),
+        child: Text(
+          dot ? '·' : '•',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: dot ? 13 : 12,
+            fontWeight: dot ? FontWeight.w600 : null,
+          ),
+        ),
+      ),
+      items: items,
+    );
+  }
+}
+
+/// The details of a Library album on a Mornye desktop header: genre, release
+/// year and quality, whichever are known.
+HeaderMetaRow libraryAlbumDetailsMeta({
+  String? genre,
+  String? releaseDate,
+  String? quality,
+}) {
+  final year = RegExp(r'\d{4}').firstMatch(releaseDate ?? '')?.group(0);
+  return HeaderMetaRow(
+    items: [
+      if (genre != null && genre.trim().isNotEmpty)
+        HeaderMetaItem(genre.trim()),
+      if (year != null) HeaderMetaItem(year),
+      if (quality != null && quality.isNotEmpty)
+        HeaderMetaItem(quality, icon: Icons.graphic_eq),
+    ],
+  );
+}
+
+/// Single meta label (optional leading icon) for [HeaderMetaRow].
+class HeaderMetaItem extends StatelessWidget {
+  const HeaderMetaItem(this.label, {super.key, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = HeaderPalette.of(context);
+    final desktop = isDesktopPlatform;
+    // A Mornye computer sets the details in 12pt, as the reference.
+    final textStyle = TextStyle(
+      color: context.isMornye || desktop
+          ? scheme.onSurfaceVariant
+          : scheme.onSurface,
+      fontSize: context.isMornye && desktop ? 12 : 13,
+      fontWeight: desktop ? FontWeight.w600 : FontWeight.w500,
+    );
+    if (icon == null) return Text(label, style: textStyle);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppIcon(
+          icon,
+          size: 15,
+          color: desktop ? scheme.onSurfaceVariant : scheme.onSurface,
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: textStyle),
+      ],
+    );
+  }
+}

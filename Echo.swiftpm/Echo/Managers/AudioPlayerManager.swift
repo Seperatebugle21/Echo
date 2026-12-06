@@ -21,6 +21,10 @@ class AudioPlayerManager:
     static let shared =
         AudioPlayerManager()
 
+    /// Called when Echo starts playing; the embedded Mornye uses it to hand
+    /// the audio and Lock Screen controls back to Echo.
+    static var playbackStarted: (() -> Void)?
+
 
     override init() {
 
@@ -187,6 +191,7 @@ class AudioPlayerManager:
         false {
         didSet {
             if isPlaying != oldValue { EchoWidgetSnapshotPublisher.requestUpdate() }
+            if isPlaying && !oldValue { Self.playbackStarted?() }
         }
     }
 
@@ -538,116 +543,76 @@ class AudioPlayerManager:
     // MARK: - Remote Commands
     // ========================================================
 
+    /// Echo's own targets, so they can be removed again: an embedded player
+    /// (Mornye) takes the Lock Screen controls while it plays.
+    @ObservationIgnored private var remoteCommandTargets: [(MPRemoteCommand, Any)] = []
+
     func setupRemoteCommands() {
-        let podcastCommands = MPRemoteCommandCenter.shared()
-        podcastCommands.skipBackwardCommand.preferredIntervals = [15]
-        podcastCommands.skipForwardCommand.preferredIntervals = [30]
-        podcastCommands.skipBackwardCommand.addTarget { [weak self] _ in
+        releaseRemoteCommands()
+        let commands = MPRemoteCommandCenter.shared()
+        func register(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+            remoteCommandTargets.append((command, command.addTarget(handler: handler)))
+        }
+
+        commands.skipBackwardCommand.preferredIntervals = [15]
+        commands.skipForwardCommand.preferredIntervals = [30]
+        register(commands.skipBackwardCommand) { [weak self] _ in
             guard let self, self.isPodcast else { return .commandFailed }
             self.seek(to: self.currentTime - 15)
             return .success
         }
-        podcastCommands.skipForwardCommand.addTarget { [weak self] _ in
+        register(commands.skipForwardCommand) { [weak self] _ in
             guard let self, self.isPodcast else { return .commandFailed }
             self.seek(to: self.currentTime + 30)
             return .success
         }
-
-        let commandCenter =
-            MPRemoteCommandCenter
-                .shared()
-
-
-        commandCenter
-            .playCommand
-            .addTarget {
-                [weak self]
-                _ in
-
-
-                self?.setPlaybackDesired(true)
-
-
-                return .success
+        register(commands.playCommand) { [weak self] _ in
+            self?.setPlaybackDesired(true)
+            return .success
+        }
+        register(commands.pauseCommand) { [weak self] _ in
+            self?.setPlaybackDesired(false)
+            return .success
+        }
+        register(commands.nextTrackCommand) { [weak self] _ in
+            self?.next()
+            return .success
+        }
+        register(commands.previousTrackCommand) { [weak self] _ in
+            self?.previous()
+            return .success
+        }
+        commands.changePlaybackPositionCommand.isEnabled = true
+        register(commands.changePlaybackPositionCommand) { [weak self] event in
+            guard let self, let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
             }
+            self.seek(to: event.positionTime)
+            return .success
+        }
+    }
 
+    /// Removes Echo's Lock Screen command targets while another player owns them.
+    func releaseRemoteCommands() {
+        for (command, target) in remoteCommandTargets {
+            command.removeTarget(target)
+        }
+        remoteCommandTargets.removeAll()
+    }
 
-        commandCenter
-            .pauseCommand
-            .addTarget {
-                [weak self]
-                _ in
-
-
-                self?.setPlaybackDesired(false)
-
-
-                return .success
-            }
-
-
-        commandCenter
-            .nextTrackCommand
-            .addTarget {
-                [weak self]
-                _ in
-
-
-                self?
-                    .next()
-
-
-                return .success
-            }
-
-
-        commandCenter
-            .previousTrackCommand
-            .addTarget {
-                [weak self]
-                _ in
-
-
-                self?
-                    .previous()
-
-
-                return .success
-            }
-
-
-        commandCenter
-            .changePlaybackPositionCommand
-            .isEnabled =
-            true
-
-
-        commandCenter
-            .changePlaybackPositionCommand
-            .addTarget {
-                [weak self]
-                event in
-
-
-                guard
-                    let self,
-
-                    let event =
-                        event as?
-                        MPChangePlaybackPositionCommandEvent
-                else {
-                    return .commandFailed
-                }
-
-
-                self.seek(
-                    to:
-                        event.positionTime
-                )
-
-
-                return .success
-            }
+    /// Takes the Lock Screen controls back, after another player released
+    /// (and possibly disabled) them.
+    func reclaimRemoteCommands() {
+        setupRemoteCommands()
+        let commands = MPRemoteCommandCenter.shared()
+        commands.playCommand.isEnabled = true
+        commands.pauseCommand.isEnabled = true
+        commands.changePlaybackPositionCommand.isEnabled = true
+        commands.skipBackwardCommand.isEnabled = isPodcast
+        commands.skipForwardCommand.isEnabled = isPodcast
+        commands.nextTrackCommand.isEnabled = true
+        commands.previousTrackCommand.isEnabled = !isPodcast
+        if currentSong != nil { updateNowPlaying() }
     }
 
 

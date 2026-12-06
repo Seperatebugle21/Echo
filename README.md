@@ -76,6 +76,14 @@ Access playback through four player widget layouts and a Quick Picks widget base
 
 A Lock Screen launcher provides quick access to Echo. Widgets share playback information and artwork with the app through an App Group.
 
+### Mornye, built in
+
+Echo includes [Mornye](https://github.com/mornyeapp/Mornye) (LGPL-3.0), an extension-driven music app. The button with Mornye's mark at the top of **Fetch**, left of the link button, opens it full screen; the floating chevron returns to Echo and can be dragged out of the way. Mornye keeps playing and downloading after you return to Echo. Whichever player starts last gets the audio and the Lock Screen controls: Echo pauses when Mornye plays, and Mornye stops (keeping its queue) when Echo plays.
+
+Mornye's files stay apart from Echo's, in `Mornye` folders inside Echo's Documents and Application Support. Its Home Screen widget (Mornye Player), its iOS 27 Now Playing extension for Mornye Link, `mornye://` links and audio files opened with Echo go to Mornye too. Mornye's own update check is off: it updates with Echo. Discord presence needs Discord's partner SDK, which Mornye only ships in its own release builds.
+
+The source is in [`Mornye/`](Mornye/ECHO.md): the Flutter module, its Rust backend, and `third_party/mornye_ios_host`, Mornye's iOS app delegate as a plugin. `Scripts/build-mornye.sh` builds it (macOS with Xcode, CocoaPods, Rust and Flutter 3.50.1); then generate the project with `ECHO_WITH_MORNYE=YES xcodegen generate`. Without that variable Echo builds without Mornye, and the button says so.
+
 ## Installation
 
 ### Install an IPA with SideStore

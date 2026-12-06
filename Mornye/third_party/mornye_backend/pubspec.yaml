@@ -1,0 +1,14 @@
+name: mornye_backend
+description: Mornye's Rust backend (UniFFI Swift bindings and static library) for iOS, as a pod Echo's embedded Mornye links.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      ios:
+        ffiPlugin: true

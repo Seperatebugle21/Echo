@@ -1,0 +1,16 @@
+name: mornye_ios_host
+description: Mornye's iOS app delegate as a plugin, so Mornye runs inside Echo as a Flutter module.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  flutter:
+    sdk: flutter
+  mornye_backend:
+    path: ../mornye_backend
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: MornyeIosHostPlugin

@@ -39,10 +39,51 @@ jobs:
 
 
       # ============================================
+      # Mornye (embedded Flutter module + Rust backend)
+      # ============================================
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          # Mornye's Now Playing extension needs the iOS 27 SDK; use the
+          # newest Xcode 27 when the runner has one.
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Set up Flutter for Mornye
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: Mornye/.fvmrc
+          cache: true
+
+      - name: Cache Mornye Rust backend
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            Mornye/rust_backend/target
+          key: mornye-rust-${{ runner.os }}-${{ hashFiles('Mornye/rust_backend/**/*.rs', 'Mornye/rust_backend/**/Cargo.toml', 'Mornye/rust_backend/Cargo.lock', 'Mornye/rust_backend/**/*.toml') }}
+          restore-keys: mornye-rust-${{ runner.os }}-
+
+      - name: Build Mornye frameworks
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+        run: Scripts/build-mornye.sh
+
+
+      # ============================================
       # 2. Generate Xcode project and resolve packages
       # ============================================
 
       - name: Generate project and resolve dependencies
+        env:
+          ECHO_WITH_MORNYE: "YES"
         run: |
 
           # CPython 3.13 for iOS (BeeWare), needed by yt-dlp.
@@ -90,6 +131,38 @@ jobs:
             DEAD_CODE_STRIPPING=NO \
             COPY_PHASE_STRIP=NO \
             STRIP_INSTALLED_PRODUCT=NO
+
+
+      # ============================================
+      # Verify Mornye
+      # ============================================
+
+      - name: Verify embedded Mornye
+        run: |
+          APP_PATH=$(find build/Echo.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          for REQUIRED in \
+            Frameworks/Flutter.framework/Flutter \
+            Frameworks/App.framework/App \
+            Frameworks/App.framework/flutter_assets/AssetManifest.bin \
+            Frameworks/ffmpegkit.framework/ffmpegkit \
+            PlugIns/MornyePlayerWidget.appex/MornyePlayerWidget; do
+            if [ ! -s "$APP_PATH/$REQUIRED" ]; then
+              echo "ERROR: Mornye file missing: $REQUIRED"
+              ls "$APP_PATH/Frameworks" "$APP_PATH/PlugIns" || true
+              exit 1
+            fi
+          done
+          EXECUTABLE="$APP_PATH/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")"
+          # The Rust backend and the host plugin are linked into Echo itself.
+          for SYMBOL in MornyeIosHostPlugin uniffi_; do
+            if ! nm "$EXECUTABLE" 2>/dev/null | grep -q "$SYMBOL"; then
+              echo "ERROR: $SYMBOL is not linked into Echo."
+              exit 1
+            fi
+          done
+          if [ -d "$APP_PATH/Extensions" ]; then ls "$APP_PATH/Extensions"; fi
+          echo "Mornye frameworks:"
+          ls "$APP_PATH/Frameworks"
 
 
       # ============================================

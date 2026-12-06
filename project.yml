@@ -1,5 +1,12 @@
 name: Echo
 
+# Mornye, embedded as a Flutter module. Scripts/build-mornye.sh builds it and
+# writes this spec; generate with ECHO_WITH_MORNYE=YES to include it.
+include:
+  - path: Mornye/build/xcodegen.yml
+    relativePaths: false
+    enable: ${ECHO_WITH_MORNYE}
+
 options:
   minimumXcodeGenVersion: 2.45.4
   deploymentTarget:
