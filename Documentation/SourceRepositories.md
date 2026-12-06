@@ -148,7 +148,7 @@ through an extension when all of these hold:
    also carry `headers`, `format` / `actual_extension` / `container`, `audio_codec`,
    `quality`, `bit_depth` and `sample_rate`. `{success: false, error}` gives the reason.
 2. The extension runtime supports permission-checked `file.downloadSegments`
-   for ordered, ordinary media segments when Extension Developer Mode is enabled.
+   (`downloadSegments@1`) for ordered, ordinary media segments.
    Each segment and redirect must match the extension's declared network hosts.
    This does not provide DRM decryption. `preparedContext@1` passes the original
    search-result JSON and normalized host track metadata into the resolver and
@@ -198,8 +198,8 @@ or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
   supported at the versions listed in the runtime feature table. While
   checking such an extension Echo makes a real test search; only when that fails
   is the extension marked not compatible, with the extension's own error.
-- `file.downloadSegments` is implemented for permitted, non-DRM segment URLs
-  and is disabled until Extension Developer Mode is enabled.
+- `file.downloadSegments` is implemented for permitted, non-DRM segment URLs.
+  It only runs for extensions whose downloads are permitted (rule 3 above).
 - `file.transformPatternedBlocks` and `ffmpeg` remain unsupported.
 
 In the Mornye registry this means downloading works only through Jellyfin, from

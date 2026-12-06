@@ -270,16 +270,13 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     ]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 6
+    static let rulesRevision = 7
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
             let parts = feature.split(separator: "@", maxSplits: 1).map(String.init)
             guard parts.count == 2, let requiredVersion = Int(parts[1]),
                   let supportedVersion = supportedRuntimeFeatureVersions[parts[0]] else { return true }
-            if parts[0] == "downloadSegments" && !UserDefaults.standard.bool(forKey: "extensionDeveloperMode") {
-                return true
-            }
             return requiredVersion > supportedVersion
         }
     }

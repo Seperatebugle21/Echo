@@ -442,9 +442,6 @@ final class ExtensionRuntime: @unchecked Sendable {
     /// checked against the extension's declared network permissions.
     private func downloadSegments(_ raw: Any?, to path: String, options: [String: Any]?) -> [String: Any] {
         guard allowsFiles else { return ["success": false, "error": "Downloading is not allowed for this extension in Echo"] }
-        guard UserDefaults.standard.bool(forKey: "extensionDeveloperMode") else {
-            return ["success": false, "error": "Enable Extension Developer Mode in Developer Settings to use experimental segmented downloads"]
-        }
         guard let specs = raw as? [[String: Any]], !specs.isEmpty, specs.count <= 20_000 else {
             return ["success": false, "error": "Segments must be a non-empty array with at most 20000 entries"]
         }
