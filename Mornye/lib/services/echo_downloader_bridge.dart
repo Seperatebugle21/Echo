@@ -589,8 +589,11 @@ class EchoDownloaderBridge {
   void _queueChanged(DownloadQueueState state) {
     if (_downloads.isEmpty) return;
     for (final entry in _downloads.entries.toList()) {
-      final item = state.lookup.byItemId[entry.key];
       final download = entry.value;
+      // Being handed to Echo: moving the file makes Mornye drop the song
+      // from its queue, which is not a failure.
+      if (download.finishing) continue;
+      final item = state.lookup.byItemId[entry.key];
       if (item == null) {
         // Dismissed in Mornye's own queue.
         _downloads.remove(entry.key);
@@ -624,8 +627,10 @@ class EchoDownloaderBridge {
               'total': item.bytesTotal,
             }),
           );
+        // Skipped with a file: Mornye already had the song, so Echo gets
+        // a copy of it.
         case DownloadStatus.completed:
-          if (download.finishing) continue;
+        case DownloadStatus.skipped when (item.filePath ?? '').isNotEmpty:
           download.finishing = true;
           unawaited(_finish(entry.key, item, download));
         case DownloadStatus.failed:
@@ -674,13 +679,20 @@ class EchoDownloaderBridge {
           await source.copy(target.path);
           await source.delete();
         }
-        await _forget(path);
       } else {
         await source.copy(target.path);
       }
       _downloads.remove(id);
-      _container.read(downloadQueueProvider.notifier).dismissItem(id);
       await _event({'type': 'done', 'id': id, 'path': target.path});
+      _container.read(downloadQueueProvider.notifier).dismissItem(id);
+      // Tidying Mornye's records afterwards: Echo has the file already.
+      if (isNew) {
+        try {
+          await _forget(path);
+        } catch (error) {
+          _log.w('Could not tidy Mornye after a download: $error');
+        }
+      }
     } catch (error) {
       _downloads.remove(id);
       _container.read(downloadQueueProvider.notifier).dismissItem(id);
