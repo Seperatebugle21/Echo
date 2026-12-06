@@ -1,486 +1,6 @@
 import SwiftUI
 import UIKit
 
-struct FetchURLInlineSection:
-    View
-{
-
-    let onResolved:
-        (FetchURLResolvedContent) -> Void
-
-    @State private var urlText =
-        ""
-
-    @State private var isResolving =
-        false
-
-    @State private var errorMessage:
-        String?
-
-    var body: some View {
-
-        Section {
-
-            HStack(
-                spacing: 8
-            ) {
-
-                TextField(
-                    String(
-                        localized:
-                            "fetchurlviews_spotify_or_youtube_music_url"
-                    ),
-                    text:
-                        $urlText
-                )
-                .textInputAutocapitalization(
-                    .never
-                )
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-
-                if !urlText.isEmpty {
-
-                    Button {
-
-                        urlText = ""
-
-                    } label: {
-
-                        Image(
-                            systemName:
-                                "xmark.circle.fill"
-                        )
-                        .foregroundStyle(
-                            .secondary
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-
-                    paste()
-
-                } label: {
-
-                    Image(
-                        systemName:
-                            "doc.on.clipboard"
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Button {
-
-                resolve()
-
-            } label: {
-
-                HStack {
-
-                    Spacer()
-
-                    if isResolving {
-
-                        ProgressView()
-                            .controlSize(.small)
-
-                        Text(
-                            "fetchurlviews_loading"
-                        )
-
-                    } else {
-
-                        Label(
-                            "fetchurlviews_fetch_url",
-                            systemImage:
-                                "arrow.down.circle"
-                        )
-                    }
-
-                    Spacer()
-                }
-            }
-            .disabled(
-                urlText
-                    .trimmingCharacters(
-                        in:
-                            .whitespacesAndNewlines
-                    )
-                    .isEmpty
-                ||
-                isResolving
-            )
-
-        } header: {
-
-            Text(
-                "fetchurlviews_url"
-            )
-
-        } footer: {
-
-            Text(
-                "fetchurlviews_inline_footer"
-            )
-        }
-
-        .alert(
-            "fetchurlviews_could_not_open_url",
-            isPresented:
-                Binding(
-                    get: {
-                        errorMessage != nil
-                    },
-                    set: { newValue in
-
-                        if !newValue {
-                            errorMessage = nil
-                        }
-                    }
-                )
-        ) {
-
-            Button(
-                "fetchurlviews_ok",
-                role: .cancel
-            ) {}
-
-        } message: {
-
-            Text(
-                errorMessage
-                ??
-                String(
-                    localized:
-                        "fetchurlviews_unknown_error"
-                )
-            )
-        }
-    }
-
-    private func resolve() {
-
-        guard !isResolving else {
-            return
-        }
-
-        isResolving = true
-        errorMessage = nil
-
-        let input =
-            urlText
-
-        Task {
-
-            do {
-
-                let result =
-                    try await
-                    FetchURLResolver.shared
-                        .resolve(input)
-
-                isResolving = false
-
-                await Task.yield()
-
-                onResolved(result)
-
-            } catch {
-
-                isResolving = false
-
-                errorMessage =
-                    error.localizedDescription
-            }
-        }
-    }
-
-    private func paste() {
-
-        guard let string =
-            UIPasteboard.general
-                .string
-        else {
-            return
-        }
-
-        urlText = string
-    }
-}
-
-struct FetchURLInputSheet:
-    View
-{
-
-    @Environment(\.dismiss)
-    private var dismiss
-
-    @State private var urlText =
-        ""
-
-    @State private var isResolving =
-        false
-
-    @State private var resolved:
-        FetchURLResolvedContent?
-
-    @State private var errorMessage:
-        String?
-
-    var body: some View {
-
-        NavigationStack {
-
-            Form {
-
-                Section {
-
-                    HStack(
-                        spacing: 8
-                    ) {
-
-                        TextField(
-                            String(
-                                localized:
-                                    "fetchurlviews_paste_url"
-                            ),
-                            text:
-                                $urlText
-                        )
-                        .textInputAutocapitalization(
-                            .never
-                        )
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-
-                        if !urlText.isEmpty {
-
-                            Button {
-
-                                urlText = ""
-
-                            } label: {
-
-                                Image(
-                                    systemName:
-                                        "xmark.circle.fill"
-                                )
-                                .foregroundStyle(
-                                    .secondary
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Button {
-
-                            paste()
-
-                        } label: {
-
-                            Image(
-                                systemName:
-                                    "doc.on.clipboard"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button {
-
-                        resolve()
-
-                    } label: {
-
-                        HStack {
-
-                            Spacer()
-
-                            if isResolving {
-
-                                ProgressView()
-                                    .controlSize(.small)
-
-                                Text(
-                                    "fetchurlviews_loading"
-                                )
-
-                            } else {
-
-                                Label(
-                                    "fetchurlviews_fetch_url",
-                                    systemImage:
-                                        "arrow.down.circle"
-                                )
-                            }
-
-                            Spacer()
-                        }
-                    }
-                    .disabled(
-                        urlText
-                            .trimmingCharacters(
-                                in:
-                                    .whitespacesAndNewlines
-                            )
-                            .isEmpty
-                        ||
-                        isResolving
-                    )
-
-                } header: {
-
-                    Text(
-                        "fetchurlviews_url"
-                    )
-
-                } footer: {
-
-                    Text(
-                        "fetchurlviews_sheet_footer"
-                    )
-                }
-            }
-
-            .echoBackground()
-
-            .navigationTitle(
-                "fetchurlviews_fetch_url"
-            )
-
-            .navigationBarTitleDisplayMode(
-                .inline
-            )
-
-            .toolbar {
-
-                ToolbarItem(
-                    placement:
-                        .topBarTrailing
-                ) {
-                    Group {
-
-                    Button(
-                        "fetchurlviews_done"
-                    ) {
-
-                        dismiss()
-                    }
-                    }.tint(.primary)
-                }
-            }
-
-            .navigationDestination(
-                isPresented:
-                    Binding(
-                        get: {
-                            resolved != nil
-                        },
-                        set: { isPresented in
-
-                            if !isPresented {
-                                resolved = nil
-                            }
-                        }
-                    )
-            ) {
-
-                if let resolved {
-
-                    FetchURLPreviewView(
-                        content: resolved
-                    )
-                }
-            }
-        }
-
-        .alert(
-            "fetchurlviews_could_not_open_url",
-            isPresented:
-                Binding(
-                    get: {
-                        errorMessage != nil
-                    },
-                    set: { newValue in
-
-                        if !newValue {
-                            errorMessage = nil
-                        }
-                    }
-                )
-        ) {
-
-            Button(
-                "fetchurlviews_ok",
-                role: .cancel
-            ) {}
-
-        } message: {
-
-            Text(
-                errorMessage
-                ??
-                String(
-                    localized:
-                        "fetchurlviews_unknown_error"
-                )
-            )
-        }
-    }
-
-    private func resolve() {
-
-        guard !isResolving else {
-            return
-        }
-
-        isResolving = true
-        errorMessage = nil
-
-        let input =
-            urlText
-
-        Task {
-
-            do {
-
-                let result =
-                    try await
-                    FetchURLResolver.shared
-                        .resolve(input)
-
-                isResolving = false
-
-                await Task.yield()
-
-                resolved = result
-
-            } catch {
-
-                isResolving = false
-
-                errorMessage =
-                    error.localizedDescription
-            }
-        }
-    }
-
-    private func paste() {
-
-        guard let string =
-            UIPasteboard.general
-                .string
-        else {
-            return
-        }
-
-        urlText = string
-    }
-}
-
 struct LegacyFetchURLPreviewView:
     View
 {
@@ -520,142 +40,38 @@ struct LegacyFetchURLPreviewView:
 
     var body: some View {
 
-        ScrollView {
+        List {
 
-            VStack(
-                spacing: 20
-            ) {
+            Section {
+                FetchCollectionHeader(
+                    title: content.title,
+                    subtitle: subtitle.isEmpty ? content.sourceTitle : subtitle,
+                    detail: content.isPlaylist ? content.sourceTitle : nil,
+                    artworkURL: content.artworkURL,
+                    symbol: content.isPlaylist ? "music.note.list" : "music.note",
+                    actions: headerActions
+                )
+                .fetchHeaderRow()
+            }
 
-                artwork
-
-                VStack(
-                    spacing: 5
-                ) {
-
-                    Text(
-                        content.title
-                    )
-                    .font(
-                        .title2.bold()
-                    )
-                    .multilineTextAlignment(
-                        .center
-                    )
-
-                    Text(
-                        subtitle
-                    )
-                    .foregroundStyle(
-                        .secondary
-                    )
-                    .multilineTextAlignment(
-                        .center
-                    )
-
-                    HStack(
-                        spacing: 5
-                    ) {
-
-                        Image(
-                            systemName:
-                                sourceIcon
-                        )
-
-                        Text(
-                            content.sourceTitle
-                        )
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-                }
-
-                if content.isPlaylist {
-
-                    playlistTracks
-                }
-
-                VStack(
-                    spacing: 12
-                ) {
-
-                    Button {
-
-                        if content.isPlaylist {
-
-                            showDownloadConfirmation =
-                                true
-
-                        } else {
-
-                            startDownload()
-                        }
-
-                    } label: {
-
-                        HStack {
-
-                            Spacer()
-
-                            if isStarting {
-
-                                ProgressView()
-                                    .tint(.white)
-
-                            } else {
-
-                                Label(
-                                    downloadButtonTitle,
-                                    systemImage:
-                                        "arrow.down.circle.fill"
-                                )
-                            }
-
-                            Spacer()
-                        }
-                    }
-                    .buttonStyle(
-                        .borderedProminent
-                    )
-                    .controlSize(.large)
-                    .disabled(isBusy)
-
-                    if canTransferPlaylist {
-
-                        Button {
-
-                            showTransferConfirmation =
-                                true
-
-                        } label: {
-
-                            HStack {
-
-                                Spacer()
-
-                                if isTransferring {
-
-                                    ProgressView()
-
-                                } else {
-
-                                    Label(
-                                        "fetchurlviews_transfer_to_echo",
-                                        systemImage:
-                                            "rectangle.stack.badge.plus"
-                                    )
-                                }
-
-                                Spacer()
+            if content.isPlaylist, !playlistRows.isEmpty {
+                Section("fetchurlviews_songs") {
+                    ForEach(playlistRows) { row in
+                        HStack(spacing: 12) {
+                            CatalogArtwork(url: row.artworkURL, size: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.title)
+                                    .font(.body.weight(.medium))
+                                    .lineLimit(1)
+                                Text(row.artist)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(isBusy)
                     }
                 }
             }
-            .padding(20)
         }
 
         .echoBackground()
@@ -672,22 +88,6 @@ struct LegacyFetchURLPreviewView:
             .inline
         )
 
-        .toolbar {
-
-            ToolbarItem(
-                placement:
-                    .topBarTrailing
-            ) {
-                Group {
-
-                Button(
-                    "fetchurlviews_done"
-                ) {
-
-                    dismiss()
-                }
-                }.tint(.primary)
-            }
         }
 
         .confirmationDialog(
@@ -1097,6 +497,29 @@ struct LegacyFetchURLPreviewView:
                         "fetchurlviews_download"
                 )
         }
+    }
+
+    private var headerActions: [FetchCollectionAction] {
+        var download = FetchCollectionAction.download(count: max(content.trackCount, 1), busy: isStarting) {
+            if content.isPlaylist { showDownloadConfirmation = true } else { startDownload() }
+        }
+        if !content.isPlaylist {
+            download = FetchCollectionAction(
+                id: "download",
+                title: EchoLocalization.string("fetchurlviews_download"),
+                detail: EchoLocalization.string("fetch_collection_song_detail"),
+                systemImage: "arrow.down",
+                prominent: true,
+                busy: isStarting,
+                perform: download.perform
+            )
+        }
+        download.disabled = isBusy
+        var actions = [download]
+        if canTransferPlaylist {
+            actions.append(.transfer(busy: isTransferring, disabled: isBusy) { showTransferConfirmation = true })
+        }
+        return actions
     }
 
     private var isBusy:

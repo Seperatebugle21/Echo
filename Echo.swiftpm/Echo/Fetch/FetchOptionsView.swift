@@ -1,0 +1,336 @@
+import SwiftUI
+
+// ============================================================
+// MARK: - Fetch options
+// ============================================================
+//
+// Every Fetch setting in one place: where search starts, Spotify, how
+// songs are saved, Mornye's defaults, sources and the download method.
+
+struct FetchOptionsView: View {
+
+    @State private var settings = FetchSettings.shared
+    @State private var apify = ApifySettings.shared
+    @State private var spotify = SpotifyManager.shared
+    @State private var downloader = MornyeDownloader.shared
+    @State private var sourceStore = SourceRepositoryStore.shared
+    @AppStorage(FetchSearchSource.defaultKey) private var defaultSource = ""
+
+    @State private var usage: ApifyUsageInfo?
+    @State private var usageLoading = false
+    @State private var usageError: String?
+    @State private var confirmDisconnect = false
+
+    var body: some View {
+        List {
+            searchSection
+            spotifySection
+            savingSection
+            if MornyePresenter.isIncluded { mornyeSection }
+            sourcesSection
+            methodSection
+        }
+        .echoBackground()
+        .navigationTitle("fetch_options")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: apify.downloadMethod) { await loadUsage() }
+        .task {
+            if MornyePresenter.isIncluded, downloader.overview == nil { try? await downloader.loadOverview() }
+        }
+        .confirmationDialog("fetch_spotify_disconnect", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button("fetch_spotify_disconnect", role: .destructive) { spotify.disconnect() }
+        }
+    }
+
+    // MARK: Search
+
+    private var searchSection: some View {
+        Section {
+            Picker(selection: $defaultSource) {
+                Text("fetch_source_automatic").tag("")
+                ForEach(FetchSearchSource.available) { source in
+                    Text(verbatim: source.name).tag(source.storageKey)
+                }
+            } label: {
+                FetchOptionLabel("fetch_default_source", systemImage: "magnifyingglass", tint: .blue)
+            }
+            .pickerStyle(.menu)
+        } header: {
+            Text("fetch_options_search")
+        } footer: {
+            Text("fetch_default_source_footer")
+        }
+    }
+
+    // MARK: Spotify
+
+    private var spotifySection: some View {
+        Section {
+            if spotify.isConnected {
+                HStack {
+                    FetchOptionLabel("fetchview_spotify", systemImage: "music.note", tint: .green)
+                    Spacer()
+                    Label("fetchview_connected", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.green)
+                }
+                NavigationLink {
+                    SpotifyLibraryView()
+                } label: {
+                    FetchOptionLabel("fetchview_your_library", systemImage: "music.note.list", tint: .green)
+                }
+                Button(role: .destructive) {
+                    confirmDisconnect = true
+                } label: {
+                    Text("fetch_spotify_disconnect")
+                }
+            } else {
+                Button {
+                    spotify.connect()
+                } label: {
+                    FetchOptionLabel("fetchview_connect_spotify", systemImage: "person.crop.circle.badge.plus", tint: .green)
+                }
+                .tint(.primary)
+            }
+        } header: {
+            Text("fetchview_spotify")
+        } footer: {
+            Text(LocalizedStringKey(spotify.isConnected ? "fetchview_spotify_connected_footer" : "fetchview_connect_spotify_description"))
+        }
+    }
+
+    // MARK: Saving
+
+    private var savingSection: some View {
+        Section {
+            Picker(selection: $settings.format) {
+                ForEach(FetchFormat.allCases) { Text(verbatim: $0.title).tag($0) }
+            } label: {
+                FetchOptionLabel("fetchview_format", systemImage: "doc.badge.gearshape", tint: .teal)
+            }
+            .pickerStyle(.menu)
+
+            Picker(selection: $settings.quality) {
+                ForEach(FetchQuality.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FetchOptionLabel(
+                    "fetchview_audio_quality",
+                    detail: settings.format.isLossless ? "fetchview_fallback_quality" : nil,
+                    systemImage: "waveform",
+                    tint: .orange
+                )
+            }
+            .pickerStyle(.menu)
+
+            Toggle(isOn: $settings.embedArtwork) {
+                FetchOptionLabel("fetchview_artwork", systemImage: "photo", tint: .pink)
+            }
+
+            Toggle(isOn: $settings.bestArtwork) {
+                FetchOptionLabel("fetchview_best_artwork", detail: "fetchview_best_artwork_detail",
+                                 systemImage: "sparkles.rectangle.stack", tint: .purple)
+            }
+            .disabled(!settings.embedArtwork)
+        } header: {
+            Text("fetch_options_saving")
+        } footer: {
+            Text(LocalizedStringKey(settings.format.isLossless ? "fetchview_output_footer_lossless" : "fetchview_output_footer"))
+        }
+    }
+
+    // MARK: Mornye
+
+    private var mornyeSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { downloader.overview?.asksQuality ?? true },
+                set: { enabled in Task { try? await downloader.setAskQuality(enabled) } }
+            )) {
+                FetchOptionLabel("mornye_ask_each_time", detail: "mornye_ask_each_time_detail",
+                                 systemImage: "questionmark.bubble", tint: .pink)
+            }
+            .disabled(downloader.overview == nil)
+
+            NavigationLink {
+                MornyeOptionsView()
+            } label: {
+                HStack {
+                    FetchOptionLabel("fetch_mornye_sources", detail: "fetch_mornye_sources_detail",
+                                     systemImage: "puzzlepiece.extension.fill", tint: .indigo)
+                    if let updates = downloader.overview?.updatesAvailable, updates > 0 {
+                        Spacer()
+                        Text(verbatim: "\(updates)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.red, in: Capsule())
+                    }
+                }
+            }
+
+            Button {
+                MornyePresenter.shared.open()
+            } label: {
+                HStack {
+                    FetchOptionLabel("mornye_open_app", detail: "mornye_open_app_detail",
+                                     systemImage: "arrow.up.forward.app.fill", tint: .purple)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .tint(.primary)
+        } header: {
+            Text(verbatim: "Mornye")
+        } footer: {
+            Text("fetch_mornye_footer")
+        }
+    }
+
+    // MARK: Sources
+
+    private var sourcesSection: some View {
+        Section {
+            NavigationLink {
+                SourcesView()
+            } label: {
+                HStack {
+                    FetchOptionLabel("sources_title", detail: "fetch_sources_detail", systemImage: "plus.app.fill", tint: .teal)
+                    Spacer()
+                    let count = sourceStore.entries(for: .search).count
+                    if count > 0 {
+                        Text(verbatim: "\(count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Download method
+
+    private var methodSection: some View {
+        Section {
+            Picker(selection: $apify.downloadMethod) {
+                ForEach(ApifyDownloadMethod.allCases) { Text(verbatim: $0.title).tag($0) }
+            } label: {
+                FetchOptionLabel("fetchview_download_method", systemImage: "arrow.down.circle", tint: .blue)
+            }
+            .pickerStyle(.menu)
+
+            if apify.downloadMethod == .youtube {
+                NavigationLink {
+                    ApifyAccountsView()
+                } label: {
+                    HStack {
+                        FetchOptionLabel("fetchview_apify_account", systemImage: "person.crop.circle", tint: .indigo)
+                        Spacer()
+                        Text(apify.activeAccount?.name ?? EchoLocalization.string("fetchview_not_configured"))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                usageRow
+            }
+        } header: {
+            Text("fetch_options_advanced")
+        } footer: {
+            Text(LocalizedStringKey(apify.downloadMethod == .youtube ? "fetchview_method_apify_description" : "fetchview_method_ytdlp_description"))
+        }
+    }
+
+    @ViewBuilder
+    private var usageRow: some View {
+        if !apify.isConfigured {
+            Label("fetchview_add_apify_account_usage", systemImage: "info.circle")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        } else if usageLoading {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("fetchview_loading_usage").foregroundStyle(.secondary)
+            }
+        } else if let usage {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("fetchview_usage").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(String(format: "$%.2f / $%.2f", usage.usedUSD, usage.maxUSD))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                ProgressView(value: usage.usageFraction).tint(.indigo)
+                HStack {
+                    Label(String(format: "%.3f CU", usage.actorComputeUnits), systemImage: "cpu")
+                    Spacer()
+                    Label(String(format: "%.3f GB", usage.externalTransferGB), systemImage: "arrow.up.arrow.down")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+        } else if let usageError {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("fetchview_usage_unavailable", systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                Text(usageError).font(.caption).foregroundStyle(.secondary)
+                Button("fetchview_try_again") { Task { await loadUsage() } }
+                    .buttonStyle(.borderless)
+            }
+        }
+    }
+
+    private func loadUsage() async {
+        guard apify.downloadMethod == .youtube, apify.isConfigured else {
+            usage = nil; usageError = nil; usageLoading = false
+            return
+        }
+        usageLoading = true
+        usageError = nil
+        do {
+            usage = try await ApifyUsageAPI.shared.getUsage()
+        } catch {
+            usage = nil
+            usageError = error.localizedDescription
+        }
+        usageLoading = false
+    }
+}
+
+/// An option's name with its coloured symbol, as in the rest of Fetch.
+struct FetchOptionLabel: View {
+    let title: LocalizedStringKey
+    var detail: LocalizedStringKey? = nil
+    let systemImage: String
+    let tint: Color
+
+    init(_ title: LocalizedStringKey, detail: LocalizedStringKey? = nil, systemImage: String, tint: Color) {
+        self.title = title
+        self.detail = detail
+        self.systemImage = systemImage
+        self.tint = tint
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(.primary)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}

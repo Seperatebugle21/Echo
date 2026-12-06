@@ -301,7 +301,7 @@ struct MusicBrainzSearchView:
     }
 }
 
-private struct MusicBrainzTrackRow:
+struct MusicBrainzTrackRow:
     View
 {
 

@@ -68,6 +68,20 @@ struct SpotifyPlaylistDetailView: View {
 
         List {
 
+            Section {
+                FetchCollectionHeader(
+                    title: playlist.name,
+                    subtitle: "Spotify",
+                    detail: String(
+                        format: EchoLocalization.string("fetch_collection_songs_count"),
+                        tracks.isEmpty ? playlist.trackCount : tracks.count
+                    ),
+                    artworkURL: playlist.artworkURL,
+                    actions: headerActions
+                )
+                .fetchHeaderRow()
+            }
+
             if isLoading {
 
                 HStack {
@@ -180,65 +194,6 @@ struct SpotifyPlaylistDetailView: View {
         .navigationBarTitleDisplayMode(
             .inline
         )
-
-        .toolbar {
-
-            ToolbarItem(
-                placement:
-                    .topBarTrailing
-            ) {
-                Group {
-
-                Menu {
-
-                    Button(
-                        "spotifyplaylistdetailview_fetch_entire_playlist",
-                        systemImage: "arrow.down.circle"
-                    ) {
-
-                        showFetchConfirmation =
-                            true
-                    }
-
-                    Button(
-                        "spotifyplaylistdetailview_transfer_to_echo",
-                        systemImage: "rectangle.stack.badge.plus"
-                    ) {
-
-                        showTransferConfirmation =
-                            true
-                    }
-
-                } label: {
-
-                    if isFetchingPlaylist ||
-                        isTransferringPlaylist {
-
-                        ProgressView()
-                            .controlSize(.small)
-
-                    } else {
-
-                        Image(
-                            systemName: "ellipsis.circle"
-                        )
-                    }
-                }
-                .disabled(
-                    isLoading
-                    ||
-                    isFetchingPlaylist
-                    ||
-                    isTransferringPlaylist
-                    ||
-                    tracks.isEmpty
-                )
-                .accessibilityLabel(
-                    "spotifyplaylistdetailview_playlist_actions"
-                )
-                }.tint(.primary)
-            }
-        }
 
         .searchable(
             text:
@@ -366,6 +321,23 @@ struct SpotifyPlaylistDetailView: View {
                 }
             )
         }
+    }
+
+    private var headerActions: [FetchCollectionAction] {
+        let unavailable = isLoading || tracks.isEmpty
+        var download = FetchCollectionAction.download(
+            count: unavailable ? max(playlist.trackCount, 1) : tracks.count,
+            busy: isFetchingPlaylist
+        ) {
+            showFetchConfirmation = true
+        }
+        download.disabled = unavailable || isTransferringPlaylist
+        return [
+            download,
+            .transfer(busy: isTransferringPlaylist, disabled: unavailable || isFetchingPlaylist) {
+                showTransferConfirmation = true
+            }
+        ]
     }
 
     @MainActor

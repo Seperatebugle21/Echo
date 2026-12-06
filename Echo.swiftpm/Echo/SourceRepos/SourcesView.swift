@@ -249,27 +249,53 @@ struct SourceSearchView: View {
     let entry: SourceEntry
     @State private var query = ""
     @State private var submitted = ""
+
+    var body: some View {
+        List {
+            SourceSearchResults(entry: entry, query: submitted)
+        }
+        .echoBackground()
+        .navigationTitle(entry.source.name)
+        .searchable(text: $query, prompt: Text("catalog_search_songs_albums"))
+        .onSubmit(of: .search) { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .onChange(of: query) { if query.isEmpty { submitted = "" } }
+    }
+}
+
+/// What one source finds for `query`, as list sections.
+struct SourceSearchResults: View {
+    let entry: SourceEntry
+    let query: String
     @State private var results: [SourceTrack] = []
     @State private var loading = false
     @State private var error: String?
     @State private var searched = false
     @State private var resolving: Set<String> = []
     @State private var queued: Set<String> = []
+    @State private var retry = 0
 
     var body: some View {
-        List {
-            if loading { ProgressView("catalog_loading") }
+        Group {
+            if loading {
+                Section {
+                    HStack { Spacer(); ProgressView(); Spacer() }
+                        .listRowBackground(Color.clear)
+                }
+            }
             if let error {
                 Section {
                     Text(error).foregroundStyle(.secondary)
-                    Button("catalog_retry") { Task { await search() } }
+                    Button("catalog_retry") { retry += 1 }
                 }
             }
             let tracks = results.filter { $0.kind == .track }
             if !tracks.isEmpty {
                 Section("catalog_songs") {
                     ForEach(tracks) { track in
-                        row(track)
+                        SourceTrackRow(entry: entry, track: track, resolving: resolving.contains(track.id),
+                                       queued: queued.contains(track.id)) {
+                            Task { await download(track) }
+                        }
                     }
                 }
             }
@@ -292,35 +318,24 @@ struct SourceSearchView: View {
                     LocalizedStringKey(searched ? "catalog_no_search_results" : "catalog_search_discover"),
                     systemImage: "magnifyingglass",
                     description: Text(entry.source.description ?? entry.repository.manifest.name))
+                    .listRowBackground(Color.clear)
             }
         }
-        .echoBackground()
-        .navigationTitle(entry.source.name)
-        .searchable(text: $query, prompt: Text("catalog_search_songs_albums"))
-        .onSubmit(of: .search) {
-            submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            Task { await search() }
-        }
-        .onChange(of: query) {
-            if query.isEmpty { submitted = ""; results = []; searched = false; error = nil }
-        }
-    }
-
-    private func row(_ track: SourceTrack) -> some View {
-        SourceTrackRow(entry: entry, track: track, resolving: resolving.contains(track.id),
-                       queued: queued.contains(track.id)) {
-            Task { await download(track) }
-        }
+        .task(id: "\(query):\(retry)") { await search() }
     }
 
     private func search() async {
-        guard !submitted.isEmpty else { return }
+        guard !query.isEmpty else { results = []; searched = false; error = nil; return }
         loading = true
         error = nil
         results = []
         do {
-            results = try await SourceRepositoryStore.shared.search(submitted, in: entry)
+            let found = try await SourceRepositoryStore.shared.search(query, in: entry)
+            try Task.checkCancellation()
+            results = found
             searched = true
+        } catch is CancellationError {
+            return
         } catch {
             self.error = error.localizedDescription
         }

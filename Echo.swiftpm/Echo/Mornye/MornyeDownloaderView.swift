@@ -847,75 +847,18 @@ struct MornyeTrackList: View {
         let missing = tracks.filter(MornyeFetchQueue.needsDownload).count
 
         Section {
-            VStack(spacing: 14) {
-                if kind == .artist {
-                    FetchCoverView(url: coverURL, symbol: "music.mic", size: 150, cornerRadius: 75)
-                        .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
-                } else {
-                    FetchCoverView(url: coverURL, symbol: kind == .album ? "square.stack.fill" : "music.note.list",
-                                 size: 180, cornerRadius: 20)
-                        .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
-                }
-
-                VStack(spacing: 4) {
-                    Text(title)
-                        .font(.title2.bold())
-                        .multilineTextAlignment(.center)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !tracks.isEmpty {
-                        Text(String(format: EchoLocalization.string("mornye_track_count"), tracks.count) + totalDuration)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .monospacedDigit()
-                    }
-                }
-
-                if !tracks.isEmpty {
-                    HStack(spacing: 10) {
-                        Button {
-                            downloadAll(asPlaylist: false)
-                        } label: {
-                            Label(
-                                missing > 0
-                                    ? String(format: EchoLocalization.string("mornye_download_all"), missing)
-                                    : EchoLocalization.string("mornye_all_downloaded"),
-                                systemImage: missing > 0 ? "arrow.down.circle.fill" : "checkmark.circle.fill"
-                            )
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(missing == 0)
-
-                        if kind == .playlist {
-                            Button {
-                                downloadAll(asPlaylist: true)
-                            } label: {
-                                Label("mornye_save_as_playlist", systemImage: "text.badge.plus")
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.vertical, 6)
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                    }
-                    .controlSize(.large)
-                }
-
-                if let message {
-                    Label(message, systemImage: "checkmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .listRowBackground(Color.clear)
+            FetchCollectionHeader(
+                title: title,
+                subtitle: subtitle,
+                detail: tracks.isEmpty ? nil
+                    : String(format: EchoLocalization.string("mornye_track_count"), tracks.count) + totalDuration,
+                artworkURL: coverURL,
+                symbol: kind == .artist ? "music.mic" : kind == .album ? "square.stack.fill" : "music.note.list",
+                round: kind == .artist,
+                actions: tracks.isEmpty ? [] : actions(missing: missing),
+                message: message
+            )
+            .fetchHeaderRow()
         }
 
         if !tracks.isEmpty {
@@ -925,6 +868,16 @@ struct MornyeTrackList: View {
                 }
             }
         }
+    }
+
+    private func actions(missing: Int) -> [FetchCollectionAction] {
+        var actions = [FetchCollectionAction.download(count: missing, isAlbum: kind == .album) {
+            downloadAll(asPlaylist: false)
+        }]
+        if kind == .playlist {
+            actions.append(.transfer { downloadAll(asPlaylist: true) })
+        }
+        return actions
     }
 
     private var totalDuration: String {

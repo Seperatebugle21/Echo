@@ -2,10 +2,6 @@ import SwiftUI
 
 struct FetchURLPreviewView: View {
     let content: FetchURLResolvedContent
-    @Environment(\.dismiss) private var dismiss
-    private var needsDoneButton: Bool {
-        switch content { case .spotifyTrack, .spotifyPlaylist: false; default: true }
-    }
     var body: some View {
         Group {
         switch content {
@@ -18,15 +14,6 @@ struct FetchURLPreviewView: View {
                 tracks: playlist.tracks.map(\.catalogTrack), skippedCount: playlist.skippedCount, importable: true)
         default: LegacyFetchURLPreviewView(content: content)
         }
-        }
-        .toolbar {
-            if needsDoneButton {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Group {
-                    Button("catalog_done") { dismiss() }
-                    }.tint(.primary)
-                }
-            }
         }
     }
 }
@@ -89,14 +76,16 @@ struct OnlineArtistCatalogView: View {
     var body: some View {
         List {
             Section {
-                HStack {
-                    CatalogArtwork(url: model.artist.artworkURL, size: 88)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(model.artist.name.isEmpty ? model.artist.provider.name : model.artist.name).font(.title2.bold())
-                        Text(model.artist.provider.name).foregroundStyle(.secondary)
-                        Text("catalog_tracks_count \(model.tracks.count)").font(.caption)
-                    }
-                }
+                FetchCollectionHeader(
+                    title: model.artist.name.isEmpty ? model.artist.provider.name : model.artist.name,
+                    subtitle: model.artist.provider.name,
+                    detail: String(format: EchoLocalization.string("fetch_collection_songs_count"), model.tracks.count),
+                    artworkURL: model.artist.artworkURL,
+                    symbol: "music.mic",
+                    round: true,
+                    actions: [artistAction]
+                )
+                .fetchHeaderRow()
                 if model.loading {
                     ProgressView()
                     Text("catalog_loading_albums \(model.loadedAlbums) \(model.albums.count)").font(.caption).foregroundStyle(.secondary)
@@ -108,8 +97,6 @@ struct OnlineArtistCatalogView: View {
                     } else { Button("catalog_retry") { Task { await model.retry() } } }
                 }
                 if model.skippedCount > 0 { Text("catalog_skipped_tracks \(model.skippedCount)").font(.caption).foregroundStyle(.secondary) }
-                Button("catalog_download_artist") { showConfirmation = true }
-                    .disabled(!model.complete || downloads.pending(model.tracks).isEmpty || downloading || downloads.busy)
                 Picker("catalog_content", selection: $albumsSelected) {
                     Text("catalog_songs").tag(false)
                     Text("catalog_albums").tag(true)
@@ -142,6 +129,17 @@ struct OnlineArtistCatalogView: View {
             Button("catalog_done", role: .cancel) { result = nil }
         } message: { Text(result ?? "") }
     }
+    private var artistAction: FetchCollectionAction {
+        var action = FetchCollectionAction.download(
+            count: model.complete ? downloads.pending(model.tracks).count : max(model.tracks.count, 1),
+            busy: downloading || (model.loading && !model.complete)
+        ) {
+            showConfirmation = true
+        }
+        action.disabled = action.disabled || !model.complete || downloads.busy
+        return action
+    }
+
     private func download(_ tracks: [OnlineMusicTrack]) async {
         guard !downloading else { return }
         downloading = true
@@ -176,7 +174,8 @@ struct OnlineAlbumDetailView: View {
             if let collection {
                 OnlineTrackCollectionView(title: album.title, artworkURL: collection.artworkURL,
                     tracks: collection.tracks, skippedCount: collection.skippedCount, importable: false, isAlbum: true,
-                    destinationAlbum: destinationAlbum ?? LibraryAlbumDestination(name: album.title, artist: album.artistName))
+                    destinationAlbum: destinationAlbum ?? LibraryAlbumDestination(name: album.title, artist: album.artistName),
+                    subtitle: album.artistName)
             } else if let error {
                 VStack(spacing: 16) {
                     Text(error)
@@ -218,6 +217,8 @@ struct OnlineTrackCollectionView: View {
     let importable: Bool
     var isAlbum = false
     var destinationAlbum: LibraryAlbumDestination? = nil
+    /// The artist or owner, under the title.
+    var subtitle: String? = nil
     @State private var query = ""
     @State private var confirmDownload = false
     @State private var confirmImport = false
@@ -228,9 +229,15 @@ struct OnlineTrackCollectionView: View {
     var body: some View {
         List {
             Section {
-                HStack { Spacer(); CatalogArtwork(url: artworkURL, size: 180); Spacer() }
-                Text(title).font(.title2.bold())
-                Text("catalog_tracks_count \(tracks.count)").foregroundStyle(.secondary)
+                FetchCollectionHeader(
+                    title: title,
+                    subtitle: subtitle,
+                    detail: String(format: EchoLocalization.string("fetch_collection_songs_count"), tracks.count),
+                    artworkURL: artworkURL,
+                    symbol: isAlbum ? "square.stack.fill" : "music.note.list",
+                    actions: headerActions
+                )
+                .fetchHeaderRow()
                 if isAlbum { AlbumPlaybackControls(songs: localSongs) }
                 if skippedCount > 0 { Text("catalog_skipped_tracks \(skippedCount)").font(.caption).foregroundStyle(.secondary) }
                 if let destinationAlbum {
@@ -240,17 +247,6 @@ struct OnlineTrackCollectionView: View {
                         let count = downloads.addExisting(tracks, to: destinationAlbum)
                         result = String(format: String(localized: "album_add_existing_result"), count)
                     }.disabled(downloads.existingCount(tracks, toAddTo: destinationAlbum) == 0 || busy || downloads.busy)
-                }
-                Button {
-                    if tracks.count == 1 { Task { await download(tracks) } }
-                    else { confirmDownload = true }
-                } label: {
-                    if destinationAlbum != nil { Text("album_download_and_add") }
-                    else if isAlbum { Text("album_download_missing \(downloads.pending(tracks).count)") }
-                    else { Text("catalog_download_all") }
-                }.disabled(!canDownload || busy || downloads.busy)
-                if importable {
-                    Button("fetchurlviews_transfer_to_echo") { confirmImport = true }.disabled(tracks.isEmpty || busy || downloads.busy)
                 }
             }
             ForEach(OnlineCatalogLogic.uniqueTracks(filtered)) { track in
@@ -287,6 +283,27 @@ struct OnlineTrackCollectionView: View {
         return OnlineCatalogLogic.uniqueTracks(filtered).compactMap { downloads.localSong($0) }
             .filter { seen.insert($0.id).inserted }
     }
+    private var headerActions: [FetchCollectionAction] {
+        let pending = downloads.pending(tracks).count
+        let startDownload: () -> Void = {
+            if tracks.count == 1 { Task { await download(tracks) } } else { confirmDownload = true }
+        }
+        var primary: FetchCollectionAction
+        if destinationAlbum != nil, canDownload {
+            primary = FetchCollectionAction(id: "download", title: EchoLocalization.string("album_download_and_add"),
+                detail: EchoLocalization.string("album_completion_add_hint"), systemImage: "arrow.down",
+                prominent: true, busy: busy, perform: startDownload)
+        } else {
+            primary = .download(count: canDownload ? pending : 0, isAlbum: isAlbum, busy: busy, perform: startDownload)
+        }
+        primary.disabled = primary.disabled || downloads.busy
+        var actions = [primary]
+        if importable {
+            actions.append(.transfer(disabled: tracks.isEmpty || busy || downloads.busy) { confirmImport = true })
+        }
+        return actions
+    }
+
     private var canDownload: Bool {
         !downloads.pending(tracks).isEmpty || destinationAlbum.map { downloads.needsAlbumAssignment(tracks, to: $0) } == true
     }
