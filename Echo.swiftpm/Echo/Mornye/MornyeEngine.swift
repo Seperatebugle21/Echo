@@ -40,7 +40,10 @@ final class MornyeEngine {
         // Headless execution lets a widget button run Mornye's player
         // before (or without) its screen.
         let engine = FlutterEngine(name: "mornye", project: nil, allowHeadlessExecution: true)
-        // Before Dart runs, so its first message (that it is ready) arrives.
+        engine.run()
+        // Flutter refuses a handler before the engine runs. Set right after
+        // run(), still before Dart's first message (that it is ready) can be
+        // delivered: that comes on this thread once it is free again.
         let downloader = FlutterMethodChannel(
             name: "mornye/echo_downloader", binaryMessenger: engine.binaryMessenger
         )
@@ -52,7 +55,6 @@ final class MornyeEngine {
             result(nil)
         }
         self.downloader = downloader
-        engine.run()
         GeneratedPluginRegistrant.register(with: engine)
         self.engine = engine
         observe()
