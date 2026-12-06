@@ -71,7 +71,7 @@ echo "==> Building Mornye's frameworks"
 rm -rf "$OUTPUT"
 GIT_COMMIT="$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
 flutter build ios-framework \
-    --release --no-debug --no-profile \
+    --release --no-debug --no-profile --no-codesign \
     --output="$OUTPUT" \
     --dart-define=MORNYE_MOBILE=true \
     --dart-define="GIT_COMMIT=$GIT_COMMIT" \
