@@ -103693,13 +103693,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze extensie kan niet in Echo draaien; de redenen staan hierboven."
+            "value" : "Echo's controle vond problemen (zie hierboven). Je kunt de extensie toch installeren; wat een ontbrekende functie nodig heeft, werkt niet."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This extension cannot run in Echo; the reasons are listed above."
+            "value" : "Echo's check found problems (listed above). You can still install it; whatever needs a missing feature will not work."
           }
         }
       }
@@ -103870,23 +103870,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This extension’s files are missing. Install it again."
-          }
-        }
-      }
-    },
-    "extensions_error_incompatible" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niet compatibel met Echo: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not compatible with Echo: %@"
           }
         }
       }

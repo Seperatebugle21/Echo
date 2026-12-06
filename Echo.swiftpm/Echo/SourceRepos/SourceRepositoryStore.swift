@@ -229,14 +229,11 @@ struct ExtensionCheck: Codable, Hashable, Sendable {
 }
 
 enum ExtensionInstallError: LocalizedError {
-    case incompatible([String])
     case downloadFailed
     case notFound
 
     var errorDescription: String? {
         switch self {
-        case .incompatible(let reasons):
-            return String(format: String(localized: "extensions_error_incompatible"), reasons.joined(separator: " "))
         case .downloadFailed: return String(localized: "extensions_error_download")
         case .notFound: return String(localized: "extensions_error_not_found")
         }
@@ -376,7 +373,8 @@ extension SourceRepositoryStore {
         }
     }
 
-    /// Installs (or updates) an extension. Refused when it cannot run in Echo, with the reasons.
+    /// Installs (or updates) an extension, also when the check found it not compatible:
+    /// the check is kept with it, and only what works is used (downloads follow `ExtensionDownloadPolicy`).
     @discardableResult
     func install(_ listing: RegistryExtension, from repository: SourceRepository) async throws -> InstalledExtension {
         busy.insert(listing.id)
@@ -386,11 +384,6 @@ extension SourceRepositoryStore {
         checks[checkKey(listing, in: repository)] = ExtensionCheck(
             version: listing.version, revision: ExtensionCompatibility.rulesRevision, compatibility: compatibility, author: package.manifest.author,
             types: package.manifest.types, hosts: package.manifest.permissions?.network ?? [])
-        guard compatibility.status != .incompatible else {
-            save()
-            throw ExtensionInstallError.incompatible(compatibility.notes.map(\.message))
-        }
-
         await ExtensionHost.shared.stop(listing.id)
         let folder = ExtensionFiles.directory(for: listing.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

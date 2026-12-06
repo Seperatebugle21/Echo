@@ -226,7 +226,7 @@ struct ExtensionListingView: View {
                 Label(LocalizedStringKey(installed == nil ? "extensions_install" : "extensions_update"),
                       systemImage: installed == nil ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
             }
-            .disabled(store.busy.contains(listing.id) || compatible == false)
+            .disabled(store.busy.contains(listing.id))
             if compatible == false {
                 Text("extensions_cannot_install").font(.caption).foregroundStyle(.secondary)
             }

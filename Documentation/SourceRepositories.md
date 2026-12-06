@@ -222,5 +222,9 @@ lyrics, with a media user token); they call those services' web endpoints, so
 they work as long as the services answer them. Beatport is not compatible: even
 its search needs the signed session.
 
+Any extension can be installed, also one the check marks not compatible: the
+check's reasons are shown next to the Install button, and Echo uses only what
+works (downloading still follows the rules above).
+
 Installed extensions are kept when their registry is removed. Updates appear
 when a registry lists a newer version; settings and storage are kept across updates.
