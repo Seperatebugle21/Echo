@@ -58,9 +58,11 @@ jobs:
 
       # Mornye's frameworks only change with Mornye's source, its build script
       # or the iOS SDK. When none changed, the next three steps are skipped.
-      - name: Cache Mornye frameworks
+      # Restored here and saved right after Mornye builds, so a later failing
+      # step does not throw the (long) Mornye build away.
+      - name: Restore Mornye frameworks
         id: mornye-frameworks
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             Mornye/build/ios-framework
@@ -75,9 +77,10 @@ jobs:
           flutter-version-file: Mornye/.fvmrc
           cache: true
 
-      - name: Cache Mornye Rust backend
+      - name: Restore Mornye Rust backend
+        id: mornye-rust
         if: steps.mornye-frameworks.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -91,6 +94,24 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: Scripts/build-mornye.sh
+
+      - name: Save Mornye frameworks
+        if: steps.mornye-frameworks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Mornye/build/ios-framework
+            Mornye/build/xcodegen.yml
+          key: ${{ steps.mornye-frameworks.outputs.cache-primary-key }}
+
+      - name: Save Mornye Rust backend
+        if: steps.mornye-frameworks.outputs.cache-hit != 'true' && steps.mornye-rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            Mornye/rust_backend/target
+          key: ${{ steps.mornye-rust.outputs.cache-primary-key }}
 
 
       # ============================================
