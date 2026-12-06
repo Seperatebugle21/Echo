@@ -18,6 +18,7 @@ analyzer:
     - macos/**
     - linux/**
     - third_party/audio_service/**
+    - third_party/receive_sharing_intent/**
     - third_party/audioplayers_android/**
   language:
     strict-casts: true

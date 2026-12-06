@@ -148,6 +148,11 @@ dependency_overrides:
   # Upstream bundles x64 only; keep native playback on Windows ARM64.
   media_kit_libs_windows_audio:
     path: third_party/media_kit_libs_windows_audio
+  # Echo embeds Mornye with `flutter build ios-framework`, which only takes
+  # CocoaPods plugins; this copy adds a podspec to the Swift-package-only
+  # upstream.
+  receive_sharing_intent:
+    path: third_party/receive_sharing_intent
 
 hooks:
   user_defines:
