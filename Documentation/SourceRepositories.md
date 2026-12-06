@@ -161,15 +161,18 @@ through an extension when all of these hold:
    challenge/exchange protocol is not defined by the extension manifest.
    Patterned block transforms in the upstream contract perform block-cipher
    decryption and are intentionally not exposed for protected streams.
-3. Downloading is permitted. Either the audio comes from the server you enter
-   in the extension's settings (your own Jellyfin, for example), or the registry
-   tags the extension `creative-commons`, `free-download`, `public-domain`,
-   `user-library` or `self-hosted`, or its manifest says `"downloadPermitted": true`.
+3. It does not download through a service that hands out decrypted audio from
+   paid streaming services without your own subscription (`api.zarz.moe`,
+   `dl.musicdl.me`). Other converters and services are allowed. Extensions
+   whose audio comes from the server you enter in their settings (your own
+   Jellyfin, for example) download from that server; the Sources screen shows a
+   registry tag (`creative-commons`, `free-download`, …) or `"downloadPermitted": true`
+   as the reason when one is given.
 4. Every link passes Echo's checks before each attempt. It must use https, or
    http only with `allowHttp`. It may not contain a user name or password. It may
-   not point at a third-party conversion or proxy service. For your own server it
-   must point at the server you entered. For declared downloads it must point at a
-   host in `permissions.network`.
+   not point at one of the services in rule 3. For your own server it must point
+   at the server you entered; otherwise it must point at a host in
+   `permissions.network`.
 
 The link is resolved again for every download attempt and retry, because such
 links are often temporary. Headers go only with that link and stay in memory.
@@ -184,9 +187,8 @@ You pick the quality to ask for per extension. Extension logs never show
 passwords, tokens, keys or `Authorization` headers. Downloads that need
 authentication show which settings to fill in first.
 
-Echo does not bypass DRM, subscription tiers, sign-in requirements or a
-provider's access controls. It does not download through services that convert
-or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
+Echo does not decrypt protected streams and does not download through services
+that hand out decrypted subscription audio (`api.zarz.moe`, `dl.musicdl.me`).
 
 **What is not supported, and why.**
 
@@ -198,21 +200,21 @@ or decrypt other providers' streams (`api.zarz.moe`, `yt1d.io`, …).
   supported at the versions listed in the runtime feature table. While
   checking such an extension Echo makes a real test search; only when that fails
   is the extension marked not compatible, with the extension's own error.
-- `file.downloadSegments` is implemented for permitted, non-DRM segment URLs.
-  It only runs for extensions whose downloads are permitted (rule 3 above).
+- `file.downloadSegments` is implemented for non-DRM segment URLs on the
+  extension's declared hosts, for extensions that may download (rule 3 above).
 - `file.transformPatternedBlocks` and `ffmpeg` remain unsupported.
 
-In the Mornye registry this means downloading works only through Jellyfin, from
-your own server. The other extensions are refused for these reasons:
+In the Mornye registry, Jellyfin downloads from your own server and JioSaavn
+from the hosts it declares. The others do not download:
 
 | Extensions | Reason |
 |---|---|
-| Amazon, Deezer, Qobuz, Tidal, Beatport | They need a signed session to a decryption proxy. |
-| SoundCloud | Segment fetching is available, but provider download permission is still checked separately. |
-| YouTube Music | It uses third-party converters. |
-| JioSaavn | It uses the provider's streaming CDN, and nothing states that downloading is permitted. |
+| Amazon, Deezer, Qobuz, Tidal, Beatport | They need a signed session to a service that hands out decrypted subscription audio. |
+| YouTube Music | It declares `api.zarz.moe`. |
+| SoundCloud | It only has a `download` function that writes the file itself; Echo does not call those. |
 
 For songs from these extensions, Fetch finds the audio the usual way.
+Installed extensions are judged again under the current rules each time Echo starts.
 
 Jellyfin works for search, info, albums, artists, covers, lyrics and audio from
 your own server. Apple Music, Spotify,

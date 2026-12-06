@@ -2,22 +2,17 @@ import Foundation
 
 // MARK: - Download support
 //
-// Whether Echo downloads audio through an installed extension is decided by
-// what the extension can do and whether its downloads are permitted, not by
-// a single registry tag:
+// Echo downloads audio through an installed extension when:
 //
 // 1. It has a function that resolves a track to an audio link
 //    (`getDownloadUrl`, `getAudioUrl`, `resolveAudio` or `getStreamUrl`).
-// 2. That path needs no host feature Echo lacks (signed sessions to a
-//    decryption proxy, segmented stream capture, file decryption).
-// 3. Downloading is permitted: the audio comes from the server the user
-//    entered (their own Jellyfin, for example), or the registry or manifest
-//    states it (Creative Commons, free downloads, the user's own library).
-// 4. Every link it returns passes the checks below, each time it is used.
-//
-// Echo never bypasses DRM, subscription tiers, authentication or a
-// provider's access controls, and never downloads through third-party
-// services that convert or decrypt other providers' streams.
+// 2. That path needs no host feature Echo lacks (signed sessions,
+//    session grants, file decryption).
+// 3. It does not download through a service that hands out decrypted
+//    subscription audio (`blockedServices`).
+// 4. Every link it returns passes the checks below, each time it is used:
+//    https (http only with `allowHttp`), no credentials in the link, and a
+//    host the extension declared (or the user's own server).
 
 /// Whether, and how, Echo downloads audio through an extension.
 enum ExtensionDownloadSupport: Codable, Hashable, Sendable {
@@ -39,13 +34,15 @@ enum ExtensionDownloadSupport: Codable, Hashable, Sendable {
         case userServer([String])
         /// The registry tag or manifest that states downloading is permitted.
         case declared(String)
+        /// Audio from the hosts the extension declares in `permissions.network`.
+        case extensionHosts
     }
 
     enum Refusal: Codable, Hashable, Sendable {
-        /// Downloads go through third-party conversion or proxy services.
+        /// Downloads go through a service that hands out decrypted subscription audio.
         case thirdPartyService([String])
-        /// The audio comes from the provider's own streaming service (these hosts),
-        /// and neither the extension nor its registry states that downloading is permitted.
+        /// No longer given (rules revision 7 and earlier): such extensions now download
+        /// from their declared hosts (`Permission.extensionHosts`).
         case notDeclared([String])
     }
 
@@ -63,12 +60,11 @@ enum ExtensionDownloadPolicy {
     static let permittingTags: Set<String> = ["self-hosted", "creative-commons", "free-download", "public-domain", "user-library"]
 
     /// Host features without which an extension's download path cannot work.
-    /// Echo does not imitate them: they exist to obtain decrypted subscription
-    /// audio through a proxy, capture streams in segments, or decrypt files.
     static let downloadFeatures: Set<String> = ["signedSession", "sessionGrant", "downloadSegments", "patternedFileTransform"]
 
-    /// Services that convert, proxy or decrypt other providers' streams. Never downloaded from.
-    static let thirdPartyServices: Set<String> = ["api.zarz.moe", "dl.musicdl.me", "yt1d.io"]
+    /// Services that hand out decrypted audio from subscription services
+    /// (Tidal, Qobuz, Deezer, Amazon) without the user's own subscription. Never downloaded from.
+    static let blockedServices: Set<String> = ["api.zarz.moe", "dl.musicdl.me"]
 
     /// Largest file accepted from a source.
     static let maximumFileSize: Int64 = 2_000_000_000
@@ -103,8 +99,7 @@ enum ExtensionDownloadPolicy {
         }
 
         if !services.isEmpty { return .notPermitted(.thirdPartyService(services)) }
-        let providers = networkHosts.filter { $0 != "*" && $0 != "localhost" && $0 != "127.0.0.1" }
-        return .notPermitted(.notDeclared(Array(providers.prefix(4))))
+        return .direct(.extensionHosts)
     }
 
     /// What applies now, with the user's settings: a server or account still to fill in.
@@ -143,7 +138,7 @@ enum ExtensionDownloadPolicy {
 
     static func isThirdPartyService(_ host: String) -> Bool {
         let host = host.lowercased().replacingOccurrences(of: "*.", with: "")
-        return thirdPartyServices.contains { host == $0 || host.hasSuffix("." + $0) }
+        return blockedServices.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     private static func baseName(of feature: String) -> String {
@@ -167,7 +162,7 @@ enum ExtensionDownloadPolicy {
         switch permission {
         case .userServer:
             guard userServers.contains(host) else { throw ExtensionDownloadError.notYourServer(host) }
-        case .declared:
+        case .declared, .extensionHosts:
             let hosts = (manifest.permissions?.network ?? []).compactMap(ExtensionRuntime.hostPattern)
             guard ExtensionRuntime.isAllowed(url, hosts: hosts, allowHTTP: manifest.permissions?.allowHttp == true) else {
                 throw ExtensionDownloadError.hostNotPermitted(host)
@@ -195,6 +190,8 @@ extension ExtensionDownloadSupport {
             return String(localized: "extensions_download_reason_user_server")
         case .direct(.declared(let source)):
             return String(format: String(localized: "extensions_download_reason_declared"), source)
+        case .direct(.extensionHosts):
+            return String(localized: "extensions_download_reason_extension_hosts")
         case .needsAuthentication(let labels):
             return String(format: String(localized: "extensions_download_reason_needs_auth"), labels.joined(separator: ", "))
         case .needsRuntimeFeatures(let features):

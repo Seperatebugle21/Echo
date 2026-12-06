@@ -44,9 +44,17 @@ final class SourceRepositoryStore {
             repositories = stored.repositories
             order = stored.order
             disabled = Set(stored.disabled)
-            installed = stored.installed ?? []
+            installed = (stored.installed ?? []).map(Self.redoingDownload)
             checks = stored.checks ?? [:]
         }
+    }
+
+    /// An installed extension with downloading judged again under the current rules.
+    private static func redoingDownload(_ item: InstalledExtension) -> InstalledExtension {
+        guard let script = try? String(contentsOf: ExtensionFiles.script(for: item.id), encoding: .utf8) else { return item }
+        var item = item
+        item.compatibility = item.compatibility.redoingDownload(manifest: item.manifest, listing: item.listing, script: script)
+        return item
     }
 
     // MARK: - Sources

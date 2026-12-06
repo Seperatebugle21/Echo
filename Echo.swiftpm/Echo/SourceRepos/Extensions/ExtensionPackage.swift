@@ -270,7 +270,7 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
     ]
 
     /// Increased when the rules change, so stored checks are redone.
-    static let rulesRevision = 7
+    static let rulesRevision = 8
 
     static func missingFeatures(of manifest: ExtensionManifest) -> [String] {
         manifest.requiredRuntimeFeatures.filter { feature in
@@ -336,6 +336,47 @@ struct ExtensionCompatibility: Codable, Hashable, Sendable {
         }
         return ExtensionCompatibility(status: limited ? .partial : .compatible, features: features, notes: notes,
                                       download: download)
+    }
+}
+
+extension ExtensionCompatibility {
+    /// The same check with downloading judged again under the current rules, from the
+    /// installed manifest and script, so a rules change reaches installed extensions too.
+    func redoingDownload(manifest: ExtensionManifest, listing: RegistryExtension?, script: String) -> ExtensionCompatibility {
+        // A script that failed, or a test search that failed, decides on its own.
+        let decisive = notes.contains {
+            switch $0 {
+            case .scriptFailed, .searchFailed: return true
+            default: return false
+            }
+        }
+        guard !decisive else { return self }
+        let has: (String) -> Bool = { name in
+            script.range(of: #"\b"# + name + #"\s*[:,(]"#, options: .regularExpression) != nil
+        }
+        var result = self
+        let download = ExtensionDownloadPolicy.classify(manifest: manifest, listing: listing,
+                                                        missing: Self.missingFeatures(of: manifest), has: has)
+        result.download = download
+        result.features.removeAll { $0 == .audio }
+        if download.allowsDownloading { result.features.append(.audio) }
+        result.notes.removeAll { $0 == .nothingUsable }
+        if result.features.isEmpty {
+            result.status = .incompatible
+            result.notes.append(.nothingUsable)
+        } else {
+            let limited = result.notes.contains {
+                switch $0 {
+                case .needsSettings, .searchWorked: return false
+                default: return true
+                }
+            }
+            switch download {
+            case .notPermitted, .needsRuntimeFeatures, .fileOnly: result.status = .partial
+            default: result.status = limited ? .partial : .compatible
+            }
+        }
+        return result
     }
 }
 

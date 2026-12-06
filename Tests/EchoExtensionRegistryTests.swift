@@ -152,12 +152,12 @@ final class EchoExtensionRegistryTests: XCTestCase {
         let both = try manifest(#"{"name":"x","type":["metadata_provider","download_provider","lyrics_provider"],"settings":[{"key":"server","required":true}]}"#)
         let exports = ["customSearch", "getTrack", "getAlbum", "getArtist", "fetchLyrics", "getDownloadUrl"]
 
-        // Nothing states it may download: everything else still works.
+        // Nothing states it may download: it downloads from the hosts it declares.
         let service = ExtensionCompatibility.assess(manifest: both, listing: listing(), script: "", exports: exports)
-        XCTAssertEqual(service.status, .partial)
-        XCTAssertFalse(service.features.contains(.audio))
-        XCTAssertEqual(service.download, .notPermitted(.notDeclared([])))
-        XCTAssertEqual(service.capabilities, [.search, .artwork, .lyrics])
+        XCTAssertEqual(service.status, .compatible)
+        XCTAssertTrue(service.features.contains(.audio))
+        XCTAssertEqual(service.download, .direct(.extensionHosts))
+        XCTAssertEqual(service.capabilities, [.search, .audio, .artwork, .lyrics])
 
         let ownServer = ExtensionCompatibility.assess(manifest: both, listing: listing(tags: ["self-hosted"]), script: "", exports: exports)
         XCTAssertEqual(ownServer.status, .compatible)
@@ -180,15 +180,18 @@ final class EchoExtensionRegistryTests: XCTestCase {
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: declared, listing: listing(), script: "", exports: ["searchTracks", "getStreamUrl"]).download,
                        .direct(.declared("downloadPermitted")))
 
-        // A provider's own streaming service, not declared (JioSaavn): preparedContext alone blocks nothing.
+        // A provider's own streaming service (JioSaavn): downloads from its declared hosts.
         let streaming = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1"],"permissions":{"network":["www.jiosaavn.com","aac.saavncdn.com"]}}"#)
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: streaming, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
-                       .notPermitted(.notDeclared(["www.jiosaavn.com", "aac.saavncdn.com"])))
+                       .direct(.extensionHosts))
 
-        // Third-party converters, segmented capture, file-only downloads, none at all.
+        // Services handing out decrypted subscription audio (converters are allowed), segmented capture, file-only downloads, none at all.
         let proxy = try manifest(#"{"name":"x","type":["download_provider"],"permissions":{"network":["music.youtube.com","api.zarz.moe","yt1d.io"]}}"#)
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: proxy, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl", "download"]).download,
-                       .notPermitted(.thirdPartyService(["api.zarz.moe", "yt1d.io"])))
+                       .notPermitted(.thirdPartyService(["api.zarz.moe"])))
+        let converter = try manifest(#"{"name":"x","type":["download_provider"],"permissions":{"network":["music.youtube.com","yt1d.io"]}}"#)
+        XCTAssertEqual(ExtensionCompatibility.assess(manifest: converter, listing: listing(), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
+                       .direct(.extensionHosts))
         let segments = try manifest(#"{"name":"x","type":["download_provider"],"requiredRuntimeFeatures":["preparedContext@1","downloadSegments@1"]}"#)
         XCTAssertEqual(ExtensionCompatibility.assess(manifest: segments, listing: listing(tags: ["creative-commons"]), script: "", exports: ["searchTracks", "getDownloadUrl"]).download,
                        .direct(.declared("creative-commons")))
@@ -567,7 +570,7 @@ final class EchoExtensionRegistryTests: XCTestCase {
                            "The ordered, permission-checked segment downloader is implemented")
         }
         if ids.contains("jiosaavn") {
-            guard case .notPermitted(.notDeclared) = try compatibility("jiosaavn").downloadSupport else {
+            guard case .direct(.extensionHosts) = try compatibility("jiosaavn").downloadSupport else {
                 return XCTFail("jiosaavn: \(try compatibility("jiosaavn").downloadSupport)")
             }
         }

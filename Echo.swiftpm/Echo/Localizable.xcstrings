@@ -105387,6 +105387,23 @@
         }
       }
     },
+    "extensions_download_reason_extension_hosts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloadt van de hosts die de extensie opgeeft. Echo controleert elke link voordat het downloadt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads from the hosts the extension declares. Echo checks every link before downloading."
+          }
+        }
+      }
+    },
     "extensions_download_reason_needs_auth" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -105427,13 +105444,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze extensie downloadt via externe conversie- of proxydiensten (%@). Echo downloadt daar niet van."
+            "value" : "Deze extensie downloadt via een dienst die gedecodeerde audio van betaalde streamingdiensten uitdeelt (%@). Echo downloadt daar niet van."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This extension downloads through third-party conversion or proxy services (%@). Echo does not download from them."
+            "value" : "This extension downloads through a service that hands out decrypted audio from paid streaming services (%@). Echo does not download from it."
           }
         }
       }
@@ -105563,13 +105580,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De audiolink wijst naar een externe conversie- of proxydienst (%@). Echo downloadt daar niet van."
+            "value" : "De audiolink wijst naar een dienst die gedecodeerde audio van betaalde streamingdiensten uitdeelt (%@). Echo downloadt daar niet van."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The audio link points to a third-party conversion or proxy service (%@). Echo does not download from it."
+            "value" : "The audio link points to a service that hands out decrypted audio from paid streaming services (%@). Echo does not download from it."
           }
         }
       }
