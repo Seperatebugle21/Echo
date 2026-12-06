@@ -9,7 +9,8 @@ import UIKit
 enum FetchSearchSource: Hashable, Identifiable {
     case spotify
     case youtubeMusic
-    case mornye
+    /// One of Mornye's search sources (such as Tidal), by its id.
+    case mornye(String)
     case musicBrainz
     /// A search source from an added repository, by its entry id.
     case source(String)
@@ -21,7 +22,7 @@ enum FetchSearchSource: Hashable, Identifiable {
         switch self {
         case .spotify: "spotify"
         case .youtubeMusic: "youtubeMusic"
-        case .mornye: "mornye"
+        case .mornye(let id): "mornye:\(id)"
         case .musicBrainz: "musicBrainz"
         case .source(let id): "source:\(id)"
         }
@@ -31,11 +32,15 @@ enum FetchSearchSource: Hashable, Identifiable {
         switch storageKey {
         case "spotify": self = .spotify
         case "youtubeMusic": self = .youtubeMusic
-        case "mornye": self = .mornye
         case "musicBrainz": self = .musicBrainz
         default:
-            guard storageKey.hasPrefix("source:") else { return nil }
-            self = .source(String(storageKey.dropFirst(7)))
+            if storageKey.hasPrefix("mornye:"), storageKey.count > 7 {
+                self = .mornye(String(storageKey.dropFirst(7)))
+            } else if storageKey.hasPrefix("source:") {
+                self = .source(String(storageKey.dropFirst(7)))
+            } else {
+                return nil
+            }
         }
     }
 
@@ -44,7 +49,7 @@ enum FetchSearchSource: Hashable, Identifiable {
         switch self {
         case .spotify: "Spotify"
         case .youtubeMusic: "YouTube Music"
-        case .mornye: "Mornye"
+        case .mornye(let id): MornyeDownloader.shared.knownSearchProviders.first { $0.id == id }?.name ?? id
         case .musicBrainz: "MusicBrainz"
         case .source(let id): SourceRepositoryStore.shared.entries(for: .search).first { $0.id == id }?.source.name ?? id
         }
@@ -88,59 +93,12 @@ enum FetchSearchSource: Hashable, Identifiable {
         var sources: [FetchSearchSource] = []
         if SpotifyManager.shared.isConnected { sources.append(.spotify) }
         sources.append(.youtubeMusic)
-        if MornyePresenter.isIncluded { sources.append(.mornye) }
+        if MornyePresenter.isIncluded {
+            sources += MornyeDownloader.shared.knownSearchProviders.map { .mornye($0.id) }
+        }
         sources += SourceRepositoryStore.shared.entries(for: .search).map { .source($0.id) }
         sources.append(.musicBrainz)
         return sources
-    }
-}
-
-
-// ============================================================
-// MARK: - Source picker
-// ============================================================
-
-/// The row of places to search in, under the search field.
-struct FetchSourcePicker: View {
-    @Binding var selection: FetchSearchSource
-    let sources: [FetchSearchSource]
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(sources) { source in
-                        let selected = source == selection
-                        Button {
-                            withAnimation(.snappy(duration: 0.25)) { selection = source }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: source.systemImage)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(selected ? Color.white : source.tint)
-                                Text(verbatim: source.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(selected ? Color.white : Color.primary)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 8)
-                            .background(
-                                selected ? AnyShapeStyle(source.tint.gradient) : AnyShapeStyle(Color.primary.opacity(0.06)),
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .id(source)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 2)
-            }
-            .sensoryFeedback(.selection, trigger: selection)
-            .onAppear { proxy.scrollTo(selection) }
-        }
     }
 }
 
@@ -160,8 +118,8 @@ struct FetchSearchResults: View {
             FetchCatalogResults(provider: .spotify, query: query)
         case .youtubeMusic:
             FetchCatalogResults(provider: .youtubeMusic, query: query)
-        case .mornye:
-            MornyeSearchResults(query: query)
+        case .mornye(let id):
+            MornyeSearchResults(query: query, providerID: id)
         case .musicBrainz:
             MusicBrainzSearchResults(query: query)
         case .source(let id):
@@ -177,6 +135,8 @@ struct FetchSearchResults: View {
 /// Mornye's search, with its own filters (songs, albums, …).
 struct MornyeSearchResults: View {
     let query: String
+    /// The search source to use; nil for Mornye's default.
+    var providerID: String? = nil
     @State private var downloader = MornyeDownloader.shared
     @State private var filter: String?
     @State private var results: [MornyeItem] = []
@@ -186,6 +146,7 @@ struct MornyeSearchResults: View {
 
     private var provider: MornyeSearchProvider? {
         let providers = downloader.overview?.searchProviders ?? []
+        if let providerID, let chosen = providers.first(where: { $0.id == providerID }) { return chosen }
         return providers.first { $0.id == downloader.overview?.searchProvider } ?? providers.first
     }
 
@@ -228,7 +189,7 @@ struct MornyeSearchResults: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: results.map(\.key))
-        .task(id: "\(query)|\(filter ?? "")|\(retry)|\(downloader.overview?.searchProvider ?? "")") { await search() }
+        .task(id: "\(query)|\(filter ?? "")|\(retry)|\(providerID ?? downloader.overview?.searchProvider ?? "")") { await search() }
     }
 
     private func chip(_ id: String?, label: String) -> some View {
@@ -252,7 +213,7 @@ struct MornyeSearchResults: View {
         loading = true
         error = nil
         do {
-            let found = try await downloader.search(query, provider: provider?.id, filter: filter)
+            let found = try await downloader.search(query, provider: provider?.id ?? providerID, filter: filter)
             try Task.checkCancellation()
             results = found
         } catch is CancellationError {

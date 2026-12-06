@@ -1231,6 +1231,33 @@ final class FetchManager {
             headers = audio.headers
         }
 
+        // MARK: Mornye as the downloader
+        //
+        // When a Mornye source is chosen as Fetch's downloader, Mornye looks
+        // the song up there and downloads it; if it cannot, yt-dlp does.
+        if url == nil, item.sourceExtensionID == nil,
+           case .mornye(let service) = FetchDownloader.current {
+            do {
+                let track = await MornyeDownloader.shared.matchTrack(
+                    title: item.title,
+                    artist: item.artist,
+                    album: item.album,
+                    spotifyURL: item.spotifyURL,
+                    coverURL: item.artworkURL,
+                    service: service
+                )
+                try Task.checkCancellation()
+                item.mornyeService = service
+                return try await mornyeAudio(track, for: item)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                print("Mornye could not download \(item.title), using yt-dlp:", error.localizedDescription)
+                item.mornyeService = nil
+                item.status = .preparing(0.04)
+            }
+        }
+
         if url == nil,
            let found = await SourceRepositoryStore.shared
                .findAudio(

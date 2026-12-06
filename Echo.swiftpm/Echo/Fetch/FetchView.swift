@@ -5,9 +5,10 @@ import UIKit
 // MARK: - Fetch
 // ============================================================
 //
-// One search field for every place Fetch can find music, a row to pick that
-// place, a way to paste a link, and the downloads. Every setting lives in
-// Options.
+// One search field for every place Fetch can find music, a way to paste a
+// link, ideas for what to download, and the downloads. Where search looks
+// and which downloader is used are chosen in Options, with every other
+// setting.
 
 struct FetchView: View {
 
@@ -15,6 +16,7 @@ struct FetchView: View {
     @State private var spotify = SpotifyManager.shared
     @State private var sourceStore = SourceRepositoryStore.shared
     @State private var library = MusicLibraryManager.shared
+    @State private var mornye = MornyeDownloader.shared
 
     @AppStorage(FetchSearchSource.defaultKey) private var defaultSourceKey = ""
     @AppStorage("fetch.recentSearches") private var recentStorage = ""
@@ -35,6 +37,7 @@ struct FetchView: View {
         // Read so the row follows connections and added sources.
         _ = spotify.isConnected
         _ = sourceStore.entries.count
+        _ = mornye.overview?.searchProviders.count
         return FetchSearchSource.available
     }
 
@@ -55,7 +58,7 @@ struct FetchView: View {
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: Text("fetch_search_prompt")
+                prompt: Text(String(format: EchoLocalization.string("fetch_search_prompt_in"), source.name))
             )
             .onSubmit(of: .search) { submit() }
             .onChange(of: query) { _, value in
@@ -78,9 +81,7 @@ struct FetchView: View {
         .id(fetchNavigationID)
         .onAppear(perform: chooseSource)
         .onChange(of: defaultSourceKey) { source = .preferred }
-        .onChange(of: sources) { _, available in
-            if !available.contains(source) { source = .preferred }
-        }
+        .onChange(of: sources) { source = .preferred }
         .onReceive(NotificationCenter.default.publisher(for: .echoOpenFetchDownloads)) { _ in
             let wasShowingLink = link != nil
             link = nil
@@ -133,19 +134,25 @@ struct FetchView: View {
     private var home: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
-                FetchSourcePicker(selection: $source, sources: sources)
-                    .echoReveal(0)
-
                 linkCard
-                    .echoReveal(1)
+                    .echoReveal(0)
 
                 if !recent.isEmpty {
                     recentSearches
-                        .echoReveal(2)
+                        .echoReveal(1)
                 }
 
                 downloadsSection
+                    .echoReveal(2)
+
+                FetchSpotifyShelf()
                     .echoReveal(3)
+
+                FetchArtistShelf()
+                    .echoReveal(4)
+
+                FetchAlbumShelf()
+                    .echoReveal(5)
             }
             .padding(.top, 6)
             .padding(.bottom, 120)
@@ -299,11 +306,6 @@ struct FetchView: View {
 
     private var results: some View {
         List {
-            Section {
-                FetchSourcePicker(selection: $source, sources: sources)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-            }
             FetchSearchResults(source: source, query: submitted)
                 .id(source)
         }

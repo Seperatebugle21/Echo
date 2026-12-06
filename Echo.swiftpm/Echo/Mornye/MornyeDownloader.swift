@@ -146,7 +146,42 @@ final class MornyeDownloader {
         let result = try await call(refresh ? "refresh" : "overview")
         let overview = MornyeOverview(result as? [String: Any] ?? [:])
         self.overview = overview
+        Self.remember(overview)
         return overview
+    }
+
+    // MARK: Remembered sources
+    //
+    // Fetch lists Mornye's sources by name before Mornye has started, so
+    // the names are kept from the last time it reported them.
+
+    private static let searchProvidersKey = "mornye.knownSearchProviders"
+    private static let downloadServicesKey = "mornye.knownDownloadServices"
+
+    /// Mornye's search sources as id and name, from memory when it has not started.
+    var knownSearchProviders: [(id: String, name: String)] {
+        if let overview, overview.isReady { return overview.searchProviders.map { ($0.id, $0.name) } }
+        return Self.remembered(Self.searchProvidersKey)
+    }
+
+    /// Mornye's download sources as id and name, from memory when it has not started.
+    var knownDownloadServices: [(id: String, name: String)] {
+        if let overview, overview.isReady { return overview.downloadServices.map { ($0.id, $0.name) } }
+        return Self.remembered(Self.downloadServicesKey)
+    }
+
+    private static func remember(_ overview: MornyeOverview) {
+        guard overview.isReady else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(overview.searchProviders.map { ["id": $0.id, "name": $0.name] }, forKey: searchProvidersKey)
+        defaults.set(overview.downloadServices.map { ["id": $0.id, "name": $0.name] }, forKey: downloadServicesKey)
+    }
+
+    private static func remembered(_ key: String) -> [(id: String, name: String)] {
+        (UserDefaults.standard.array(forKey: key) as? [[String: String]] ?? []).compactMap { entry in
+            guard let id = entry["id"], !id.isEmpty else { return nil }
+            return (id, entry["name"] ?? id)
+        }
     }
 
     /// Adds a repository; returns why it was not added, or nil.

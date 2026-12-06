@@ -91,10 +91,10 @@ struct SpotifyTrackDetailView: View {
                                     localized:
                                         "spotifytrackdetailview_method"
                                 ),
-                            value:
-                                method
-                                    .downloadMethod
-                                    .title
+                            value: {
+                                _ = method.downloadMethod
+                                return FetchDownloader.current.name
+                            }()
                         )
                     }
 

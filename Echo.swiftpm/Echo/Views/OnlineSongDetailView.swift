@@ -38,7 +38,7 @@ struct OnlineSongDetailView: View {
                         informationRow("catalog_song_recording_id", value: recordingID)
                     }
                     if track.provider == .spotify {
-                        informationRow("spotifytrackdetailview_method", value: ApifySettings.shared.downloadMethod.title)
+                        informationRow("spotifytrackdetailview_method", value: FetchDownloader.current.name)
                     }
                 }
 

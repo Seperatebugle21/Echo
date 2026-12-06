@@ -15,6 +15,7 @@ struct FetchOptionsView: View {
     @State private var downloader = MornyeDownloader.shared
     @State private var sourceStore = SourceRepositoryStore.shared
     @AppStorage(FetchSearchSource.defaultKey) private var defaultSource = ""
+    @AppStorage(FetchDownloader.mornyeKey) private var mornyeService = ""
 
     @State private var usage: ApifyUsageInfo?
     @State private var usageLoading = false
@@ -24,16 +25,17 @@ struct FetchOptionsView: View {
     var body: some View {
         List {
             searchSection
+            downloaderSection
             spotifySection
             savingSection
             if MornyePresenter.isIncluded { mornyeSection }
             sourcesSection
-            methodSection
+            if downloaderKey == FetchDownloader.apify.storageKey { apifySection }
         }
         .echoBackground()
         .navigationTitle("fetch_options")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: apify.downloadMethod) { await loadUsage() }
+        .task(id: downloaderKey) { await loadUsage() }
         .task {
             if MornyePresenter.isIncluded, downloader.overview == nil { try? await downloader.loadOverview() }
         }
@@ -48,7 +50,7 @@ struct FetchOptionsView: View {
         Section {
             Picker(selection: $defaultSource) {
                 Text("fetch_source_automatic").tag("")
-                ForEach(FetchSearchSource.available) { source in
+                ForEach(searchSources) { source in
                     Text(verbatim: source.name).tag(source.storageKey)
                 }
             } label: {
@@ -59,6 +61,72 @@ struct FetchOptionsView: View {
             Text("fetch_options_search")
         } footer: {
             Text("fetch_default_source_footer")
+        }
+    }
+
+    private var searchSources: [FetchSearchSource] {
+        // Read so the list follows connections, added sources and Mornye.
+        _ = spotify.isConnected
+        _ = sourceStore.entries.count
+        _ = downloader.overview?.searchProviders.count
+        return FetchSearchSource.available
+    }
+
+    // MARK: Downloader
+
+    private var downloaderKey: String {
+        _ = apify.downloadMethod
+        _ = mornyeService
+        return FetchDownloader.current.storageKey
+    }
+
+    private var downloaders: [FetchDownloader] {
+        _ = downloader.overview?.downloadServices.count
+        var all = FetchDownloader.available
+        // Keep a chosen Mornye source listed until Mornye has started.
+        let current = FetchDownloader.current
+        if !all.contains(current) { all.append(current) }
+        return all
+    }
+
+    private var downloaderSection: some View {
+        Section {
+            Picker(selection: Binding(
+                get: { downloaderKey },
+                set: { key in
+                    guard let chosen = FetchDownloader(storageKey: key) else { return }
+                    FetchDownloader.current = chosen
+                    mornyeService = UserDefaults.standard.string(forKey: FetchDownloader.mornyeKey) ?? ""
+                }
+            )) {
+                let builtIn = downloaders.filter { !$0.isMornye }
+                let mornye = downloaders.filter(\.isMornye)
+                ForEach(builtIn) { Text(verbatim: $0.name).tag($0.storageKey) }
+                if !mornye.isEmpty {
+                    Section {
+                        ForEach(mornye) { Text(verbatim: $0.name).tag($0.storageKey) }
+                    } header: {
+                        Text("fetch_downloader_sources")
+                    }
+                }
+            } label: {
+                FetchOptionLabel("fetch_downloader", systemImage: "arrow.down.circle", tint: .indigo)
+            }
+            .pickerStyle(.menu)
+        } footer: {
+            Text(downloaderFooter)
+        }
+    }
+
+    private var downloaderFooter: String {
+        _ = downloaderKey
+        switch FetchDownloader.current {
+        case .apify:
+            return EchoLocalization.string("fetchview_method_apify_description")
+        case .mornye(let id):
+            return String(format: EchoLocalization.string("fetch_downloader_mornye_footer"), FetchDownloader.mornye(id).name)
+        case .ytdlp:
+            return EchoLocalization.string("fetchview_method_ytdlp_description")
         }
     }
 
@@ -209,35 +277,24 @@ struct FetchOptionsView: View {
         }
     }
 
-    // MARK: Download method
+    // MARK: Apify
 
-    private var methodSection: some View {
+    private var apifySection: some View {
         Section {
-            Picker(selection: $apify.downloadMethod) {
-                ForEach(ApifyDownloadMethod.allCases) { Text(verbatim: $0.title).tag($0) }
+            NavigationLink {
+                ApifyAccountsView()
             } label: {
-                FetchOptionLabel("fetchview_download_method", systemImage: "arrow.down.circle", tint: .blue)
-            }
-            .pickerStyle(.menu)
-
-            if apify.downloadMethod == .youtube {
-                NavigationLink {
-                    ApifyAccountsView()
-                } label: {
-                    HStack {
-                        FetchOptionLabel("fetchview_apify_account", systemImage: "person.crop.circle", tint: .indigo)
-                        Spacer()
-                        Text(apify.activeAccount?.name ?? EchoLocalization.string("fetchview_not_configured"))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                HStack {
+                    FetchOptionLabel("fetchview_apify_account", systemImage: "person.crop.circle", tint: .indigo)
+                    Spacer()
+                    Text(apify.activeAccount?.name ?? EchoLocalization.string("fetchview_not_configured"))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                usageRow
             }
+            usageRow
         } header: {
-            Text("fetch_options_advanced")
-        } footer: {
-            Text(LocalizedStringKey(apify.downloadMethod == .youtube ? "fetchview_method_apify_description" : "fetchview_method_ytdlp_description"))
+            Text(verbatim: "Apify")
         }
     }
 
@@ -285,7 +342,7 @@ struct FetchOptionsView: View {
     }
 
     private func loadUsage() async {
-        guard apify.downloadMethod == .youtube, apify.isConfigured else {
+        guard FetchDownloader.current == .apify, apify.isConfigured else {
             usage = nil; usageError = nil; usageLoading = false
             return
         }
