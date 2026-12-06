@@ -286,8 +286,32 @@ extension SourceRepositoryStore {
 
     var updatesAvailable: Int { installed.filter { availableUpdate(for: $0) != nil }.count }
 
-    private func downloadPackage(_ listing: RegistryExtension) async throws -> ExtensionPackage {
-        var request = URLRequest(url: listing.downloadURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+    /// Downloads a listing's package. Registries often replace a package at the same URL
+    /// with each release, so a checksum that no longer matches usually means the saved
+    /// registry is older than the package: the registry is reloaded and the package fetched
+    /// again for its current listing (also past a CDN copy that is still the old file).
+    private func fetchPackage(_ listing: RegistryExtension,
+                              in repository: SourceRepository) async throws -> (ExtensionPackage, RegistryExtension) {
+        do {
+            return (try await downloadPackage(listing), listing)
+        } catch ExtensionPackage.PackageError.checksumMismatch {
+            let reloaded = try? await load(repository.url)
+            let current = reloaded?.extensions?.first { $0.id == listing.id } ?? listing
+            if current.sha256 != listing.sha256,
+               let package = try? await downloadPackage(current) {
+                return (package, current)
+            }
+            return (try await downloadPackage(current, bypassingCaches: true), current)
+        }
+    }
+
+    private func downloadPackage(_ listing: RegistryExtension, bypassingCaches: Bool = false) async throws -> ExtensionPackage {
+        var address = listing.downloadURL
+        if bypassingCaches, var parts = URLComponents(url: address, resolvingAgainstBaseURL: false) {
+            parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "echo", value: String(Int(Date().timeIntervalSince1970)))]
+            address = parts.url ?? address
+        }
+        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.setValue("application/zip, application/octet-stream", forHTTPHeaderField: "Accept")
         let data: Data
         do {
@@ -359,23 +383,27 @@ extension SourceRepositoryStore {
         defer { busy.remove(listing.id) }
         var result = ExtensionCheck(version: listing.version, revision: ExtensionCompatibility.rulesRevision,
                                     compatibility: nil, author: nil, types: [], hosts: [])
+        var checked = listing
         do {
-            let package = try await downloadPackage(listing)
-            result.compatibility = await Self.assess(package, listing: listing)
+            let (package, current) = try await fetchPackage(listing, in: repository)
+            checked = current
+            result.version = current.version
+            result.compatibility = await Self.assess(package, listing: current)
             result.author = package.manifest.author
             result.types = package.manifest.types
             result.hosts = package.manifest.permissions?.network ?? []
         } catch {
             result.error = error.localizedDescription
         }
-        checks[checkKey(listing, in: repository)] = result
+        checks[checkKey(checked, in: repository)] = result
         save()
         return result
     }
 
-    /// Checks every extension of a registry that was not checked at its current version.
+    /// Checks every extension of a registry that was not checked at its current version,
+    /// or whose last check could not read the package (a network error, a registry being updated).
     func checkAll(in repository: SourceRepository) async {
-        for listing in repository.extensions ?? [] where check(for: listing, in: repository) == nil {
+        for listing in repository.extensions ?? [] where check(for: listing, in: repository)?.compatibility == nil {
             guard !Task.isCancelled else { return }
             await check(listing, in: repository)
         }
@@ -387,23 +415,23 @@ extension SourceRepositoryStore {
     func install(_ listing: RegistryExtension, from repository: SourceRepository) async throws -> InstalledExtension {
         busy.insert(listing.id)
         defer { busy.remove(listing.id) }
-        let package = try await downloadPackage(listing)
-        let compatibility = await Self.assess(package, listing: listing)
-        checks[checkKey(listing, in: repository)] = ExtensionCheck(
-            version: listing.version, revision: ExtensionCompatibility.rulesRevision, compatibility: compatibility, author: package.manifest.author,
+        let (package, current) = try await fetchPackage(listing, in: repository)
+        let compatibility = await Self.assess(package, listing: current)
+        checks[checkKey(current, in: repository)] = ExtensionCheck(
+            version: current.version, revision: ExtensionCompatibility.rulesRevision, compatibility: compatibility, author: package.manifest.author,
             types: package.manifest.types, hosts: package.manifest.permissions?.network ?? [])
-        await ExtensionHost.shared.stop(listing.id)
-        let folder = ExtensionFiles.directory(for: listing.id)
+        await ExtensionHost.shared.stop(current.id)
+        let folder = ExtensionFiles.directory(for: current.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Settings and storage stay; the package files are replaced.
-        try Data(package.script.utf8).write(to: ExtensionFiles.script(for: listing.id), options: .atomic)
+        try Data(package.script.utf8).write(to: ExtensionFiles.script(for: current.id), options: .atomic)
         try JSONEncoder().encode(package.manifest).write(to: folder.appendingPathComponent("manifest.json"), options: .atomic)
         if let icon = package.icon {
-            try? icon.write(to: ExtensionFiles.icon(for: listing.id), options: .atomic)
+            try? icon.write(to: ExtensionFiles.icon(for: current.id), options: .atomic)
         }
 
         let item = InstalledExtension(
-            id: listing.id, registryURL: repository.url, registryName: repository.manifest.name, listing: listing,
+            id: current.id, registryURL: repository.url, registryName: repository.manifest.name, listing: current,
             manifest: package.manifest, installed: Date(), compatibility: compatibility)
         if let index = installed.firstIndex(where: { $0.id == item.id }) {
             installed[index] = item
