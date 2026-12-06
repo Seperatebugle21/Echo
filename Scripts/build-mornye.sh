@@ -144,6 +144,7 @@ import os
 import plistlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -166,6 +167,33 @@ def kind(xcframework):
         return ("dynamic" if "dynamically linked" in description else "static"), path
     raise SystemExit(f"{xcframework} has no iOS device slice")
 
+def tidy(xcframework):
+    """Makes a framework sit next to Echo's own XCFrameworks: no debug
+    symbols (Xcode copies them all to one place, where some collide) and, for
+    a static library, its headers in a folder of its own (Xcode copies every
+    library's headers to one include folder, where Echo's IDevice already has
+    a module.modulemap)."""
+    info_path = os.path.join(xcframework, "Info.plist")
+    with open(info_path, "rb") as handle:
+        info = plistlib.load(handle)
+    name = os.path.basename(xcframework)[: -len(".xcframework")]
+    for library in info["AvailableLibraries"]:
+        slice_dir = os.path.join(xcframework, library["LibraryIdentifier"])
+        symbols = library.pop("DebugSymbolsPath", None)
+        if symbols:
+            shutil.rmtree(os.path.join(slice_dir, symbols), ignore_errors=True)
+        headers = library.get("HeadersPath")
+        if headers:
+            headers_dir = os.path.join(slice_dir, headers)
+            if os.path.exists(os.path.join(headers_dir, "module.modulemap")):
+                nested = os.path.join(headers_dir, name)
+                os.makedirs(nested, exist_ok=True)
+                for entry in os.listdir(headers_dir):
+                    if entry != name:
+                        shutil.move(os.path.join(headers_dir, entry), nested)
+    with open(info_path, "wb") as handle:
+        plistlib.dump(info, handle)
+
 dependencies = []
 linked_names = set()
 library_names = set()
@@ -173,6 +201,7 @@ for name in sorted(os.listdir(release)):
     if not name.endswith(".xcframework"):
         continue
     path = os.path.join(release, name)
+    tidy(path)
     framework_kind, slice_path = kind(path)
     linked_names.add(name[: -len(".xcframework")])
     if framework_kind == "library":
