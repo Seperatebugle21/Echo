@@ -61,6 +61,33 @@ enum FetchStatus: Equatable {
 
 enum FetchQueueState: Equatable { case pending, completed, failed }
 
+/// Where a song sits in the queue; changes only on transitions, so lists that
+/// sort on it are not redrawn for every progress tick.
+enum FetchActivity: Equatable { case queued, active, completed, failed }
+
+/// The album or playlist a song was downloaded with. Songs that share one
+/// show as a single row in the downloads list.
+struct FetchGroup: Hashable {
+    enum Kind: String { case album, playlist }
+
+    let id: String
+    let kind: Kind
+    let title: String
+    let subtitle: String?
+    let artworkURL: URL?
+
+    init(id: String, kind: Kind, title: String, subtitle: String? = nil, artworkURL: URL? = nil) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle.flatMap { $0.isEmpty ? nil : $0 }
+        self.artworkURL = artworkURL
+    }
+
+    static func == (lhs: FetchGroup, rhs: FetchGroup) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 @Observable
 final class FetchItem: Identifiable {
 
@@ -103,10 +130,26 @@ final class FetchItem: Identifiable {
 
     var destinationAlbums: [LibraryAlbumDestination]
 
+    /// The album or playlist this song was downloaded with, if any.
+    var group: FetchGroup?
+
+    /// A song found in Mornye: its track as Mornye knows it, which Mornye
+    /// downloads before Fetch processes the file.
+    var mornyeTrack: String?
+    var mornyeKey: String?
+    /// The song's id in Mornye's own queue while Mornye downloads it.
+    var mornyeQueueID: String?
+
+    /// When the song was added and when it finished, for sorting the list.
+    let addedAt = Date()
+    private(set) var finishedAt: Date?
+
+    private(set) var activity: FetchActivity = .queued
     private(set) var queueState: FetchQueueState = .pending
     @ObservationIgnored private var retryBudget = FetchRetryBudget()
     var automaticRetryCount: Int { retryBudget.used }
     func consumeAutomaticRetry(after error: Error? = nil) -> Bool { retryBudget.consume(after: error) }
+    func resetAutomaticRetries() { retryBudget = FetchRetryBudget() }
 
     /// Set by the app's diagnostics log; called on every status change.
     static var statusObserver: ((FetchItem, FetchStatus, FetchStatus) -> Void)?
@@ -117,6 +160,17 @@ final class FetchItem: Identifiable {
             let next: FetchQueueState
             switch status { case .completed: next = .completed; case .failed: next = .failed; default: next = .pending }
             if queueState != next { queueState = next }
+            let phase: FetchActivity
+            switch status {
+            case .queued: phase = .queued
+            case .completed: phase = .completed
+            case .failed: phase = .failed
+            default: phase = .active
+            }
+            if activity != phase {
+                activity = phase
+                finishedAt = phase == .completed || phase == .failed ? Date() : nil
+            }
         }
     }
 

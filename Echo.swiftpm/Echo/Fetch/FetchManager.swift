@@ -235,7 +235,8 @@ final class FetchManager {
 
 
         await preparePlaylistTracks(
-            tracks
+            tracks,
+            group: .spotify(playlist)
         )
     }
 
@@ -245,7 +246,8 @@ final class FetchManager {
     func preparePlaylistTracks(
         _ tracks: [SpotifyTrack],
         destinationPlaylistID: UUID? = nil,
-        destinationPositions: [Int]? = nil
+        destinationPositions: [Int]? = nil,
+        group: FetchGroup? = nil
     ) async {
 
         guard !tracks.isEmpty else {
@@ -275,6 +277,10 @@ final class FetchManager {
                 destinationPosition:
                     position
             )
+        }
+
+        if let group = group ?? destinationPlaylistID.flatMap(FetchGroup.libraryPlaylist) {
+            assign(group, toItemsFrom: Set(tracks.map(\.spotifyURL)))
         }
 
 
@@ -571,6 +577,11 @@ final class FetchManager {
         _ item: FetchItem
     ) {
 
+        if let mornyeID = item.mornyeQueueID {
+            item.mornyeQueueID = nil
+            MornyeDownloader.shared.cancel(mornyeID)
+        }
+
         switch item.status {
 
         case .failed,
@@ -654,6 +665,27 @@ final class FetchManager {
                 return false
             }
         }
+    }
+
+
+    // MARK: - Groups and Retry
+
+    /// Removes several songs at once, such as a whole album.
+    func remove(_ removed: [FetchItem]) {
+        for item in removed { remove(item) }
+    }
+
+    /// Puts a failed song back in the queue with a fresh retry budget.
+    func retry(_ item: FetchItem) {
+        guard item.queueState == .failed else { return }
+        FetchDownloadEngine.shared.removeRecords(spotifyURL: item.spotifyURL, title: item.title)
+        item.resetAutomaticRetries()
+        item.status = .queued
+        startIfNeeded()
+    }
+
+    func retry(_ failed: [FetchItem]) {
+        for item in failed { retry(item) }
     }
 
 
@@ -927,7 +959,7 @@ final class FetchManager {
 
             item.status =
                 .downloading(
-                    0.70
+                    max(0.70, item.status.progress ?? 0)
                 )
 
 
@@ -935,7 +967,7 @@ final class FetchManager {
             var downloadedFile: URL
             if downloadResult.downloadURL.isFileURL {
                 downloadedFile = downloadResult.downloadURL
-                item.status = .downloading(0.90)
+                item.status = .downloading(max(0.90, item.status.progress ?? 0))
             } else {
                 downloadedFile =
                     try await
@@ -1168,6 +1200,10 @@ final class FetchManager {
         for item: FetchItem
     ) async throws -> FetchAudioResult? {
 
+        if let track = item.mornyeTrack {
+            return try await mornyeAudio(track, for: item)
+        }
+
         var url = item.sourceAudioURL
         var format = item.sourceAudioFormat
         var headers = item.sourceAudioHeaders
@@ -1224,12 +1260,48 @@ final class FetchManager {
     }
 
 
+    /// A song found in Mornye: Mornye downloads it into a temporary folder
+    /// (with its own sources and settings), then Fetch processes the file.
+    private func mornyeAudio(_ track: String, for item: FetchItem) async throws -> FetchAudioResult {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MornyeDownloads", isDirectory: true)
+        defer { item.mornyeQueueID = nil }
+        let file = try await MornyeDownloader.shared.download(
+            track: track,
+            into: folder,
+            started: { [weak item] id in
+                guard let item else { return }
+                item.mornyeQueueID = id
+            },
+            progress: { [weak item] progress in
+                guard let item, item.activity == .active else { return }
+                switch progress.stage {
+                case "queued":
+                    item.status = .preparing(max(0.05, item.status.progress ?? 0))
+                default:
+                    // Mornye's download is most of the work: 5–88 %.
+                    let overall = 0.05 + 0.83 * progress.fraction
+                    item.status = .downloading(max(overall, item.status.progress ?? 0))
+                }
+            }
+        )
+        // Removed from the list while Mornye was still finishing.
+        guard items.contains(where: { $0.id == item.id }) else {
+            try? FileManager.default.removeItem(at: file)
+            throw CancellationError()
+        }
+        return FetchAudioResult(downloadURL: file, suggestedFileName: file.lastPathComponent)
+    }
+
+
     /// A retry resolves a fresh source URL and clears failed temporary records.
     /// The budget lives on the queue item and is carried into background records.
     private func retryAutomatically(_ item: FetchItem, after error: Error? = nil) -> Bool {
         // A source that may not or cannot provide the file does not change on a retry.
         switch error {
         case is FetchAudioSniffer.SniffError: return false
+        // Mornye already retried with its own sources.
+        case is MornyeDownloader.Failure, is CancellationError: return false
         case let error as ExtensionDownloadError:
             if case .failed = error {} else if error != .noLink { return false }
         default: break

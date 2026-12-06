@@ -76,13 +76,19 @@ final class CatalogDownloads {
     }
 
     func enqueue(_ tracks: [OnlineMusicTrack], playlistID: UUID? = nil,
-                 destinationAlbum: LibraryAlbumDestination? = nil) async -> CatalogDownloadResult {
+                 destinationAlbum: LibraryAlbumDestination? = nil,
+                 group: FetchGroup? = nil) async -> CatalogDownloadResult {
         guard !busy else { return CatalogDownloadResult() }
         busy = true
         defer { busy = false }
         var result = CatalogDownloadResult()
         if let destinationAlbum { result.addedToAlbum = addExisting(tracks, to: destinationAlbum) }
         let unique = OnlineCatalogLogic.uniqueTracks(tracks)
+        // A whole album or playlist shows as one row in the downloads list.
+        let rowGroup = unique.count > 1
+            ? group ?? playlistID.flatMap(FetchGroup.libraryPlaylist)
+                ?? destinationAlbum.map { FetchGroup.album($0, artworkURL: unique.first?.artworkURL) }
+            : nil
         for (position, track) in unique.enumerated() {
             if position > 0 && position.isMultiple(of: 10) { await Task.yield() }
             if Task.isCancelled { break }
@@ -97,6 +103,7 @@ final class CatalogDownloads {
                 default:
                     if let playlistID { item.destinationPlaylistPositions[playlistID] = position }
                     if let destinationAlbum { attach(destinationAlbum, to: item) }
+                    if item.group == nil { item.group = rowGroup }
                     result.existing += 1
                     continue
                 }
@@ -123,6 +130,7 @@ final class CatalogDownloads {
                 }
                 if let playlistID { item.destinationPlaylistPositions[playlistID] = position }
                 if let destinationAlbum { item.destinationAlbums = [destinationAlbum] }
+                item.group = rowGroup
                 manager.addPreparedItem(item)
                 result.queued += 1
             } catch { result.failed += 1 }
@@ -135,6 +143,7 @@ final class CatalogDownloads {
         if let artworkURL, let (data, response) = try? await URLSession.shared.data(from: artworkURL),
            let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) { imageData = data }
         let playlist = library.createPlaylist(name: title, imageData: imageData)
-        return await enqueue(tracks, playlistID: playlist.id)
+        return await enqueue(tracks, playlistID: playlist.id,
+                             group: FetchGroup(id: "playlist|\(playlist.id)", kind: .playlist, title: title, artworkURL: artworkURL))
     }
 }

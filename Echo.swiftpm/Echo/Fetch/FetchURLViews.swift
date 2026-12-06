@@ -1213,13 +1213,14 @@ struct LegacyFetchURLPreviewView:
                         )
 
                 case .spotifyPlaylist(
-                    _,
+                    let playlist,
                     let tracks
                 ):
 
                     await manager
                         .preparePlaylistTracks(
-                            tracks
+                            tracks,
+                            group: .spotify(playlist)
                         )
 
                 case .youtubeTrack(

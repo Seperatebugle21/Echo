@@ -56,7 +56,8 @@ enum SpotifyPlaylistTransferService {
             .preparePlaylistTracks(
                 missingTracks,
                 destinationPlaylistID: echoPlaylist.id,
-                destinationPositions: missingTrackPositions
+                destinationPositions: missingTrackPositions,
+                group: .spotify(playlist)
             )
 
         return SpotifyPlaylistTransferResult(

@@ -31,6 +31,7 @@ import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/echo_downloader_bridge.dart';
 import 'package:mornye/services/echo_host.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/app_state_database.dart';
@@ -255,53 +256,57 @@ void main() {
         await dynamicColors.settle(const Duration(milliseconds: 100));
       }
 
+      // Created here rather than by a ProviderScope so Echo's downloader
+      // can use the same providers before Mornye's screen is ever shown.
+      final container = ProviderContainer(
+        overrides: [
+          lowEndDeviceProvider.overrideWithValue(
+            runtimeProfile.disableOverscrollEffects,
+          ),
+          deviceSupportsBackdropBlurProvider.overrideWithValue(
+            runtimeProfile.enableBackdropBlur,
+          ),
+          // The RAM tiers describe Android hardware. Other platforms keep
+          // the existing full material by default.
+          deviceSupportsLiquidGlassProvider.overrideWithValue(
+            !Platform.isAndroid || runtimeProfile.enableBackdropBlur,
+          ),
+          initialSettingsProvider.overrideWithValue(bootstrapSettings),
+          initialSafValidationProvider.overrideWithValue(initialSafValidation),
+          initialThemeSettingsProvider.overrideWithValue(bootstrapTheme),
+          initialDynamicColorsProvider.overrideWithValue(dynamicColors),
+          // While the paired desktop plays in the phone's place, the
+          // player screens show and drive it; on the desktop, the phone
+          // it follows.
+          activeRemotePlaybackProvider.overrideWith(
+            (ref) =>
+                ref.watch(linkRemotePlaybackProvider) ??
+                ref.watch(linkFollowedPhonePlaybackProvider),
+          ),
+          // Playing together, this phone sounds while its screens show
+          // the computer: its volume controls stay its own.
+          soundsBesideRemoteProvider.overrideWith(
+            (ref) => ref.watch(
+              linkPlayTogetherProvider.select((state) => state.active),
+            ),
+          ),
+          // Also while songs transfer, so the computer can still ask for
+          // this phone's files and hear how a transfer stands, and while
+          // the two play together.
+          linkKeepConnectedProvider.overrideWith(
+            (ref) =>
+                ref.watch(linkRemotePlaybackProvider) != null ||
+                ref.watch(linkPhoneTransfersActiveProvider) ||
+                ref.watch(
+                  linkPlayTogetherProvider.select((state) => state.active),
+                ),
+          ),
+        ],
+      );
+      EchoDownloaderBridge.attach(container);
       runApp(
-        ProviderScope(
-          overrides: [
-            lowEndDeviceProvider.overrideWithValue(
-              runtimeProfile.disableOverscrollEffects,
-            ),
-            deviceSupportsBackdropBlurProvider.overrideWithValue(
-              runtimeProfile.enableBackdropBlur,
-            ),
-            // The RAM tiers describe Android hardware. Other platforms keep
-            // the existing full material by default.
-            deviceSupportsLiquidGlassProvider.overrideWithValue(
-              !Platform.isAndroid || runtimeProfile.enableBackdropBlur,
-            ),
-            initialSettingsProvider.overrideWithValue(bootstrapSettings),
-            initialSafValidationProvider.overrideWithValue(
-              initialSafValidation,
-            ),
-            initialThemeSettingsProvider.overrideWithValue(bootstrapTheme),
-            initialDynamicColorsProvider.overrideWithValue(dynamicColors),
-            // While the paired desktop plays in the phone's place, the
-            // player screens show and drive it; on the desktop, the phone
-            // it follows.
-            activeRemotePlaybackProvider.overrideWith(
-              (ref) =>
-                  ref.watch(linkRemotePlaybackProvider) ??
-                  ref.watch(linkFollowedPhonePlaybackProvider),
-            ),
-            // Playing together, this phone sounds while its screens show
-            // the computer: its volume controls stay its own.
-            soundsBesideRemoteProvider.overrideWith(
-              (ref) => ref.watch(
-                linkPlayTogetherProvider.select((state) => state.active),
-              ),
-            ),
-            // Also while songs transfer, so the computer can still ask for
-            // this phone's files and hear how a transfer stands, and while
-            // the two play together.
-            linkKeepConnectedProvider.overrideWith(
-              (ref) =>
-                  ref.watch(linkRemotePlaybackProvider) != null ||
-                  ref.watch(linkPhoneTransfersActiveProvider) ||
-                  ref.watch(
-                    linkPlayTogetherProvider.select((state) => state.active),
-                  ),
-            ),
-          ],
+        UncontrolledProviderScope(
+          container: container,
           child: EagerInitialization(
             child: MornyeApp(
               disableOverscrollEffects: runtimeProfile.disableOverscrollEffects,

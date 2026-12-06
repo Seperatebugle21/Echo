@@ -392,7 +392,8 @@ struct SpotifyPlaylistDetailView: View {
 
             await FetchManager.shared
                 .preparePlaylistTracks(
-                    playlistTracks
+                    playlistTracks,
+                    group: .spotify(playlist)
                 )
 
             isFetchingPlaylist =

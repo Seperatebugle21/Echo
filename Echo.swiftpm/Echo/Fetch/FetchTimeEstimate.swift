@@ -37,15 +37,43 @@ import SwiftUI
     }
 
     /// Seconds until every queued and active song is done, or nil when nothing is pending.
-    func remaining(for items: [FetchItem], now: Date = Date()) -> TimeInterval? {
-        let pending = items.filter { $0.queueState == .pending }
-        guard !pending.isEmpty else { return nil }
+    /// With `only`, until those songs are done (an album, for example).
+    func remaining(for items: [FetchItem], only: Set<UUID>? = nil, now: Date = Date()) -> TimeInterval? {
+        let finish = schedule(for: items, now: now)
+        let times = only.map { ids in finish.filter { ids.contains($0.key) }.map(\.value) } ?? Array(finish.values)
+        return times.max()
+    }
+
+    /// When each pending song is expected to finish, in seconds from now.
+    ///
+    /// Fetch downloads `FetchManager.parallelDownloads` songs at the same
+    /// time, so songs are laid out over that many lanes: the songs in
+    /// progress first (with what is left of them), then every queued song in
+    /// queue order on the lane that frees up first. A recorded duration is
+    /// already how long one song takes while the others run alongside it.
+    func schedule(for items: [FetchItem], now: Date = Date()) -> [UUID: TimeInterval] {
         let typical = typicalSeconds
-        return pending.reduce(0.0) { (total: TimeInterval, item: FetchItem) -> TimeInterval in
-            guard let progress = item.status.progress, let start = startedAt[item.id] else { return total + typical }
-            let elapsed = now.timeIntervalSince(start)
-            return total + max(typical - elapsed, typical * (1 - progress) * 0.5, 3)
+        let laneCount = FetchManager.parallelDownloads
+        var lanes: [TimeInterval] = []
+        var finish: [UUID: TimeInterval] = [:]
+        var queued: [FetchItem] = []
+
+        for item in items where item.queueState == .pending {
+            guard item.activity == .active else { queued.append(item); continue }
+            let progress = item.status.progress ?? 0
+            let elapsed = startedAt[item.id].map { now.timeIntervalSince($0) } ?? 0
+            let left = max(typical - elapsed, typical * (1 - progress) * 0.5, 3)
+            lanes.append(left)
+            finish[item.id] = left
         }
+        if lanes.count < laneCount { lanes += Array(repeating: 0, count: laneCount - lanes.count) }
+
+        for item in queued {
+            guard let lane = lanes.indices.min(by: { lanes[$0] < lanes[$1] }) else { break }
+            lanes[lane] += typical
+            finish[item.id] = lanes[lane]
+        }
+        return finish
     }
 
     /// "About 4 min left", rounded up to whole minutes so the label does not flicker every second.
@@ -65,11 +93,13 @@ import SwiftUI
 /// A small clock with the estimated time left; hidden when nothing is downloading.
 struct FetchTimeRemainingLabel: View {
     let items: [FetchItem]
+    /// Only these songs, such as one album; nil for the whole queue.
+    var only: Set<UUID>? = nil
     var font: Font = .caption.weight(.semibold)
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { context in
-            if let seconds = FetchTimeEstimate.shared.remaining(for: items, now: context.date) {
+            if let seconds = FetchTimeEstimate.shared.remaining(for: items, only: only, now: context.date) {
                 Label(FetchTimeEstimate.text(for: seconds), systemImage: "clock")
                     .font(font)
                     .foregroundStyle(.secondary)

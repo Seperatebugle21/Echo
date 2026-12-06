@@ -32,6 +32,9 @@ struct FetchView: View {
                     urlImportSection.echoReveal(1).echoScrollSection()
                     spotifySection.echoReveal(2).echoScrollSection()
                     musicSearchSection.echoReveal(3).echoScrollSection()
+                    if MornyePresenter.isIncluded {
+                        mornyeSection.echoReveal(3).echoScrollSection()
+                    }
                     downloadsSection.echoReveal(4).echoScrollSection()
                     outputSection.echoReveal(5).echoScrollSection()
 
@@ -612,6 +615,55 @@ struct FetchView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal)
         }
+    }
+
+
+    // MARK: - Mornye
+
+    private var mornyeSection: some View {
+
+        NavigationLink {
+            MornyeDownloaderView()
+        } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(LinearGradient(colors: [.pink, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: "waveform")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 54, height: 54)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("mornye_downloader_title")
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    Text("mornye_downloader_card")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(18)
+            .background(
+                Color.primary.opacity(0.045),
+                in: RoundedRectangle(cornerRadius: 23, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 23, style: .continuous)
+                    .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+            }
+        }
+        .buttonStyle(HomePressStyle())
+        .padding(.horizontal)
     }
 
 
@@ -1276,32 +1328,20 @@ struct FetchView: View {
 
     // MARK: - Values
 
+    /// What is downloading now, then what finished last.
+    /// Reads only `activity`, so the page is not redrawn for every progress tick.
     private var recentItems: [FetchItem] {
 
-        Array(
-            manager.items
-                .reversed()
-                .prefix(4)
-        )
+        let active = manager.items.filter { $0.activity == .active }
+        let others = manager.items
+            .filter { $0.activity != .active }
+            .sorted { ($0.finishedAt ?? $0.addedAt) > ($1.finishedAt ?? $1.addedAt) }
+        return Array((active + others).prefix(4))
     }
 
     private var activeDownloadCount: Int {
 
-        manager.items
-            .filter { item in
-
-                switch item.status {
-
-                case .preparing,
-                     .downloading,
-                     .processing:
-                    return true
-
-                default:
-                    return false
-                }
-            }
-            .count
+        manager.items.filter { $0.activity == .active }.count
     }
 
     private var activeDownloadsText: String {

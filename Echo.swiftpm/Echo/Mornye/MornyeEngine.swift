@@ -26,6 +26,8 @@ final class MornyeEngine {
     }
 
     private(set) var engine: FlutterEngine?
+    /// Fetch's Mornye downloader talks to Mornye's Dart side over this.
+    private var downloader: FlutterMethodChannel?
     private var observers: [NSObjectProtocol] = []
     /// Whether Mornye played last and so holds the Lock Screen controls.
     private var mornyeOwnsAudio = false
@@ -38,11 +40,29 @@ final class MornyeEngine {
         // Headless execution lets a widget button run Mornye's player
         // before (or without) its screen.
         let engine = FlutterEngine(name: "mornye", project: nil, allowHeadlessExecution: true)
+        // Before Dart runs, so its first message (that it is ready) arrives.
+        let downloader = FlutterMethodChannel(
+            name: "mornye/echo_downloader", binaryMessenger: engine.binaryMessenger
+        )
+        downloader.setMethodCallHandler { call, result in
+            let event = call.arguments as? [String: Any] ?? [:]
+            if call.method == "event" {
+                MainActor.assumeIsolated { MornyeDownloader.shared.receive(event) }
+            }
+            result(nil)
+        }
+        self.downloader = downloader
         engine.run()
         GeneratedPluginRegistrant.register(with: engine)
         self.engine = engine
         observe()
         return engine
+    }
+
+    /// The downloader's channel; starts Mornye when it is not running.
+    func downloaderChannel() -> FlutterMethodChannel {
+        start()
+        return downloader!
     }
 
     /// Delivers a URL that belongs to Mornye (see MornyePresenter.handle).
