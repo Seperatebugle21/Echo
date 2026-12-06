@@ -88,8 +88,6 @@ struct LegacyFetchURLPreviewView:
             .inline
         )
 
-        }
-
         .confirmationDialog(
             "fetchurlviews_download_playlist_confirmation",
             isPresented:
