@@ -113,8 +113,8 @@ final class MornyeVerification {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if let observer = activeObserver { NotificationCenter.default.removeObserver(observer) }
-                activeObserver = nil
+                if let observer = self.activeObserver { NotificationCenter.default.removeObserver(observer) }
+                self.activeObserver = nil
                 // Let the app's screens settle before an alert slides in.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showNext() }
             }
