@@ -473,6 +473,9 @@ final class FetchManager {
         if item.mornyeTrack == nil, let choice = FetchDownloadChoice.current {
             choice.apply(to: item)
         }
+        if let songID = FetchReplacement.songID {
+            item.replacesSongID = songID
+        }
 
         items.append(
             item
@@ -1129,7 +1132,10 @@ final class FetchManager {
 
                     reuseExistingDuplicate:
                         !item.destinationPlaylistPositions
-                            .isEmpty || !item.destinationAlbums.isEmpty
+                            .isEmpty || !item.destinationAlbums.isEmpty,
+
+                    replacingSongID:
+                        item.replacesSongID
                 )
 
             if let addedSong {
@@ -1838,7 +1844,10 @@ final class FetchManager {
 
                     reuseExistingDuplicate:
                         !item.destinationPlaylistPositions
-                            .isEmpty || !item.destinationAlbums.isEmpty
+                            .isEmpty || !item.destinationAlbums.isEmpty,
+
+                    replacingSongID:
+                        item.replacesSongID
                 )
 
             if let addedSong {

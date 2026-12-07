@@ -7,6 +7,7 @@ struct SongOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     
     @State private var showDeleteConfirmation = false
+    @State private var showArtworkSearch = false
     
     let song: Song
     
@@ -198,6 +199,24 @@ struct SongOptionsView: View {
                     }
                     
                     
+                    // Betere cover zoeken
+                    Button {
+                        showArtworkSearch = true
+                    } label: {
+                        Label(
+                            LocalizedStringKey("song_artwork_find"),
+                            systemImage: "photo.badge.magnifyingglass"
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .leading
+                        )
+                    }
+                    .sheet(isPresented: $showArtworkSearch) {
+                        SongArtworkSearchView(song: song) { dismiss() }
+                    }
+
+
                     // Verwijder
                     Button(role: .destructive) {
                         
@@ -247,7 +266,7 @@ struct SongOptionsView: View {
         }
         .tint(.primary)
         .presentationDetents([
-            .height(450)
+            .height(490)
         ])
         .presentationCornerRadius(30)
         .presentationBackground(.thinMaterial)

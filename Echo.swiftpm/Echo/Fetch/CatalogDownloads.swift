@@ -92,7 +92,8 @@ final class CatalogDownloads {
         for (position, track) in unique.enumerated() {
             if position > 0 && position.isMultiple(of: 10) { await Task.yield() }
             if Task.isCancelled { break }
-            if let song = localSong(track) {
+            // Downloaded again on purpose: replaces the song's audio.
+            if FetchReplacement.songID == nil, let song = localSong(track) {
                 if let playlistID { library.addSong(song, toPlaylistID: playlistID, at: position) }
                 result.existing += 1
                 continue

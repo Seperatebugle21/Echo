@@ -641,6 +641,31 @@ struct MornyeDownloadButton: View {
 
     var body: some View {
         let state = MornyeFetchQueue.state(of: track)
+        if state == .inLibrary || state == .done,
+           let song = MusicLibraryManager.shared.songMatching(title: track.title, artist: track.artist) {
+            FetchInLibraryCheck(song: song) { redownload(replacing: song) }
+        } else {
+            downloadButton(state)
+        }
+    }
+
+    /// Downloads the song again over the one in the library.
+    private func redownload(replacing song: Song) {
+        let track = track
+        let request = MornyeDownloadRequest(
+            target: .fetch(count: 1) {
+                await FetchReplacement.$songID.withValue(song.id) {
+                    _ = await MornyeFetchQueue.download(track, choice: FetchDownloadChoice.current ?? .defaults)
+                }
+            },
+            title: track.title,
+            subtitle: track.artist.isEmpty ? nil : track.artist,
+            coverURL: track.coverURL
+        )
+        MornyeDownloadStart.start(request, ask: ask)
+    }
+
+    private func downloadButton(_ state: MornyeTrackState) -> some View {
         Button {
             // A failed song is tried again as it was asked for.
             if let item = MornyeFetchQueue.queueItem(for: track), item.queueState == .failed {

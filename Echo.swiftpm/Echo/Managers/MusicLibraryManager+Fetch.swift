@@ -12,12 +12,46 @@ extension MusicLibraryManager {
         artist: String,
         album: String?,
         coverData: Data?,
-        reuseExistingDuplicate: Bool = false
+        reuseExistingDuplicate: Bool = false,
+        replacingSongID: UUID? = nil
     ) -> Song? {
 
         Task { @MainActor in await self.enrichMissingTags() }
         let fileName =
             fileURL.lastPathComponent
+
+        // =========================================
+        // Downloaded again over a song in the library
+        //
+        // The old file goes; the new audio, cover,
+        // title, artist and album take its place
+        // (its lyrics follow in the caller). The song
+        // keeps its id, so its plays, favorites,
+        // playlists and albums stay.
+        // =========================================
+
+        if let replacingSongID,
+           let index = songs.firstIndex(where: { $0.id == replacingSongID }) {
+            var song = songs[index]
+            let oldName = song.fileName
+            if !oldName.isEmpty, oldName != fileName {
+                let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                try? FileManager.default.removeItem(at: documents.appendingPathComponent(oldName))
+            }
+            song.fileName = fileName
+            if !title.trimmingCharacters(in: .whitespaces).isEmpty { song.title = title }
+            if !artist.trimmingCharacters(in: .whitespaces).isEmpty, artist != song.artist {
+                song.artist = artist
+                song.artistNames = nil
+            }
+            if let album, !album.trimmingCharacters(in: .whitespaces).isEmpty { song.album = album }
+            if let coverData, !coverData.isEmpty { song.coverData = coverData }
+            // Genre and year are read again from the new file.
+            song.tagsInspected = nil
+            songs[index] = song
+            print("Fetch replaced:", song.title, "-", song.artist)
+            return song
+        }
 
 
         print(

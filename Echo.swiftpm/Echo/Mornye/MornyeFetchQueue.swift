@@ -76,6 +76,7 @@ enum MornyeFetchQueue {
     ) -> Bool {
         guard let json = track.track else { return false }
         if let failed = queueItem(for: track), failed.queueState == .failed {
+            if let songID = FetchReplacement.songID { failed.replacesSongID = songID }
             if let playlist { failed.destinationPlaylistPositions[playlist.0] = playlist.1 }
             if failed.group == nil { failed.group = group }
             choice.apply(to: failed)

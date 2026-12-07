@@ -496,8 +496,28 @@ struct CatalogQuickDownloadButton: View {
 
     var body: some View {
         let status = downloads.statusKey(track)
+        if status == "catalog_downloaded", let song = downloads.localSong(track) {
+            FetchInLibraryCheck(song: song, size: size) { redownload(replacing: song) }
+        } else {
+            downloadButton(status)
+        }
+    }
+
+    /// Downloads the song again over the one in the library.
+    private func redownload(replacing song: Song) {
+        let track = track
+        FetchDownloadChoice.gate(
+            title: track.title, subtitle: track.artistName, coverURL: track.artworkURL, count: 1, ask: ask
+        ) {
+            await FetchReplacement.$songID.withValue(song.id) {
+                _ = await CatalogDownloads.shared.enqueue([track])
+            }
+        }
+    }
+
+    private func downloadButton(_ status: String?) -> some View {
         let item = status == "catalog_queued" ? downloads.queueItem(track) : nil
-        Button {
+        return Button {
             if let item = downloads.queueItem(track), item.queueState == .failed {
                 manager.retry(item)
                 return

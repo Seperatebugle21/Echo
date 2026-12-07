@@ -125,6 +125,9 @@ final class FetchItem: Identifiable {
     var sourceExtensionID: String?
     /// Mornye's source waits until its verification is done.
     var waitsForVerification = false
+    /// A song already in the library whose audio this download replaces;
+    /// the song keeps its id, so its plays, favorites and playlists stay.
+    var replacesSongID: UUID?
     var sourceTrackID: String?
 
     var destinationPlaylistPositions:
