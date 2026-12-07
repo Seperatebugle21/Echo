@@ -1145,6 +1145,7 @@ final class FetchManager {
             if let addedSong {
 
                 MusicLibraryManager.shared.storeEmbeddedLyrics(processedAudio.lyrics, for: addedSong)
+                keepMotionArtwork(of: item, for: addedSong)
 
                 for album in item.destinationAlbums {
                     MusicLibraryManager.shared.addSongs([addedSong.id], toAlbum: album)
@@ -1349,9 +1350,20 @@ final class FetchManager {
             throw CancellationError()
         }
         if let lyrics = downloaded.lyrics { item.embeddedLyrics = lyrics }
+        if let motion = downloaded.motionArtwork {
+            item.motionArtworkURL = motion
+            item.motionArtworkRatio = downloaded.motionRatio
+        }
         return FetchAudioResult(downloadURL: file, suggestedFileName: file.lastPathComponent)
     }
 
+
+    /// Moves the animated cover the source handed over into Echo's own store.
+    private func keepMotionArtwork(of item: FetchItem, for song: Song) {
+        guard let url = item.motionArtworkURL else { return }
+        item.motionArtworkURL = nil
+        MotionArtworkLibrary.shared.store(videoAt: url, ratio: item.motionArtworkRatio, for: song)
+    }
 
     /// A retry resolves a fresh source URL and clears failed temporary records.
     /// The budget lives on the queue item and is carried into background records.
@@ -1859,6 +1871,7 @@ final class FetchManager {
             if let addedSong {
 
                 MusicLibraryManager.shared.storeEmbeddedLyrics(processed.lyrics, for: addedSong)
+                keepMotionArtwork(of: item, for: addedSong)
 
                 for album in item.destinationAlbums {
                     MusicLibraryManager.shared.addSongs([addedSong.id], toAlbum: album)

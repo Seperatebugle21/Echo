@@ -156,6 +156,9 @@ final class FetchItem: Identifiable {
     var outputQuality: FetchQuality?
     /// Lyrics the source handed over with the file (Mornye), stored in the result.
     var embeddedLyrics: String?
+    /// The album's animated cover the source handed over (Mornye), kept for the song.
+    var motionArtworkURL: URL?
+    var motionArtworkRatio: Double?
 
     /// When the song was added and when it finished, for sorting the list.
     let addedAt = Date()

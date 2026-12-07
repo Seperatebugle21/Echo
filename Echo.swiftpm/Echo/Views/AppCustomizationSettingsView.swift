@@ -260,6 +260,7 @@ extension View {
 /// Now Playing's cover style and how much the app taps back.
 private struct PlayerFeelPanel: View {
     @AppStorage(ThemeSettingsView.fullCoverKey) private var fullCover = false
+    @AppStorage(MotionArtworkLibrary.enabledKey) private var motionArtwork = true
     @AppStorage(EchoHaptics.key) private var hapticsLevel = "limited"
 
     var body: some View {
@@ -269,6 +270,16 @@ private struct PlayerFeelPanel: View {
                 Toggle("appearance_full_cover", isOn: $fullCover)
                     .font(.headline)
                 Text("appearance_full_cover_detail")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .background(.thinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("appearance_motion_artwork", isOn: $motionArtwork)
+                    .font(.headline)
+                Text("appearance_motion_artwork_detail")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

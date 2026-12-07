@@ -120895,6 +120895,160 @@
           }
         }
       }
+    },
+    "appearance_motion_artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animated Covers"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewegende covers"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pochettes animées"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animierte Cover"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portadas animadas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copertine animate"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capas animadas"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animowane okładki"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hareketli kapaklar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アニメーションカバー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "움직이는 커버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动态封面"
+          }
+        }
+      }
+    },
+    "appearance_motion_artwork_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a source downloads an album’s animated cover, Now Playing plays it, silent and looping, like Apple Music."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als een bron de bewegende cover van een album meedownloadt, speelt Nu aan het spelen die af, zonder geluid en in een lus, zoals Apple Music."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand une source télécharge la pochette animée d’un album, À l’écoute la lit en boucle, sans son, comme Apple Music."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt eine Quelle das animierte Cover eines Albums mit, spielt „Läuft gerade“ es stumm in Schleife ab – wie Apple Music."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si una fuente descarga la portada animada de un álbum, Reproduciendo la muestra en bucle y sin sonido, como Apple Music."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se una fonte scarica la copertina animata di un album, In riproduzione la mostra in loop e senza audio, come Apple Music."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando uma fonte baixa a capa animada de um álbum, Tocando Agora a exibe em loop e sem som, como o Apple Music."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gdy źródło pobierze animowaną okładkę albumu, ekran odtwarzania pokaże ją w pętli i bez dźwięku, jak Apple Music."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kaynak albümün hareketli kapağını indirirse, Şimdi Çalıyor onu sessiz ve döngüde oynatır, Apple Music gibi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソースがアルバムのアニメーションカバーをダウンロードすると、再生中画面で無音ループ再生します（Apple Musicと同様）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "소스가 앨범의 움직이는 커버를 내려받으면 지금 재생 중 화면에서 소리 없이 반복 재생합니다. Apple Music처럼요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若来源下载了专辑的动态封面，“正在播放”会像 Apple Music 一样静音循环播放它。"
+          }
+        }
+      }
     }
   }
 }

@@ -133,7 +133,9 @@ final class MornyeDownloader {
                 let lyrics = EmbeddedLyrics.usable(event["lyrics"] as? String)
                 pending.continuation.resume(returning: MornyeDownloadedFile(
                     url: URL(fileURLWithPath: path),
-                    lyrics: lyrics
+                    lyrics: lyrics,
+                    motionArtwork: (event["motionArtwork"] as? String).map { URL(fileURLWithPath: $0) },
+                    motionRatio: (event["motionRatio"] as? NSNumber)?.doubleValue
                 ))
             } else {
                 pending.continuation.resume(throwing: Failure.failed(""))
@@ -724,6 +726,9 @@ struct MornyeDownloadedFile: Sendable {
     let url: URL
     /// Plain or LRC lyrics, when the source had them.
     let lyrics: String?
+    /// The album's animated cover (a looping video), when the source had one.
+    var motionArtwork: URL? = nil
+    var motionRatio: Double? = nil
 }
 
 

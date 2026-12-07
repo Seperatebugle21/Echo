@@ -9,6 +9,7 @@ import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
@@ -917,12 +918,15 @@ class EchoDownloaderBridge {
       } else {
         await source.copy(target.path);
       }
+      final motion = await _motionArtworkOf(item.track, target.path);
       _downloads.remove(id);
       await _event({
         'type': 'done',
         'id': id,
         'path': target.path,
         'lyrics': ?lyrics,
+        'motionArtwork': ?motion?.path,
+        'motionRatio': ?motion?.ratio,
       });
       _container.read(downloadQueueProvider.notifier).dismissItem(id);
       // Tidying Mornye's records afterwards: Echo has the file already.
@@ -938,6 +942,35 @@ class EchoDownloaderBridge {
       _container.read(downloadQueueProvider.notifier).dismissItem(id);
       await _event({'type': 'failed', 'id': id, 'error': _message(error)});
     }
+  }
+
+  /// The album's animated cover, when Mornye saved one with the download:
+  /// copied beside [songPath] for Echo, which keeps its own copy.
+  Future<({String path, double? ratio})?> _motionArtworkOf(
+    Track track,
+    String songPath,
+  ) async {
+    try {
+      final store = _container.read(motionArtworkStoreProvider);
+      final artists = <String>{
+        track.artistName,
+        if ((track.albumArtist ?? '').trim().isNotEmpty) track.albumArtist!,
+      };
+      for (final artist in artists) {
+        final artwork = await store.find((
+          album: track.albumName,
+          artist: artist,
+        ));
+        if (artwork == null) continue;
+        final source = File.fromUri(Uri.parse(artwork.source));
+        if (!await source.exists()) continue;
+        final copy = await source.copy('$songPath.motion.mp4');
+        return (path: copy.path, ratio: artwork.aspectRatio);
+      }
+    } catch (error) {
+      _log.w('No animated cover for Echo: ${error.runtimeType}');
+    }
+    return null;
   }
 
   /// The song's lyrics for Echo: Mornye's `.lrc` beside the file, else the

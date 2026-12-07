@@ -828,7 +828,8 @@ struct NowPlayingView: View {
             // travel side by side across the screen like a carousel.
             Group {
                 if let image = images.cover {
-                    coverCard(image, size: frame.size, shape: shape, shadow: cardShadow, playing: playing)
+                    coverCard(image, size: frame.size, shape: shape, shadow: cardShadow, playing: playing,
+                              motionSong: shownSong ?? audioPlayer.currentSong)
                         .id(ObjectIdentifier(image))
                 } else {
                     coverPlaceholder(size: frame.size, shape: shape, big: big)
@@ -890,11 +891,18 @@ struct NowPlayingView: View {
 
     /// One cover, clipped to its shape, casting its own shadow so it can travel.
     private func coverCard(_ image: UIImage, size: CGSize, shape: RoundedRectangle,
-                           shadow: Bool, playing: Bool) -> some View {
+                           shadow: Bool, playing: Bool, motionSong: Song? = nil) -> some View {
         Image(uiImage: image)
             .resizable()
             .scaledToFill()
             .frame(width: size.width, height: size.height)
+            // An animated cover plays over the still one, like Apple Music.
+            .overlay {
+                if let motionSong {
+                    MotionArtworkOverlay(song: motionSong, playing: audioPlayer.isPlaying)
+                        .id(motionSong.id)
+                }
+            }
             .clipShape(shape)
             // Only a soft shadow of the cover itself: no glow and no shape behind it.
             .shadow(color: .black.opacity(shadow ? 0.3 : 0), radius: 20, y: 12)
