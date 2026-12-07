@@ -106,6 +106,20 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
       }
     }
 
+    final verified = await _openVerificationPage(
+      extensionId,
+      cancellationSignal,
+    );
+    if (echoGate != null) {
+      EchoHost.verificationEnded?.call(extensionId, verified);
+    }
+    return verified;
+  }
+
+  Future<bool> _openVerificationPage(
+    String extensionId,
+    Future<void> cancellationSignal,
+  ) async {
     // Finish the durable write before handing control to another app; a
     // background lifecycle callback may not finish before Android kills us.
     try {

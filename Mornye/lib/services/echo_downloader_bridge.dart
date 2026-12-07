@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/extension_auth_launcher.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/services/echo_host.dart';
 import 'package:mornye/services/extension_link_resolver.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/album_track_metadata.dart';
+import 'package:mornye/utils/extension_session_callback.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
 
@@ -46,6 +48,15 @@ class EchoDownloaderBridge {
     _instance = bridge;
     _channel.setMethodCallHandler(bridge._handle);
     EchoHost.verificationGate = bridge._askVerification;
+    EchoHost.verificationEnded = (extensionId, verified) => unawaited(
+      bridge
+          ._event({
+            'type': 'verificationEnded',
+            'extensionId': extensionId,
+            'success': verified,
+          })
+          .catchError((Object _) {}),
+    );
     unawaited(bridge._announceReady());
   }
 
@@ -77,6 +88,43 @@ class EchoDownloaderBridge {
       'name': name,
     });
     return allowed ?? false;
+  }
+
+  /// The verification page a source is waiting on, if any.
+  Future<Uri?> _pendingVerificationUri(String extensionId) async {
+    final pending = await PlatformBridge.getExtensionPendingAuth(extensionId);
+    final url = pending?['auth_url']?.toString().trim() ?? '';
+    return url.isEmpty ? null : Uri.tryParse(url);
+  }
+
+  /// Completes a verification from the link the page showed at its end
+  /// (pasted in Echo). Returns `ok`, `noCallback`, `mismatch` or `failed`.
+  Future<String> _pasteVerification(String extensionId, String text) async {
+    final id = extensionId.trim();
+    final parsed = parseExtensionSessionGrantCallback(text);
+    if (id.isEmpty || parsed == null) return 'noCallback';
+    final page = await _pendingVerificationUri(id);
+    final expected = page == null
+        ? null
+        : extensionCallbackStateFromVerificationUri(page);
+    if (expected != null && parsed.state != expected) return 'mismatch';
+    final success = await PlatformBridge.completeExtensionSessionGrant(
+      id,
+      parsed.grant,
+    );
+    return success ? 'ok' : 'failed';
+  }
+
+  /// Opens the source's verification page again.
+  Future<bool> _openVerification(String extensionId) async {
+    final page = await _pendingVerificationUri(extensionId.trim());
+    if (page == null) return false;
+    return launchExtensionAuthUrl(
+      page,
+      browserMode: _container
+          .read(settingsProvider)
+          .extensionVerificationBrowserMode,
+    );
   }
 
   Future<void> _announceReady() async {
@@ -194,6 +242,13 @@ class EchoDownloaderBridge {
             provider: args['provider'] as String?,
             filter: args['filter'] as String?,
           );
+        case 'pasteVerification':
+          return await _pasteVerification(
+            _string(args, 'extensionId'),
+            _string(args, 'text'),
+          );
+        case 'openVerification':
+          return await _openVerification(_string(args, 'extensionId'));
         case 'homeFeed':
           return await _homeFeed(args['provider'] as String?);
         case 'preview':

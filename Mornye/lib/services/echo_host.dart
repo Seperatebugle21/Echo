@@ -17,6 +17,10 @@ abstract final class EchoHost {
   /// waiting for it to come to the foreground would wait forever.
   static Future<bool> Function(String extensionId)? verificationGate;
 
+  /// Told when a verification Echo allowed has ended, and whether the
+  /// source was verified, so Echo can close its own verification panel.
+  static void Function(String extensionId, bool verified)? verificationEnded;
+
   /// Call before anything asks for a directory.
   static void install() {
     if (!isHosted) return;

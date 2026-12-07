@@ -110,6 +110,15 @@ final class MornyeDownloader {
     func receive(_ event: [String: Any]) {
         let type = event["type"] as? String ?? ""
         if type == "ready" { ready = true; return }
+        #if ECHO_WITH_MORNYE
+        if type == "verificationEnded" {
+            MornyeVerification.shared.ended(
+                extensionId: event["extensionId"] as? String ?? "",
+                verified: event["success"] as? Bool ?? false
+            )
+            return
+        }
+        #endif
         guard let id = event["id"] as? String else { return }
         guard let pending = downloads[id] else {
             early[id, default: []].append(event)
