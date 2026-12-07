@@ -25,10 +25,22 @@ struct MornyeDownloadChoice: Equatable {
     var service: String?
     var quality: String?
     var format: FetchFormat?
+    /// Set when Echo itself downloads (yt-dlp), as an MP3 at this bitrate.
+    var echoQuality: FetchQuality? = nil
 
     static let defaults = MornyeDownloadChoice()
 
     func apply(to item: FetchItem) {
+        if let echoQuality {
+            item.usesEchoDownloader = true
+            item.outputQuality = echoQuality
+            item.outputFormat = .mp3
+            item.mornyeService = nil
+            item.mornyeQuality = nil
+            return
+        }
+        item.usesEchoDownloader = false
+        item.outputQuality = nil
         item.mornyeService = service
         item.mornyeQuality = quality
         item.outputFormat = format

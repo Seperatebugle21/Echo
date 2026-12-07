@@ -150,6 +150,10 @@ final class FetchItem: Identifiable {
 
     /// The format to save this song in, when it was picked for this download.
     var outputFormat: FetchFormat?
+    /// Echo's own downloader (yt-dlp) was picked for this song, not a Mornye
+    /// source, with this MP3 bitrate.
+    var usesEchoDownloader = false
+    var outputQuality: FetchQuality?
     /// Lyrics the source handed over with the file (Mornye), stored in the result.
     var embeddedLyrics: String?
 

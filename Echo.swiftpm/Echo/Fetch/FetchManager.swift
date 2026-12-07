@@ -853,8 +853,11 @@ final class FetchManager {
 
         do {
 
-            let method =
-                ApifySettings.shared
+            // Echo picked in the download choices always means yt-dlp.
+            let method: ApifyDownloadMethod =
+                item.usesEchoDownloader
+                ? .spotify
+                : ApifySettings.shared
                     .downloadMethod
 
 
@@ -1049,7 +1052,8 @@ final class FetchManager {
                                 item,
 
                             quality:
-                                FetchSettings.shared
+                                item.outputQuality
+                                    ?? FetchSettings.shared
                                     .quality
                         ) {
                             localProgress in
@@ -1213,7 +1217,7 @@ final class FetchManager {
         for item: FetchItem
     ) async throws -> FetchAudioResult? {
 
-        if let track = item.mornyeTrack {
+        if let track = item.mornyeTrack, !item.usesEchoDownloader {
             return try await mornyeAudio(track, for: item)
         }
 
@@ -1247,6 +1251,7 @@ final class FetchManager {
         // When a Mornye source is chosen as Fetch's downloader, Mornye looks
         // the song up there and downloads it; if it cannot, yt-dlp does.
         let mornyeService: String? = {
+            if item.usesEchoDownloader { return nil }
             if let chosen = item.mornyeService { return chosen }
             if case .mornye(let service) = FetchDownloader.current { return service }
             return nil
@@ -1778,7 +1783,8 @@ final class FetchManager {
                                 item,
 
                             quality:
-                                FetchSettings.shared
+                                item.outputQuality
+                                    ?? FetchSettings.shared
                                     .quality
                         ) {
                             progress in

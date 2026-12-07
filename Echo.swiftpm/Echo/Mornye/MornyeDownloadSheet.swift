@@ -178,20 +178,29 @@ struct MornyeDownloadSheet: View {
         services.first { $0.id == service } ?? services.first
     }
 
+    /// The id the "Echo" choice uses: Echo downloads itself, as an MP3.
+    private static let echoID = "echo"
+
+    private var usesEcho: Bool {
+        service == Self.echoID || (services.isEmpty && downloader.overview != nil)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     header
 
-                    if services.isEmpty {
+                    sourceSection
+                    if usesEcho {
+                        echoQualitySection
+                    } else if services.isEmpty {
                         noSource
                     } else {
-                        if services.count > 1 { sourceSection }
                         qualitySection
                         formatSection
-                        askSection
                     }
+                    askSection
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
@@ -270,8 +279,9 @@ struct MornyeDownloadSheet: View {
                 .font(.headline)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    echoChip
                     ForEach(services) { item in
-                        let selected = item.id == current?.id
+                        let selected = !usesEcho && item.id == current?.id
                         Button {
                             withAnimation(.snappy) { service = item.id }
                         } label: {
@@ -301,6 +311,115 @@ struct MornyeDownloadSheet: View {
                 .padding(1)
             }
         }
+    }
+
+    /// Echo itself (yt-dlp), next to Mornye's sources.
+    private var echoChip: some View {
+        Button {
+            withAnimation(.snappy) { service = Self.echoID }
+        } label: {
+            HStack(spacing: 8) {
+                Image("EchoLaunchMark")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(4)
+                    .frame(width: 24, height: 24)
+                    .foregroundStyle(Color(uiColor: .systemBackground))
+                    .background(Color.primary, in: Circle())
+                Text(verbatim: "Echo")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 14)
+            .padding(.vertical, 6)
+            .background(
+                usesEcho ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.045),
+                in: Capsule()
+            )
+            .overlay {
+                Capsule().stroke(
+                    usesEcho ? Color.accentColor : Color.primary.opacity(0.07),
+                    lineWidth: usesEcho ? 1.5 : 1
+                )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Echo's MP3 qualities
+
+    private var echoQualitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("mornye_quality")
+                .font(.headline)
+            VStack(spacing: 0) {
+                ForEach(Array(FetchQuality.allCases.reversed().enumerated()), id: \.element.id) { index, quality in
+                    if index > 0 {
+                        Divider().padding(.leading, 70)
+                    }
+                    echoQualityRow(quality)
+                }
+            }
+            .echoCard()
+            Text("echo_download_footer")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func echoQualityRow(_ quality: FetchQuality) -> some View {
+        let isDefault = quality == FetchSettings.shared.quality
+        let detail: String = switch quality {
+        case .kbps320: "echo_quality_320_detail"
+        case .kbps192: "echo_quality_192_detail"
+        case .kbps128: "echo_quality_128_detail"
+        }
+        return Button {
+            Task { await startEcho(quality) }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: 40, height: 40)
+                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: "MP3 · \(quality.title)")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        if isDefault {
+                            Text("mornye_default")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.07), in: Capsule())
+                        }
+                    }
+                    Text(LocalizedStringKey(detail))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title2)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
     }
 
     // MARK: Quality
@@ -426,6 +545,16 @@ struct MornyeDownloadSheet: View {
     }
 
     // MARK: Start
+
+    private func startEcho(_ quality: FetchQuality) async {
+        guard !working else { return }
+        working = true
+        let choice = MornyeDownloadChoice(format: .mp3, echoQuality: quality)
+        let count = await MornyeDownloadStart.perform(request, choice: choice)
+        request.onQueued?(count)
+        queued += 1
+        dismiss()
+    }
 
     private func start(_ quality: MornyeQuality?) async {
         guard !working else { return }
