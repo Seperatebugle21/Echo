@@ -17,6 +17,7 @@ struct FetchView: View {
     @State private var sourceStore = SourceRepositoryStore.shared
     @State private var library = MusicLibraryManager.shared
     @State private var mornye = MornyeDownloader.shared
+    @State private var explore = FetchExploreStore.shared
 
     @AppStorage(FetchSearchSource.defaultKey) private var defaultSourceKey = ""
     @AppStorage("fetch.recentSearches") private var recentStorage = ""
@@ -25,6 +26,8 @@ struct FetchView: View {
     @State private var sourceChosen = false
     @State private var query = ""
     @State private var submitted = ""
+    /// Searches a moment after typing stops, so results come without Return.
+    @State private var typingSearch: Task<Void, Never>?
 
     @State private var link: FetchLinkResult?
     @State private var openingLink = false
@@ -62,7 +65,7 @@ struct FetchView: View {
             )
             .onSubmit(of: .search) { submit() }
             .onChange(of: query) { _, value in
-                if value.isEmpty { submitted = "" }
+                searchWhileTyping(value)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -134,30 +137,56 @@ struct FetchView: View {
     private var home: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 30) {
+                if MornyePresenter.isIncluded {
+                    FetchGreeting(source: explore.feed?.providerName)
+                        .echoReveal(0)
+                }
+
                 linkCard
-                    .echoReveal(0)
+                    .echoReveal(1)
 
                 if !recent.isEmpty {
                     recentSearches
-                        .echoReveal(1)
+                        .echoReveal(2)
                 }
 
-                downloadsSection
-                    .echoReveal(2)
+                if activeCount > 0 {
+                    downloadsSection
+                        .echoReveal(3)
+                }
+
+                if MornyePresenter.isIncluded {
+                    FetchExploreFeed(provider: exploreProvider)
+                        .echoReveal(4)
+                }
 
                 FetchSpotifyShelf()
-                    .echoReveal(3)
+                    .echoReveal(5)
 
                 FetchArtistShelf()
-                    .echoReveal(4)
+                    .echoReveal(6)
 
                 FetchAlbumShelf()
-                    .echoReveal(5)
+                    .echoReveal(7)
+
+                if activeCount == 0 {
+                    downloadsSection
+                        .echoReveal(8)
+                }
             }
             .padding(.top, 6)
             .padding(.bottom, 120)
         }
         .scrollDismissesKeyboard(.immediately)
+        .refreshable {
+            await FetchExploreStore.shared.load(provider: exploreProvider, force: true)
+        }
+    }
+
+    /// The Mornye source Fetch searches in, whose home feed is preferred.
+    private var exploreProvider: String? {
+        if case .mornye(let id) = source { return id }
+        return nil
     }
 
     // MARK: Link
@@ -310,6 +339,7 @@ struct FetchView: View {
                 .id(source)
         }
         .scrollDismissesKeyboard(.immediately)
+        .onDisappear { FetchPreviewPlayer.shared.stop() }
     }
 
 
@@ -321,7 +351,24 @@ struct FetchView: View {
         source = .preferred
     }
 
+    private func searchWhileTyping(_ value: String) {
+        typingSearch?.cancel()
+        let term = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty {
+            submitted = ""
+            FetchPreviewPlayer.shared.stop()
+            return
+        }
+        guard term.count >= 2, !FetchLinkOpener.isLink(term) else { return }
+        typingSearch = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled, term != submitted else { return }
+            submitted = term
+        }
+    }
+
     private func submit() {
+        typingSearch?.cancel()
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
         if FetchLinkOpener.isLink(term) {

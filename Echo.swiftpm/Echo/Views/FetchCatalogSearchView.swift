@@ -30,7 +30,7 @@ struct FetchCatalogResults: View {
 
     var body: some View {
         Group {
-            if loading {
+            if loading && results.isEmpty {
                 Section {
                     HStack { Spacer(); ProgressView(); Spacer() }
                         .listRowBackground(Color.clear)
@@ -44,48 +44,7 @@ struct FetchCatalogResults: View {
                     } else { Button("catalog_retry") { retry += 1 } }
                 }
             }
-            if !results.tracks.isEmpty {
-                Section("catalog_songs") {
-                    ForEach(results.tracks) { track in
-                        NavigationLink {
-                            OnlineSongDetailView(track: track)
-                        } label: {
-                            HStack(spacing: 12) {
-                                CatalogArtwork(url: track.artworkURL, size: 48)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(track.title).font(.headline).lineLimit(1)
-                                    Text([track.artistName, track.album].compactMap { $0 }.filter { !$0.isEmpty }
-                                        .joined(separator: " · "))
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if !results.albums.isEmpty {
-                Section("catalog_albums") {
-                    ForEach(results.albums) { album in
-                        NavigationLink { OnlineAlbumDetailView(album: album) } label: { CatalogAlbumRow(album: album) }
-                            .albumFavoriteActions(FavoriteAlbum(album: album), swipe: true)
-                    }
-                }
-            }
-            if provider == .spotify && !results.artists.isEmpty {
-                Section("catalog_artists") {
-                    ForEach(results.artists) { artist in
-                        NavigationLink { OnlineArtistCatalogView(artist: artist) } label: {
-                            HStack(spacing: 12) {
-                                CatalogArtwork(url: artist.artworkURL, size: 52)
-                                    .clipShape(Circle())
-                                Text(artist.name).font(.headline)
-                            }
-                        }
-                    }
-                }
-            }
+            FetchResultsLayout(results: items, query: query)
             if results.isEmpty && !loading && error == nil {
                 ContentUnavailableView(LocalizedStringKey(searched ? "catalog_no_search_results" : "catalog_search_discover"),
                     systemImage: "magnifyingglass", description: Text(LocalizedStringKey(provider == .spotify
@@ -96,6 +55,12 @@ struct FetchCatalogResults: View {
         .task(id: "\(query):\(retry):\(SpotifyManager.shared.isConnected)") { await search() }
     }
 
+    private var items: [FetchResult] {
+        results.tracks.enumerated().map { FetchResult(track: $1, order: $0) }
+            + results.albums.enumerated().map { FetchResult(album: $1, order: $0) }
+            + results.artists.enumerated().map { FetchResult(artist: $1, order: $0) }
+    }
+
     private func search() async {
         guard !query.isEmpty else {
             loading = false; error = nil; searched = false
@@ -104,7 +69,6 @@ struct FetchCatalogResults: View {
         }
         loading = true
         error = nil
-        results = MusicCatalogSearchResults()
         do {
             let found: MusicCatalogSearchResults
             switch provider {

@@ -67,6 +67,7 @@ struct OnlineArtistCatalogView: View {
     @State private var showConfirmation = false
     @State private var result: String?
     @State private var downloading = false
+    @State private var choices: MornyeDownloadRequest?
     private let downloads = CatalogDownloads.shared
     init(artist: OnlineArtistReference) { _model = State(initialValue: OnlineArtistCatalogModel(artist: artist)) }
     private var filteredTracks: [OnlineMusicTrack] { model.tracks.filter { OnlineCatalogLogic.matches($0, query: query) } }
@@ -111,7 +112,7 @@ struct OnlineArtistCatalogView: View {
                 }
             } else {
                 ForEach(filteredTracks) { track in
-                    CatalogTrackRow(track: track) { Task { await download([track]) } }
+                    CatalogTrackRow(track: track) { requestDownload([track]) }
                 }
             }
                 if !model.loading && model.error == nil && (albumsSelected ? filteredAlbums.isEmpty : filteredTracks.isEmpty) {
@@ -123,8 +124,9 @@ struct OnlineArtistCatalogView: View {
         .searchable(text: $query, prompt: "catalog_search")
         .task(id: SpotifyManager.shared.isConnected) { await model.load() }
         .confirmationDialog("catalog_confirm_download", isPresented: $showConfirmation, titleVisibility: .visible) {
-            Button("catalog_download_new \(downloads.pending(model.tracks).count)") { Task { await download(model.tracks) } }
+            Button("catalog_download_new \(downloads.pending(model.tracks).count)") { requestDownload(model.tracks) }
         } message: { Text("catalog_bulk_detail") }
+        .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
         .alert("catalog_download_result_title", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
             Button("catalog_done", role: .cancel) { result = nil }
         } message: { Text(result ?? "") }
@@ -138,6 +140,19 @@ struct OnlineArtistCatalogView: View {
         }
         action.disabled = action.disabled || !model.complete || downloads.busy
         return action
+    }
+
+    private func requestDownload(_ tracks: [OnlineMusicTrack]) {
+        let single = tracks.count == 1 ? tracks.first : nil
+        FetchDownloadChoice.gate(
+            title: single?.title ?? model.artist.name,
+            subtitle: single?.artistName,
+            coverURL: single?.artworkURL ?? model.artist.artworkURL,
+            count: downloads.pending(tracks).count,
+            ask: { choices = $0 }
+        ) {
+            await download(tracks)
+        }
     }
 
     private func download(_ tracks: [OnlineMusicTrack]) async {
@@ -224,6 +239,7 @@ struct OnlineTrackCollectionView: View {
     @State private var confirmImport = false
     @State private var busy = false
     @State private var result: String?
+    @State private var choices: MornyeDownloadRequest?
     private let downloads = CatalogDownloads.shared
     private var filtered: [OnlineMusicTrack] { tracks.filter { OnlineCatalogLogic.matches($0, query: query) } }
     var body: some View {
@@ -250,7 +266,7 @@ struct OnlineTrackCollectionView: View {
                 }
             }
             ForEach(OnlineCatalogLogic.uniqueTracks(filtered)) { track in
-                CatalogTrackRow(track: track, action: { Task { await download([track]) } },
+                CatalogTrackRow(track: track, action: { requestDownload([track]) },
                     play: isAlbum ? { play(track) } : nil)
                     .contextMenu {
                         if let song = downloads.localSong(track), isAlbum {
@@ -266,14 +282,15 @@ struct OnlineTrackCollectionView: View {
         .sheet(item: $selectedSong) { SongOptionsView(song: $0) }
         .confirmationDialog("catalog_confirm_download", isPresented: $confirmDownload, titleVisibility: .visible) {
             if destinationAlbum != nil {
-                Button("album_download_and_add") { Task { await download(tracks) } }
+                Button("album_download_and_add") { requestDownload(tracks) }
             } else {
-                Button("catalog_download_new \(downloads.pending(tracks).count)") { Task { await download(tracks) } }
+                Button("catalog_download_new \(downloads.pending(tracks).count)") { requestDownload(tracks) }
             }
         } message: { Text(LocalizedStringKey(destinationAlbum == nil ? "catalog_bulk_detail" : "album_completion_add_hint")) }
         .confirmationDialog("fetchurlviews_transfer_confirmation", isPresented: $confirmImport, titleVisibility: .visible) {
-            Button("fetchurlviews_transfer_to_echo") { Task { await transfer() } }
+            Button("fetchurlviews_transfer_to_echo") { requestTransfer() }
         } message: { Text("fetchurlviews_transfer_message") }
+        .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
         .alert("catalog_download_result_title", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
             Button("catalog_done", role: .cancel) { result = nil }
         } message: { Text(result ?? "") }
@@ -286,7 +303,7 @@ struct OnlineTrackCollectionView: View {
     private var headerActions: [FetchCollectionAction] {
         let pending = downloads.pending(tracks).count
         let startDownload: () -> Void = {
-            if tracks.count == 1 { Task { await download(tracks) } } else { confirmDownload = true }
+            if tracks.count == 1 { requestDownload(tracks) } else { confirmDownload = true }
         }
         var primary: FetchCollectionAction
         if destinationAlbum != nil, canDownload {
@@ -314,6 +331,29 @@ struct OnlineTrackCollectionView: View {
         player.allSongs = library.songs
         player.fillAutoNext(from: library.songs)
     }
+    private func requestDownload(_ tracks: [OnlineMusicTrack]) {
+        let single = tracks.count == 1 ? tracks.first : nil
+        FetchDownloadChoice.gate(
+            title: single?.title ?? title,
+            subtitle: single?.artistName ?? subtitle,
+            coverURL: single?.artworkURL ?? artworkURL,
+            count: max(downloads.pending(tracks).count, 1),
+            ask: { choices = $0 }
+        ) {
+            await download(tracks)
+        }
+    }
+
+    private func requestTransfer() {
+        FetchDownloadChoice.gate(
+            title: title, subtitle: subtitle, coverURL: artworkURL,
+            count: max(downloads.pending(tracks).count, 1),
+            ask: { choices = $0 }
+        ) {
+            await transfer()
+        }
+    }
+
     private func download(_ tracks: [OnlineMusicTrack]) async {
         guard !busy else { return }
         busy = true

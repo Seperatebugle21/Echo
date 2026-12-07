@@ -178,7 +178,10 @@ struct MornyeSearchResults: View {
                     Button("catalog_retry") { retry += 1 }
                 }
             }
-            MornyeResultSections(results: results)
+            FetchResultsLayout(
+                results: results.enumerated().map { FetchResult(mornye: $1, order: $0) },
+                query: query
+            )
             if results.isEmpty, !loading, error == nil {
                 ContentUnavailableView(
                     LocalizedStringKey(query.isEmpty ? "catalog_search_discover" : "catalog_no_search_results"),

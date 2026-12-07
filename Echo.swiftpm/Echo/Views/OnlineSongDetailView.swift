@@ -4,6 +4,7 @@ struct OnlineSongDetailView: View {
     let track: OnlineMusicTrack
     @State private var downloading = false
     @State private var result: String?
+    @State private var choices: MornyeDownloadRequest?
     private let downloads = CatalogDownloads.shared
 
     private var status: String? { downloads.statusKey(track) }
@@ -46,7 +47,7 @@ struct OnlineSongDetailView: View {
                     Text(LocalizedStringKey(status)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Button {
-                    Task { await download() }
+                    requestDownload()
                 } label: {
                     HStack {
                         if downloading { ProgressView().tint(.white) }
@@ -65,6 +66,7 @@ struct OnlineSongDetailView: View {
         .echoBackground()
         .navigationTitle("spotifytrackdetailview_song")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
         .alert("catalog_download_result_title", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
             Button("spotifytrackdetailview_ok") { result = nil }
         } message: { Text(result ?? "") }
@@ -78,6 +80,15 @@ struct OnlineSongDetailView: View {
     private var durationText: String {
         let seconds = track.durationMS / 1000
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func requestDownload() {
+        FetchDownloadChoice.gate(
+            title: track.title, subtitle: track.artistName, coverURL: track.artworkURL, count: 1,
+            ask: { choices = $0 }
+        ) {
+            await download()
+        }
     }
 
     private func download() async {

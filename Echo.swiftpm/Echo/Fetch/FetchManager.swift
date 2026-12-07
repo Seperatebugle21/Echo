@@ -469,6 +469,11 @@ final class FetchManager {
         _ item: FetchItem
     ) {
 
+        // Choices made in the download sheet for songs from elsewhere.
+        if item.mornyeTrack == nil, let choice = FetchDownloadChoice.current {
+            choice.apply(to: item)
+        }
+
         items.append(
             item
         )
@@ -541,7 +546,7 @@ final class FetchManager {
         _ track: SpotifyTrack
     ) {
 
-        items.append(
+        addPreparedItem(
             FetchItem(
                 spotifyURL:
                     track.spotifyURL,
@@ -1235,8 +1240,13 @@ final class FetchManager {
         //
         // When a Mornye source is chosen as Fetch's downloader, Mornye looks
         // the song up there and downloads it; if it cannot, yt-dlp does.
-        if url == nil, item.sourceExtensionID == nil,
-           case .mornye(let service) = FetchDownloader.current {
+        let mornyeService: String? = {
+            if let chosen = item.mornyeService { return chosen }
+            if case .mornye(let service) = FetchDownloader.current { return service }
+            return nil
+        }()
+        if url == nil, item.sourceExtensionID == nil, MornyePresenter.isIncluded,
+           let service = mornyeService {
             do {
                 let track = await MornyeDownloader.shared.matchTrack(
                     title: item.title,

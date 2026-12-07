@@ -3,6 +3,7 @@ import SwiftUI
 struct SpotifyTrackDetailView: View {
 
     let track: SpotifyTrack
+    @State private var choices: MornyeDownloadRequest?
 
     let onClose: () -> Void
     let onViewDownloads: () -> Void
@@ -136,6 +137,8 @@ struct SpotifyTrackDetailView: View {
             }
         }
 
+        .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
+
         .sheet(
             isPresented:
                 $showDownloadStatus
@@ -239,7 +242,7 @@ struct SpotifyTrackDetailView: View {
 
             Button {
 
-                startYTDLPDownload()
+                requestDownload()
 
             } label: {
 
@@ -287,7 +290,22 @@ struct SpotifyTrackDetailView: View {
         }
     }
 
-    private func startYTDLPDownload() {
+    private func requestDownload() {
+        guard FetchDownloadChoice.asks else {
+            startYTDLPDownload()
+            return
+        }
+        FetchDownloadChoice.gate(
+            title: track.name, subtitle: track.artist, coverURL: track.artworkURL, count: 1,
+            ask: { choices = $0 }
+        ) {
+            startYTDLPDownload(showStatus: false)
+            // After the choices have closed.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showDownloadStatus = true }
+        }
+    }
+
+    private func startYTDLPDownload(showStatus: Bool = true) {
 
         let existingIDs =
             Set(
@@ -317,8 +335,9 @@ struct SpotifyTrackDetailView: View {
                 newItem.id
         }
 
-        showDownloadStatus =
-            true
+        if showStatus {
+            showDownloadStatus = true
+        }
     }
 
     private var currentDownloadItem:

@@ -20,6 +20,9 @@ struct MornyeDownloadRequest: Identifiable {
             key: String,
             asPlaylist: Bool
         )
+        /// Songs from elsewhere in Fetch (Spotify, YouTube Music, …) that
+        /// Fetch queues itself once the choices are made.
+        case fetch(count: Int, perform: @MainActor () async -> Void)
     }
 
     let id = UUID()
@@ -43,7 +46,13 @@ struct MornyeDownloadRequest: Identifiable {
         switch target {
         case .track(let track): return [track]
         case .collection(let tracks, _, _, _): return tracks
+        case .fetch: return []
         }
+    }
+
+    var trackCount: Int {
+        if case .fetch(let count, _) = target { return count }
+        return tracks.count
     }
 }
 
@@ -72,6 +81,42 @@ private struct MornyeDownloadPromptModifier: ViewModifier {
     }
 }
 
+/// The choices made in the download sheet, for the songs Fetch queues
+/// while they apply.
+enum FetchDownloadChoice {
+    @TaskLocal static var current: MornyeDownloadChoice?
+
+    /// Whether Fetch asks for a source, quality and format before a download
+    /// that is not from Mornye's own search: when a Mornye source downloads.
+    @MainActor
+    static var asks: Bool {
+        MornyePresenter.isIncluded && FetchDownloader.current.isMornye
+            && (MornyeDownloader.shared.overview?.asksQuality ?? true)
+    }
+
+    /// Runs `perform` after the choices when Fetch asks for them, else right away.
+    @MainActor
+    static func gate(
+        title: String,
+        subtitle: String?,
+        coverURL: URL?,
+        count: Int,
+        ask: ((MornyeDownloadRequest) -> Void)?,
+        perform: @escaping @MainActor () async -> Void
+    ) {
+        guard asks, let ask else {
+            Task { await perform() }
+            return
+        }
+        ask(MornyeDownloadRequest(
+            target: .fetch(count: count, perform: perform),
+            title: title,
+            subtitle: subtitle,
+            coverURL: coverURL
+        ))
+    }
+}
+
 @MainActor
 enum MornyeDownloadStart {
 
@@ -93,6 +138,9 @@ enum MornyeDownloadStart {
         switch request.target {
         case .track(let track):
             return MornyeFetchQueue.download(track, choice: choice) ? 1 : 0
+        case .fetch(let count, let perform):
+            await FetchDownloadChoice.$current.withValue(choice) { await perform() }
+            return count
         case .collection(let tracks, let kind, let key, let asPlaylist):
             return await MornyeFetchQueue.downloadAll(
                 tracks,
@@ -177,6 +225,9 @@ struct MornyeDownloadSheet: View {
     private var preferredService: String {
         let own = request.tracks.first?.provider ?? ""
         if services.contains(where: { $0.id == own }) { return own }
+        if case .mornye(let chosen) = FetchDownloader.current, services.contains(where: { $0.id == chosen }) {
+            return chosen
+        }
         return downloader.overview?.downloadService ?? services.first?.id ?? ""
     }
 
@@ -186,7 +237,7 @@ struct MornyeDownloadSheet: View {
         HStack(spacing: 14) {
             FetchCoverView(
                 url: request.coverURL,
-                symbol: request.tracks.count > 1 ? "square.stack.fill" : "music.note",
+                symbol: request.trackCount > 1 ? "square.stack.fill" : "music.note",
                 size: 60,
                 cornerRadius: 12
             )
@@ -206,7 +257,7 @@ struct MornyeDownloadSheet: View {
     }
 
     private var headerDetail: String {
-        let count = request.tracks.count
+        let count = request.trackCount
         let songs = count > 1 ? String(format: EchoLocalization.string("mornye_track_count"), count) : nil
         return [request.subtitle, songs].compactMap { $0 }.joined(separator: " · ")
     }

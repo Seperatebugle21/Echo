@@ -281,6 +281,25 @@ final class MornyeDownloader {
     }
 
     /// What a pasted link opens: songs, an album or playlist, or an artist.
+    /// Mornye's home feed (spotlight, top albums, playlists, artists), from
+    /// `provider` when it has one, else the one Mornye uses.
+    func homeFeed(provider: String?) async throws -> MornyeHomeFeed {
+        MornyeHomeFeed(try await homeFeedMap(provider: provider))
+    }
+
+    /// The home feed as it came from Mornye, to keep on disk.
+    func homeFeedMap(provider: String?) async throws -> [String: Any] {
+        var arguments: [String: Any] = [:]
+        if let provider { arguments["provider"] = provider }
+        return try await call("homeFeed", arguments) as? [String: Any] ?? [:]
+    }
+
+    /// A link that plays the song's preview, or nil when there is none.
+    func previewURL(track: String) async throws -> URL? {
+        let result = try await call("preview", ["track": track])
+        return (result as? String).flatMap(URL.init(string:))
+    }
+
     func open(link: String) async throws -> MornyeLinkResult {
         let result = try await call("link", ["url": link]) as? [String: Any] ?? [:]
         return MornyeLinkResult(result)
@@ -604,6 +623,11 @@ struct MornyeItem: Identifiable, Hashable {
     let provider: String
     /// The whole track as Mornye knows it; handed back to download it.
     let track: String?
+    let previewURL: URL?
+    /// Extra lines a home feed gives an item.
+    let detail: String?
+    let heading: String?
+    let featuredCoverURL: URL?
 
     init(_ map: [String: Any]) {
         kind = Kind(rawValue: map["kind"] as? String ?? "") ?? .track
@@ -619,6 +643,10 @@ struct MornyeItem: Identifiable, Hashable {
         totalTracks = (map["totalTracks"] as? NSNumber)?.intValue
         provider = map["provider"] as? String ?? ""
         track = map["track"] as? String
+        previewURL = (map["previewUrl"] as? String).flatMap(URL.init(string:))
+        detail = map["description"] as? String
+        heading = map["heading"] as? String
+        featuredCoverURL = (map["featuredCoverUrl"] as? String).flatMap(URL.init(string:))
     }
 
     /// Identifies the song in Fetch's queue.
@@ -687,4 +715,34 @@ struct MornyeDownloadedFile: Sendable {
     let url: URL
     /// Plain or LRC lyrics, when the source had them.
     let lyrics: String?
+}
+
+
+/// Mornye's home feed: sections of songs, albums, playlists and artists.
+struct MornyeHomeFeed {
+
+    struct Section: Identifiable {
+        enum Layout: String { case featured, quickPicks = "quick-picks", shelf }
+        let id: Int
+        let title: String
+        let layout: Layout
+        let items: [MornyeItem]
+    }
+
+    let provider: String?
+    let providerName: String?
+    let sections: [Section]
+
+    init(_ map: [String: Any]) {
+        provider = map["provider"] as? String
+        providerName = map["providerName"] as? String
+        sections = (map["sections"] as? [[String: Any]] ?? []).enumerated().map { index, section in
+            Section(
+                id: index,
+                title: section["title"] as? String ?? "",
+                layout: Section.Layout(rawValue: section["layout"] as? String ?? "") ?? .shelf,
+                items: (section["items"] as? [[String: Any]] ?? []).map(MornyeItem.init)
+            )
+        }
+    }
 }

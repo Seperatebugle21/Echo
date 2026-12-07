@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -172,6 +174,10 @@ class EchoDownloaderBridge {
             provider: args['provider'] as String?,
             filter: args['filter'] as String?,
           );
+        case 'homeFeed':
+          return await _homeFeed(args['provider'] as String?);
+        case 'preview':
+          return await _preview(_string(args, 'track'));
         case 'collection':
           return await _collection(
             kind: _string(args, 'kind'),
@@ -477,6 +483,111 @@ class EchoDownloaderBridge {
     };
   }
 
+  // ---------------------------------------------------------------------
+  // Home feed and previews
+  // ---------------------------------------------------------------------
+
+  /// The home feed Mornye shows (spotlight, top albums, playlists,
+  /// artists): from `provider` when it has one, else Mornye's own choice.
+  Future<Map<String, dynamic>> _homeFeed(String? provider) async {
+    final extensions = _container.read(extensionProvider).extensions;
+    final requested = provider?.trim() ?? '';
+    final ext =
+        extensions
+            .where(
+              (ext) => ext.enabled && ext.hasHomeFeed && ext.id == requested,
+            )
+            .firstOrNull ??
+        _container.read(homeFeedExtensionProvider);
+    if (ext == null) return {'sections': const <Object>[]};
+    final sections = await readExtensionHomeFeed(ext.id);
+    if (sections == null) {
+      throw PlatformException(
+        code: 'failed',
+        message: 'The home feed could not be loaded.',
+      );
+    }
+    return {
+      'provider': ext.id,
+      'providerName': ext.displayName,
+      'sections': [
+        for (final section in sections)
+          if (section.items.isNotEmpty)
+            {
+              'title': section.title,
+              'layout': section.isFeatured
+                  ? 'featured'
+                  : section.isQuickPicks
+                  ? 'quick-picks'
+                  : 'shelf',
+              'items': [
+                for (final item in section.items)
+                  if (_exploreItem(item, fallbackProvider: ext.id)
+                      case final mapped?)
+                    mapped,
+              ],
+            },
+      ],
+    };
+  }
+
+  Map<String, dynamic>? _exploreItem(
+    ExploreItem item, {
+    required String fallbackProvider,
+  }) {
+    final provider = (item.providerId?.trim().isNotEmpty ?? false)
+        ? item.providerId!.trim()
+        : fallbackProvider;
+    final track = _parse(
+      () => Track.fromBackendMap({
+        'id': item.id,
+        'name': item.name,
+        'artists': item.artists,
+        'album_name': item.albumName ?? '',
+        'album_id': ?item.albumId,
+        'cover_url': ?item.coverUrl,
+        'duration_ms': item.durationMs,
+        'release_date': ?item.releaseDate,
+        'explicit': ?item.explicit,
+        'item_type': item.type,
+      }, source: provider),
+    );
+    if (track == null || track.id.isEmpty) return null;
+    return {
+      ..._item(track, provider: provider),
+      if (item.description case final text? when text.isNotEmpty)
+        'description': text,
+      if (item.heading case final text? when text.isNotEmpty) 'heading': text,
+      if (item.featuredCoverUrl case final cover? when cover.isNotEmpty)
+        'featuredCoverUrl': cover,
+    };
+  }
+
+  /// A link that plays the song's preview, or null when it has none.
+  Future<String?> _preview(String trackJson) async {
+    final track = Track.fromJson(
+      Map<String, dynamic>.from(jsonDecode(trackJson) as Map),
+    );
+    var link = track.previewUrl?.trim() ?? '';
+    if (link.isEmpty) {
+      link = await _container.read(previewLinkRefreshProvider)(track) ?? '';
+    }
+    if (link.isEmpty) return null;
+    final uri = Uri.tryParse(link);
+    if (uri != null && uri.scheme == deferredPreviewScheme) {
+      final segments = uri.pathSegments;
+      if (segments.length != 2) return null;
+      final result = await PlatformBridge.invokeExtensionAction(
+        segments[0],
+        'resolvePreview',
+        input: {'id': segments[1]},
+      );
+      link = result['preview_url']?.toString().trim() ?? '';
+    }
+    final scheme = Uri.tryParse(link)?.scheme;
+    return scheme == 'https' || scheme == 'http' ? link : null;
+  }
+
   /// A pasted link that one of the sources recognizes.
   Future<Map<String, dynamic>> _link(String url) async {
     final result = await ExtensionLinkResolver.handle(url);
@@ -553,6 +664,8 @@ class EchoDownloaderBridge {
       if (track.releaseDate case final date? when date.isNotEmpty)
         'releaseDate': date,
       'totalTracks': ?track.totalTracks,
+      if (track.previewUrl case final preview? when preview.isNotEmpty)
+        'previewUrl': preview,
       'provider': provider,
       if (kind == 'track') 'track': jsonEncode(track.toJson()),
     };
