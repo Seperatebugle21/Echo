@@ -49,10 +49,22 @@ final class MornyeEngine {
         )
         downloader.setMethodCallHandler { call, result in
             let event = call.arguments as? [String: Any] ?? [:]
-            if call.method == "event" {
+            switch call.method {
+            case "event":
                 MainActor.assumeIsolated { MornyeDownloader.shared.receive(event) }
+                result(nil)
+            case "verificationRequired":
+                // Answered once the user chose, on Echo's own screen.
+                MainActor.assumeIsolated {
+                    MornyeVerification.shared.request(
+                        extensionId: event["extensionId"] as? String ?? "",
+                        name: event["name"] as? String ?? "",
+                        reply: result
+                    )
+                }
+            default:
+                result(nil)
             }
-            result(nil)
         }
         self.downloader = downloader
         GeneratedPluginRegistrant.register(with: engine)

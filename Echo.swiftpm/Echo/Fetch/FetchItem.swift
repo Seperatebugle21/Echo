@@ -123,6 +123,8 @@ final class FetchItem: Identifiable {
     /// A song from an installed extension: its audio is resolved again right
     /// before each download attempt, since such links are often temporary.
     var sourceExtensionID: String?
+    /// Mornye's source waits until its verification is done.
+    var waitsForVerification = false
     var sourceTrackID: String?
 
     var destinationPlaylistPositions:

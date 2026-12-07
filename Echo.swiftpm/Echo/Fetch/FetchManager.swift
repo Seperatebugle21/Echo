@@ -1304,7 +1304,10 @@ final class FetchManager {
     private func mornyeAudio(_ track: String, for item: FetchItem) async throws -> FetchAudioResult {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("MornyeDownloads", isDirectory: true)
-        defer { item.mornyeQueueID = nil }
+        defer {
+            item.mornyeQueueID = nil
+            item.waitsForVerification = false
+        }
         let downloaded = try await MornyeDownloader.shared.download(
             track: track,
             service: item.mornyeService,
@@ -1316,8 +1319,10 @@ final class FetchManager {
             },
             progress: { [weak item] progress in
                 guard let item, item.activity == .active else { return }
+                let verifying = progress.stage == "verifying"
+                if item.waitsForVerification != verifying { item.waitsForVerification = verifying }
                 switch progress.stage {
-                case "queued":
+                case "queued", "verifying":
                     item.status = .preparing(max(0.05, item.status.progress ?? 0))
                 default:
                     // Mornye's download is most of the work: 5–88 %.

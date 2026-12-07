@@ -505,7 +505,9 @@ struct FetchItemRow: View {
 
             activeProgress(
                 title:
-                    String(
+                    item.waitsForVerification
+                    ? String(localized: "fetch_status_verifying")
+                    : String(
                         localized:
                             "fetchqueueview_preparing"
                     ),

@@ -79,7 +79,20 @@ extension _DownloadQueueVerificationGate on DownloadQueueNotifier {
     String extensionId,
     Future<void> cancellationSignal,
   ) async {
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    final echoGate = EchoHost.verificationGate;
+    if (echoGate != null) {
+      // Hosted by Echo: Echo asks on its own screen and opens the
+      // challenge over it once the user agrees.
+      final allowed = await Future.any<bool>([
+        echoGate(extensionId).catchError((Object _) => false),
+        cancellationSignal.then((_) => false),
+      ]);
+      if (!allowed) {
+        _log.i('Echo did not allow verification for $extensionId now');
+        return false;
+      }
+    } else if (WidgetsBinding.instance.lifecycleState !=
+        AppLifecycleState.resumed) {
       _log.i(
         'Verification required for $extensionId while app is in background; '
         'deferring challenge until the app is foregrounded',

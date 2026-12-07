@@ -45,6 +45,7 @@ class EchoDownloaderBridge {
     final bridge = EchoDownloaderBridge._(container);
     _instance = bridge;
     _channel.setMethodCallHandler(bridge._handle);
+    EchoHost.verificationGate = bridge._askVerification;
     unawaited(bridge._announceReady());
   }
 
@@ -58,6 +59,25 @@ class EchoDownloaderBridge {
   // ---------------------------------------------------------------------
   // Start
   // ---------------------------------------------------------------------
+
+  /// Asks Echo to show that [extensionId] needs a verification, on the
+  /// screen it shows now; true once the user chose to verify.
+  Future<bool> _askVerification(String extensionId) async {
+    String name = extensionId;
+    try {
+      for (final ext in _container.read(extensionProvider).extensions) {
+        if (ext.id == extensionId) {
+          name = ext.displayName;
+          break;
+        }
+      }
+    } catch (_) {}
+    final allowed = await _channel.invokeMethod<bool>('verificationRequired', {
+      'extensionId': extensionId,
+      'name': name,
+    });
+    return allowed ?? false;
+  }
 
   Future<void> _announceReady() async {
     try {
@@ -756,7 +776,13 @@ class EchoDownloaderBridge {
         case DownloadStatus.queued:
         case DownloadStatus.downloading:
         case DownloadStatus.finalizing:
-          final stage = item.status.name;
+          // Waiting for a source's verification shows as its own stage,
+          // so Echo can say so instead of standing still.
+          final stage =
+              item.status == DownloadStatus.downloading &&
+                  item.errorType == DownloadErrorType.verificationRequired
+              ? 'verifying'
+              : item.status.name;
           final progress = item.status == DownloadStatus.finalizing
               ? 1.0
               : item.progress.clamp(0.0, 1.0);

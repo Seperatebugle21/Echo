@@ -11,6 +11,12 @@ abstract final class EchoHost {
   /// Whether this build of Mornye is hosted by Echo.
   static bool get isHosted => Platform.isIOS;
 
+  /// Set by Echo's downloader bridge: asks Echo, on whatever screen it
+  /// shows, to let a source's verification open now. Completes with
+  /// whether it may. Mornye's own screen is often never shown in Echo, so
+  /// waiting for it to come to the foreground would wait forever.
+  static Future<bool> Function(String extensionId)? verificationGate;
+
   /// Call before anything asks for a directory.
   static void install() {
     if (!isHosted) return;
