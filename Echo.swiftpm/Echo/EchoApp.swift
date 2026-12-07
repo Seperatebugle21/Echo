@@ -105,7 +105,7 @@ struct EchoApp: App {
             )
             .overlay {
                 if showsLaunchSplash {
-                    EchoLaunchSplash(isReady: !library.isLoadingArtists) {
+                    EchoLaunchOverlay {
                         showsLaunchSplash = false
                     }
                 }
