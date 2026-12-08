@@ -55,6 +55,7 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           echo "sdk=$(xcrun --sdk iphoneos --show-sdk-version)" >> "$GITHUB_OUTPUT"
+          echo "build=$(xcodebuild -version | tail -n 1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
 
       # Mornye's frameworks only change with Mornye's source, its build script
       # or the iOS SDK. When none changed, the next three steps are skipped.
@@ -115,6 +116,25 @@ jobs:
 
 
       # ============================================
+      # Compiled packages (MLX and the rest)
+      # ============================================
+
+      # Xcode's build folder from the previous build: the packages (MLX alone is
+      # 150+ C++ files, about half of the build) are only compiled again when they
+      # or Xcode changed. Echo's own code is always compiled fresh.
+      - name: Restore compiled packages
+        id: derived-data
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/DerivedData
+            !build/DerivedData/Logs
+            !build/DerivedData/Index.noindex
+          key: deriveddata-${{ runner.os }}-xcode${{ steps.xcode.outputs.build }}-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
+          restore-keys: deriveddata-${{ runner.os }}-xcode${{ steps.xcode.outputs.build }}-
+
+
+      # ============================================
       # 2. Generate Xcode project and resolve packages
       # ============================================
 
@@ -167,7 +187,20 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEAD_CODE_STRIPPING=NO \
             COPY_PHASE_STRIP=NO \
-            STRIP_INSTALLED_PRODUCT=NO
+            STRIP_INSTALLED_PRODUCT=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf
+
+      # Kept for the next build (only when the packages or Xcode changed).
+      - name: Save compiled packages
+        if: steps.derived-data.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/DerivedData
+            !build/DerivedData/Logs
+            !build/DerivedData/Index.noindex
+          key: ${{ steps.derived-data.outputs.cache-primary-key }}
 
 
       # ============================================
