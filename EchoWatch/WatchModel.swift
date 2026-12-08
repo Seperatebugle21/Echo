@@ -28,6 +28,11 @@ final class WatchModel {
     var path: [WatchRoute] = []
     /// The page shown in the vertical pager.
     var page: WatchPage = .nowPlaying
+    /// Now Playing, or the options to its left.
+    var side: NowPlayingSide = .player
+    var choosingDevice = false
+    /// Favorites changed here, until the iPhone confirms them.
+    private var favoriteOverrides: [UUID: Bool] = [:]
 
     private static let deviceKey = "watch.device"
     private static let accentKey = "watch.accent"
@@ -90,7 +95,84 @@ final class WatchModel {
 
     func showNowPlaying() {
         path = []
+        side = .player
         withAnimation { page = .nowPlaying }
+    }
+
+    // MARK: Shuffle, repeat, favorite
+
+    var currentSongID: UUID? {
+        device == .phone ? WatchConnection.shared.phoneState?.songID : WatchPlayer.shared.current?.id
+    }
+
+    var shuffle: Bool {
+        device == .phone ? WatchConnection.shared.phoneState?.shuffle == true : WatchPlayer.shared.shuffle
+    }
+
+    var repeatMode: WatchRepeat {
+        device == .phone ? WatchConnection.shared.phoneState?.repeatMode ?? .off : WatchPlayer.shared.repeatMode
+    }
+
+    var isFavorite: Bool {
+        guard let id = currentSongID else { return false }
+        if let override = favoriteOverrides[id] { return override }
+        if device == .phone { return WatchConnection.shared.phoneState?.isFavorite == true }
+        let favorites = WatchLibrary.shared.playlists.first { $0.id == WatchLink.favoritesID }
+        return favorites?.songIDs.contains(id) == true
+    }
+
+    /// Favorites live on the iPhone.
+    var canFavorite: Bool { currentSongID != nil && WatchConnection.shared.isReachable }
+
+    func toggleShuffle() {
+        if device == .phone {
+            WatchConnection.shared.send(.setShuffle(!shuffle))
+        } else {
+            WatchPlayer.shared.setShuffle(!shuffle)
+        }
+    }
+
+    func cycleRepeat() {
+        let next = repeatMode.next
+        if device == .phone {
+            WatchConnection.shared.send(.setRepeat(next))
+        } else {
+            WatchPlayer.shared.repeatMode = next
+        }
+    }
+
+    func toggleFavorite() {
+        guard let id = currentSongID else { return }
+        let favorite = !isFavorite
+        favoriteOverrides[id] = favorite
+        WatchConnection.shared.send(.setFavorite(id: id, favorite: favorite)) { [weak self] in
+            self?.favoriteOverrides[id] = nil
+        }
+    }
+
+    func phoneStateArrived(_ state: WatchPhoneState) {
+        if let id = state.songID, favoriteOverrides[id] == state.isFavorite { favoriteOverrides[id] = nil }
+    }
+
+    func catalogChanged() {
+        favoriteOverrides = [:]
+    }
+
+    // MARK: Songs on their way to the Watch
+
+    /// What comes to the Watch to keep: sent by the iPhone, or asked here.
+    var incomingIDs: [UUID] {
+        let library = WatchLibrary.shared
+        var ids = WatchConnection.shared.phoneState?.sendingIDs ?? []
+        let listed = Set(ids)
+        ids += library.pending.filter { !listed.contains($0) }.sorted { $0.uuidString < $1.uuidString }
+        return ids.filter { !library.stopped.contains($0) && !library.isDownloaded($0) }
+    }
+
+    func isIncoming(_ id: UUID) -> Bool {
+        let library = WatchLibrary.shared
+        guard !library.stopped.contains(id), !library.isDownloaded(id) else { return false }
+        return library.pending.contains(id) || WatchConnection.shared.phoneState?.sendingIDs.contains(id) == true
     }
 
     // MARK: Controls for whichever device is chosen
@@ -110,6 +192,10 @@ final class WatchModel {
     func previous() {
         if device == .phone { WatchConnection.shared.send(.previous) } else { WatchPlayer.shared.previous() }
     }
+}
+
+enum NowPlayingSide: Hashable {
+    case options, player
 }
 
 enum WatchPage: Hashable {

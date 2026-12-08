@@ -24,9 +24,16 @@ final class WatchPlayer {
     private(set) var elapsed: Double = 0
     private(set) var duration: Double = 0
     var volume: Double = 1 { didSet { player.volume = Float(volume) } }
+    private(set) var shuffle = false
+    var repeatMode: WatchRepeat = .off
+    /// The order before shuffling, to go back to.
+    @ObservationIgnored private var originalQueue: [WatchSong] = []
 
     var current: WatchSong? { queue.indices.contains(index) ? queue[index] : nil }
-    var upcoming: WatchSong? { queue.indices.contains(index + 1) ? queue[index + 1] : nil }
+    var upcoming: WatchSong? {
+        if queue.indices.contains(index + 1) { return queue[index + 1] }
+        return repeatMode == .all ? queue.first : nil
+    }
 
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
@@ -55,15 +62,32 @@ final class WatchPlayer {
 
     func play(_ songs: [WatchSong], start: Int, shuffle: Bool = false) {
         guard !songs.isEmpty else { return }
+        originalQueue = songs
         var list = songs
         var first = min(max(0, start), songs.count - 1)
         if shuffle {
             list.shuffle()
             first = 0
         }
+        self.shuffle = shuffle
         queue = list
         index = first
         activateSession { [weak self] in self?.load() }
+    }
+
+    /// Shuffles what comes after this song, or puts the list back in order.
+    func setShuffle(_ on: Bool) {
+        guard on != shuffle else { return }
+        shuffle = on
+        guard let song = current else { return }
+        if on {
+            queue = [song] + queue.filter { $0.id != song.id }.shuffled()
+            index = 0
+        } else {
+            queue = originalQueue.isEmpty ? queue : originalQueue
+            index = queue.firstIndex(where: { $0.id == song.id }) ?? 0
+        }
+        prefetchNext()
     }
 
     func togglePlayPause() {
@@ -88,7 +112,17 @@ final class WatchPlayer {
     }
 
     func next(automatic: Bool = false) {
+        if automatic && repeatMode == .one {
+            seek(to: 0)
+            player.play()
+            return
+        }
         guard index + 1 < queue.count else {
+            if repeatMode == .all && !queue.isEmpty {
+                index = 0
+                load()
+                return
+            }
             // The end of the list.
             player.pause()
             player.seek(to: .zero)

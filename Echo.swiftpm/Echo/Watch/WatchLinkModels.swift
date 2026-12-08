@@ -11,6 +11,7 @@ import Foundation
 //   catalog   songs and playlists (a JSON file)
 //   song      an audio file, to keep (download) or to play now (stream)
 //   remove    songs to delete from the Watch (user info, always delivered)
+//   cancelled songs that will not come after all (user info)
 //
 // Watch → iPhone
 //   command   control the iPhone's player, ask for songs, keep playlists
@@ -22,8 +23,11 @@ enum WatchLink {
     static let artworkKey = "artwork"
     static let artworkIDKey = "artworkID"
 
+    /// The Favorites list, sent to the Watch as a playlist.
+    static let favoritesID = UUID(uuidString: "00000000-0000-0000-0000-0000000000FA")!
+
     enum Kind: String {
-        case state, catalog, song, remove, command, device
+        case state, catalog, song, remove, cancelled, command, device
     }
 
     static func encode<T: Encodable>(_ value: T) -> Data {
@@ -73,6 +77,11 @@ struct WatchPhoneState: Codable, Equatable, Sendable {
     var elapsed: Double
     var duration: Double
     var shuffle: Bool
+    var repeatMode: WatchRepeat
+    /// Whether the song that plays is a favorite.
+    var isFavorite: Bool
+    /// Songs on their way to the Watch to keep, in order.
+    var sendingIDs: [UUID]
     var sentAt: Date
     var accentHex: String
     var catalogRevision: String
@@ -83,6 +92,18 @@ struct WatchPhoneState: Codable, Equatable, Sendable {
         guard isPlaying else { return elapsed }
         let value = elapsed + max(0, date.timeIntervalSince(sentAt))
         return duration > 0 ? min(duration, value) : value
+    }
+}
+
+enum WatchRepeat: String, Codable, Sendable {
+    case off, all, one
+
+    var next: WatchRepeat {
+        switch self {
+        case .off: return .all
+        case .all: return .one
+        case .one: return .off
+        }
     }
 }
 
@@ -109,6 +130,11 @@ enum WatchCommand: Codable, Sendable {
     case requestState
     case requestSongs(ids: [UUID], purpose: WatchFilePurpose)
     case keepPlaylist(id: UUID, keep: Bool)
+    case setShuffle(Bool)
+    case setRepeat(WatchRepeat)
+    case setFavorite(id: UUID, favorite: Bool)
+    /// Stops sending these songs to the Watch; none means all of them.
+    case cancelTransfers(ids: [UUID])
 }
 
 /// What is on the Watch, for Settings → Apple Watch on the iPhone.

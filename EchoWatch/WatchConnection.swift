@@ -70,7 +70,9 @@ final class WatchConnection: NSObject {
         let started = state.isPlaying && phoneState?.isPlaying != true
         phoneState = state
         WatchModel.shared.accentHex = state.accentHex
+        WatchModel.shared.phoneStateArrived(state)
         WatchLibrary.shared.keptPlaylistIDs = Set(state.keptPlaylistIDs)
+        WatchLibrary.shared.phoneSending(state.sendingIDs)
         // Something started on the iPhone: the Watch shows its controls first.
         if started { WatchModel.shared.phoneStartedPlaying() }
     }
@@ -80,6 +82,8 @@ final class WatchConnection: NSObject {
         case .state:
             if let state = WatchLink.decode(WatchPhoneState.self, from: payload) { apply(state) }
             if let artwork, let id = artworkID.flatMap(UUID.init(uuidString:)) { phoneArtwork = (id, artwork) }
+        case .cancelled:
+            if let ids = WatchLink.decode([UUID].self, from: payload) { WatchLibrary.shared.cancelled(ids) }
         case .remove:
             if let ids = WatchLink.decode([UUID].self, from: payload) {
                 WatchLibrary.shared.remove(ids)

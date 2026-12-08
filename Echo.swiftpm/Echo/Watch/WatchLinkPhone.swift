@@ -15,7 +15,7 @@ final class WatchLinkPhone: NSObject {
     static let shared = WatchLinkPhone()
 
     /// The Favorites list, sent to the Watch as a playlist.
-    nonisolated static let favoritesID = UUID(uuidString: "00000000-0000-0000-0000-0000000000FA")!
+    nonisolated static var favoritesID: UUID { WatchLink.favoritesID }
 
     private(set) var isPaired = false
     private(set) var isAppInstalled = false
@@ -23,16 +23,32 @@ final class WatchLinkPhone: NSObject {
     /// What is on the Watch, as it last reported.
     private(set) var watchSongIDs: Set<UUID> = []
     private(set) var watchBytes: Int64 = 0
-    /// Songs on their way to the Watch.
-    private(set) var sendingCount = 0
+    /// Songs on their way to the Watch to keep, in order.
+    private(set) var sendingIDs: [UUID] = []
+    var sendingCount: Int { sendingIDs.count }
 
     /// Playlists whose songs stay on the Watch.
     var keptPlaylistIDs: Set<UUID> {
         didSet {
             UserDefaults.standard.set(keptPlaylistIDs.map(\.uuidString), forKey: Self.keptKey)
+            // A playlist kept again sends the songs that were stopped before.
+            let added = keptPlaylistIDs.subtracting(oldValue)
+            if !added.isEmpty { unskip(songIDs(inPlaylists: added)) }
+            // A playlist no longer kept: its songs still on their way stop, unless another kept playlist has them.
+            let removed = oldValue.subtracting(keptPlaylistIDs)
+            if !removed.isEmpty {
+                let stillKept = Set(songIDs(inPlaylists: keptPlaylistIDs))
+                let drop = songIDs(inPlaylists: removed).filter { !stillKept.contains($0) }
+                if !drop.isEmpty { cancel(drop, skip: false) }
+            }
             syncKeptPlaylists()
             pushContext(force: true)
         }
+    }
+
+    /// Songs whose transfer was stopped: kept playlists do not send them again.
+    @ObservationIgnored private var skippedIDs: Set<UUID> {
+        didSet { UserDefaults.standard.set(skippedIDs.map(\.uuidString), forKey: Self.skippedKey) }
     }
 
     @ObservationIgnored private var session: WCSession?
@@ -47,13 +63,16 @@ final class WatchLinkPhone: NSObject {
     @ObservationIgnored private var catalogRevision = UserDefaults.standard.string(forKey: WatchLinkPhone.revisionKey) ?? ""
     @ObservationIgnored private var catalogSignature = ""
     @ObservationIgnored private var catalogBuiltAt = Date.distantPast
-    @ObservationIgnored private var preparing: Set<UUID> = []
+    /// Songs whose cover is being made before they are sent.
+    @ObservationIgnored private var preparing: [UUID: WatchFilePurpose] = [:]
 
     private static let keptKey = "watch.keptPlaylists"
+    private static let skippedKey = "watch.skippedSongs"
     private static let revisionKey = "watch.catalogRevision"
 
     override init() {
         keptPlaylistIDs = Set((UserDefaults.standard.stringArray(forKey: Self.keptKey) ?? []).compactMap(UUID.init(uuidString:)))
+        skippedIDs = Set((UserDefaults.standard.stringArray(forKey: Self.skippedKey) ?? []).compactMap(UUID.init(uuidString:)))
         super.init()
     }
 
@@ -83,8 +102,10 @@ final class WatchLinkPhone: NSObject {
         if isPaired != paired { isPaired = paired }
         if isAppInstalled != installed { isAppInstalled = installed }
         if isReachable != (installed && session.isReachable) { isReachable = installed && session.isReachable }
-        let sending = session.outstandingFileTransfers.filter { $0.file.metadata?[WatchLink.kindKey] as? String == WatchLink.Kind.song.rawValue }.count
-        if sendingCount != sending { sendingCount = sending }
+        var sending = session.outstandingFileTransfers.compactMap(Self.download(in:))
+        let listed = Set(sending)
+        sending += preparing.filter { $0.value == .download && !listed.contains($0.key) }.map { $0.key }
+        if sendingIDs != sending { sendingIDs = sending }
     }
 
     /// Once a second: the player's state while the Watch app is open, the library
@@ -115,6 +136,9 @@ final class WatchLinkPhone: NSObject {
             elapsed: player.currentTime,
             duration: player.duration,
             shuffle: player.shuffleEnabled,
+            repeatMode: Self.watchRepeat(player.repeatMode),
+            isFavorite: song.map { MusicLibraryManager.shared.favoriteSongIDs.contains($0.id) } ?? false,
+            sendingIDs: sendingIDs,
             sentAt: Date(),
             accentHex: UserDefaults.standard.string(forKey: EchoAccentColor.storageKey) ?? EchoAccentColor.defaultHex,
             catalogRevision: catalogRevision,
@@ -126,6 +150,7 @@ final class WatchLinkPhone: NSObject {
     private static func differs(_ state: WatchPhoneState, from old: WatchPhoneState?) -> Bool {
         guard let old else { return true }
         if state.songID != old.songID || state.isPlaying != old.isPlaying || state.shuffle != old.shuffle
+            || state.repeatMode != old.repeatMode || state.isFavorite != old.isFavorite || state.sendingIDs != old.sendingIDs
             || state.title != old.title || state.accentHex != old.accentHex || state.catalogRevision != old.catalogRevision
             || Set(state.keptPlaylistIDs) != Set(old.keptPlaylistIDs) || abs(state.duration - old.duration) > 1 {
             return true
@@ -165,6 +190,7 @@ final class WatchLinkPhone: NSObject {
         let state = state ?? makeState()
         let changed = lastContextState?.songID != state.songID || lastContextState?.isPlaying != state.isPlaying
             || lastContextState?.catalogRevision != state.catalogRevision || lastContextState?.accentHex != state.accentHex
+            || lastContextState?.sendingIDs != state.sendingIDs
         guard force || changed || Date().timeIntervalSince(lastContextDate) > 30 else { return }
         lastContextState = state
         lastContextDate = Date()
@@ -254,7 +280,63 @@ final class WatchLinkPhone: NSObject {
 
     /// Sends songs to the Watch to keep.
     func send(_ songs: [Song]) {
-        transfer(songs.map(\.id), purpose: .download)
+        let ids = songs.map(\.id)
+        unskip(ids)
+        transfer(ids, purpose: .download)
+    }
+
+    /// Stops sending songs to the Watch; nil stops all of them. Skipped songs are
+    /// not sent again for kept playlists.
+    func cancel(_ ids: [UUID]? = nil, skip: Bool = true) {
+        guard let session else { return }
+        let wanted = ids.map { Set($0) }
+        var stopped: [UUID] = []
+        for transfer in session.outstandingFileTransfers {
+            guard let id = Self.download(in: transfer), wanted?.contains(id) ?? true else { continue }
+            transfer.cancel()
+            stopped.append(id)
+        }
+        for (id, purpose) in preparing where purpose == .download && (wanted?.contains(id) ?? true) {
+            preparing[id] = nil
+            stopped.append(id)
+        }
+        let all = skip ? Set(stopped).union(wanted ?? []) : Set(stopped)
+        guard !all.isEmpty else { return }
+        if skip { skippedIDs.formUnion(all) }
+        if usable != nil { session.transferUserInfo(WatchLink.message(.cancelled, Array(all))) }
+        refreshStatus()
+        sendLive(makeState(), force: true)
+        pushContext(force: true)
+    }
+
+    private func unskip(_ ids: [UUID]) {
+        guard !skippedIDs.isDisjoint(with: ids) else { return }
+        skippedIDs.subtract(ids)
+    }
+
+    private func songIDs(inPlaylists ids: Set<UUID>) -> [UUID] {
+        let library = MusicLibraryManager.shared
+        var result: [UUID] = []
+        if ids.contains(Self.favoritesID) { result += library.favoriteSongIDs }
+        for playlist in library.playlists where ids.contains(playlist.id) {
+            result += library.songs(in: playlist).map(\.id)
+        }
+        return result
+    }
+
+    /// The song a transfer sends to keep, if it is one.
+    nonisolated private static func download(in transfer: WCSessionFileTransfer) -> UUID? {
+        guard let info = WatchLink.decode(WatchSongFile.self, from: transfer.file.metadata?[WatchLink.payloadKey]),
+              info.purpose == .download else { return nil }
+        return info.song.id
+    }
+
+    nonisolated private static func watchRepeat(_ mode: RepeatMode) -> WatchRepeat {
+        switch mode {
+        case .off: return .off
+        case .all: return .all
+        case .one: return .one
+        }
     }
 
     func send(playlist: Playlist) {
@@ -288,18 +370,21 @@ final class WatchLinkPhone: NSObject {
             WatchLink.decode(WatchSongFile.self, from: $0.file.metadata?[WatchLink.payloadKey])?.song.id
         })
         var jobs: [(Song, URL)] = []
-        for id in ids where !underway.contains(id) && !preparing.contains(id) {
+        for id in ids where !underway.contains(id) && preparing[id] == nil {
             if purpose == .download, watchSongIDs.contains(id) { continue }
             guard let song = byID[id], let url = library.getURL(for: song),
                   FileManager.default.fileExists(atPath: url.path) else { continue }
             jobs.append((song, url))
         }
         guard !jobs.isEmpty else { return }
-        preparing.formUnion(jobs.map { $0.0.id })
+        for job in jobs { preparing[job.0.id] = purpose }
+        if purpose == .download { refreshStatus() }
         Task {
             for (song, url) in jobs {
+                // Stopped while waiting: not sent.
+                guard self.preparing[song.id] != nil else { continue }
                 let cover = await Self.thumbnail(for: song.id, pixels: 240)
-                self.preparing.remove(song.id)
+                guard self.preparing.removeValue(forKey: song.id) != nil else { continue }
                 guard let session = self.usable else { continue }
                 let info = WatchSongFile(song: WatchSong(id: song.id, title: song.title, artist: song.artist, album: song.album), purpose: purpose)
                 var metadata: [String: Any] = [WatchLink.kindKey: WatchLink.Kind.song.rawValue, WatchLink.payloadKey: WatchLink.encode(info)]
@@ -322,7 +407,7 @@ final class WatchLinkPhone: NSObject {
         let underway = session.outstandingFileTransfers.count
         guard underway < 20 else { return }
         var seen = Set<UUID>()
-        let missing = wanted.filter { !watchSongIDs.contains($0) && seen.insert($0).inserted }
+        let missing = wanted.filter { !watchSongIDs.contains($0) && !skippedIDs.contains($0) && seen.insert($0).inserted }
         transfer(Array(missing.prefix(20 - underway)), purpose: .download)
     }
 
@@ -356,9 +441,21 @@ final class WatchLinkPhone: NSObject {
         case .requestState:
             break
         case .requestSongs(let ids, let purpose):
+            if purpose == .download { unskip(ids) }
             transfer(ids, purpose: purpose)
         case .keepPlaylist(let id, let keep):
             if keep { keptPlaylistIDs.insert(id) } else { keptPlaylistIDs.remove(id) }
+        case .setShuffle(let on):
+            player.setShuffle(on)
+        case .setRepeat(let mode):
+            // Through toggleRepeat, which also updates the song that follows.
+            for _ in 0..<3 where Self.watchRepeat(player.repeatMode) != mode { player.toggleRepeat() }
+        case .setFavorite(let id, let favorite):
+            if let song = library.songs.first(where: { $0.id == id }), library.favoriteSongIDs.contains(id) != favorite {
+                library.toggleFavorite(song)
+            }
+        case .cancelTransfers(let ids):
+            cancel(ids.isEmpty ? nil : ids)
         }
         // The Watch sees the result straight away.
         Task {

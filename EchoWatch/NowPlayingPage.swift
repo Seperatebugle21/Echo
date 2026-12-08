@@ -15,13 +15,23 @@ struct NowPlayingPage: View {
     private var connection: WatchConnection { WatchConnection.shared }
 
     var body: some View {
-        Group {
-            if let info = nowPlaying {
-                content(info)
-            } else {
-                empty
+        @Bindable var model = WatchModel.shared
+        // Swiping right brings the options in from the left.
+        TabView(selection: $model.side) {
+            PlaybackOptionsPage()
+                .tag(NowPlayingSide.options)
+                .containerBackground(for: .tabView) { background }
+            Group {
+                if let info = nowPlaying {
+                    content(info)
+                } else {
+                    empty
+                }
             }
+            .tag(NowPlayingSide.player)
+            .containerBackground(for: .tabView) { background }
         }
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .containerBackground(for: .tabView) { background }
     }
 
@@ -272,5 +282,71 @@ struct ProgressBar: View {
     static func time(_ seconds: Double) -> String {
         let total = Int(seconds.isFinite ? max(0, seconds) : 0)
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+// MARK: - Options, to the left of Now Playing
+
+struct PlaybackOptionsPage: View {
+    var body: some View {
+        let model = WatchModel.shared
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                OptionButton(symbol: "shuffle", title: "watch_shuffle", isOn: model.shuffle) {
+                    model.toggleShuffle()
+                }
+                OptionButton(symbol: model.repeatMode == .one ? "repeat.1" : "repeat", title: repeatTitle(model.repeatMode),
+                             isOn: model.repeatMode != .off) {
+                    model.cycleRepeat()
+                }
+            }
+            HStack(spacing: 8) {
+                OptionButton(symbol: model.isFavorite ? "heart.fill" : "heart", title: "watch_favorite", isOn: model.isFavorite) {
+                    model.toggleFavorite()
+                }
+                .disabled(!model.canFavorite)
+                OptionButton(symbol: model.device == .phone ? "iphone" : "applewatch", title: "watch_device_title", isOn: false) {
+                    model.choosingDevice = true
+                }
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func repeatTitle(_ mode: WatchRepeat) -> LocalizedStringKey {
+        switch mode {
+        case .off: return "watch_repeat_off"
+        case .all: return "watch_repeat_all"
+        case .one: return "watch_repeat_one"
+        }
+    }
+}
+
+private struct OptionButton: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    let isOn: Bool
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let accent = WatchModel.shared.accent
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(isOn ? .white : accent)
+                    .frame(width: 50, height: 50)
+                    .background(isOn ? accent : .white.opacity(0.14), in: Circle())
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
     }
 }

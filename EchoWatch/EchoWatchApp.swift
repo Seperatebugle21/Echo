@@ -19,7 +19,6 @@ struct EchoWatchApp: App {
 /// The device at the top left chooses between the iPhone and the Watch itself.
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var choosingDevice = false
 
     var body: some View {
         @Bindable var model = WatchModel.shared
@@ -34,7 +33,7 @@ struct RootView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        choosingDevice = true
+                        model.choosingDevice = true
                     } label: {
                         Image(systemName: model.device == .phone ? "iphone" : "applewatch")
                             .foregroundStyle(model.accent)
@@ -56,7 +55,7 @@ struct RootView: View {
             }
         }
         .tint(model.accent)
-        .sheet(isPresented: $choosingDevice) {
+        .sheet(isPresented: $model.choosingDevice) {
             DevicePicker()
         }
         .onAppear { model.autoChoose() }

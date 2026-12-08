@@ -18,7 +18,8 @@ struct LibraryPage: View {
                     Label {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("watch_downloaded")
-                            Text(verbatim: "\(library.downloads.count) · \(Self.size(library.downloadBytes))")
+                            let incoming = WatchModel.shared.incomingIDs.count
+                            Text(verbatim: "\(library.downloads.count) · \(Self.size(library.downloadBytes))" + (incoming > 0 ? " · ↓\(incoming)" : ""))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -181,7 +182,13 @@ private func downloadSwipe(_ song: WatchSong) -> some View {
         } label: {
             Label("watch_remove", systemImage: "trash")
         }
-    } else if !library.pending.contains(song.id) {
+    } else if WatchModel.shared.isIncoming(song.id) {
+        Button(role: .destructive) {
+            library.cancel([song.id])
+        } label: {
+            Label("watch_stop", systemImage: "stop.fill")
+        }
+    } else {
         Button {
             library.download([song.id])
         } label: {
@@ -214,7 +221,7 @@ struct SongRow: View {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.caption)
                     .foregroundStyle(model.accent)
-            } else if library.pending.contains(song.id) {
+            } else if model.isIncoming(song.id) {
                 ProgressView()
                     .controlSize(.mini)
                     .frame(width: 14, height: 14)
@@ -271,6 +278,33 @@ struct DownloadsView: View {
                         RoundButton(symbol: "shuffle", label: "watch_shuffle", accent: model.accent) { model.play(songs, shuffle: true) }
                     }
                     .listRowBackground(Color.clear)
+                }
+            }
+
+            let incoming = model.incomingIDs.compactMap { library.song($0) }
+            if !incoming.isEmpty {
+                Section {
+                    ForEach(incoming.prefix(30)) { song in
+                        HStack(spacing: 6) {
+                            SongRow(song: song)
+                            Button {
+                                library.cancel([song.id])
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("watch_stop"))
+                        }
+                    }
+                    Button(role: .destructive) {
+                        library.cancel(nil)
+                    } label: {
+                        Label("watch_stop_all", systemImage: "stop.fill")
+                    }
+                } header: {
+                    Text("watch_incoming")
                 }
             }
 

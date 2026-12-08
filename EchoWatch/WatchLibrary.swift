@@ -18,6 +18,8 @@ final class WatchLibrary {
     private(set) var pending: Set<UUID> = []
     /// Playlists the iPhone keeps on this Watch.
     var keptPlaylistIDs: Set<UUID> = []
+    /// Transfers stopped here that the iPhone may still list for a moment.
+    private(set) var stopped: Set<UUID> = []
 
     @ObservationIgnored private var index: [UUID: WatchSong] = [:]
     @ObservationIgnored private var files: [UUID: URL] = [:]
@@ -133,6 +135,7 @@ final class WatchLibrary {
         try? FileManager.default.moveItem(at: url, to: Self.catalogURL)
         self.catalog = catalog
         rebuildIndex()
+        WatchModel.shared.catalogChanged()
     }
 
     func received(_ info: WatchSongFile, at url: URL) {
@@ -154,6 +157,7 @@ final class WatchLibrary {
     // MARK: Downloading and removing
 
     func download(_ ids: [UUID]) {
+        stopped.subtract(ids)
         var ask: [UUID] = []
         for id in ids where downloads[id] == nil {
             // Already played from the iPhone: kept straight away, nothing to send.
@@ -206,6 +210,28 @@ final class WatchLibrary {
             WatchConnection.shared.reportDevice()
         }
         WatchConnection.shared.queue(.keepPlaylist(id: playlist.id, keep: keep))
+    }
+
+    // MARK: Transfers
+
+    /// Stops songs coming to the Watch; nil stops all of them.
+    func cancel(_ ids: [UUID]?) {
+        let all = ids ?? WatchModel.shared.incomingIDs
+        pending.subtract(all)
+        stopped.formUnion(all)
+        WatchConnection.shared.queue(.cancelTransfers(ids: ids ?? []))
+    }
+
+    /// The iPhone stopped sending these.
+    func cancelled(_ ids: [UUID]) {
+        pending.subtract(ids)
+    }
+
+    /// The iPhone's list of songs on their way: stopped ones it no longer lists are done.
+    func phoneSending(_ ids: [UUID]) {
+        guard !stopped.isEmpty else { return }
+        let listed = stopped.intersection(ids)
+        if listed != stopped { stopped = listed }
     }
 
     /// Asks the iPhone for a song to play now.
