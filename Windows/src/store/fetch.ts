@@ -30,6 +30,7 @@ export const useFetch = create<FetchState>((set, get) => ({
       const wasActive = get().items.some((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
       const failedBefore = new Set(get().items.filter((i) => i.status === 'failed').map((i) => i.id));
       sessionFailed += items.filter((i) => i.status === 'failed' && !failedBefore.has(i.id)).length;
+      items = reuseUnchanged(get().items, items);
       set({ items });
       const active = items.some((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
       if (wasActive && !active && (sessionAdded || sessionFailed)) {
@@ -75,10 +76,13 @@ export const useFetch = create<FetchState>((set, get) => ({
   },
 
   status(track) {
-    const lib = useLibrary.getState();
+    const index = statusIndex(useLibrary.getState().songs, get().items);
     const k = key(track.title, track.artist);
-    if (lib.songs.some((s) => s.source?.id === track.id || key(s.title, s.artist) === k)) return 'library';
-    const item = get().items.find((i) => i.source === track.id || key(i.title, i.artist) === k);
+    if (index.songSources.has(track.id) || index.songKeys.has(k)) return 'library';
+    // The first item in the queue that matches by source or by title and artist.
+    const bySource = index.itemSources.get(track.id);
+    const byKey = index.itemKeys.get(k);
+    const item = bySource !== undefined && (byKey === undefined || bySource < byKey) ? get().items[bySource] : byKey !== undefined ? get().items[byKey] : undefined;
     if (!item || item.status === 'cancelled') return null;
     if (item.status === 'failed') return 'failed';
     if (item.status === 'done') return 'library';
@@ -87,6 +91,47 @@ export const useFetch = create<FetchState>((set, get) => ({
 
   async setSettings(s) { set({ settings: await api.fetch.setSettings(s) }); },
 }));
+
+/**
+ * Items that did not change keep the same object, so only the rows of songs whose
+ * progress or status changed are drawn again (the list arrives as a fresh copy each time).
+ */
+function reuseUnchanged(previous: FetchItem[], next: FetchItem[]): FetchItem[] {
+  if (!previous.length) return next;
+  const old = new Map(previous.map((i) => [i.id, i]));
+  return next.map((item) => {
+    const before = old.get(item.id);
+    if (!before) return item;
+    const keys = Object.keys(item) as (keyof FetchItem)[];
+    if (keys.length !== Object.keys(before).length) return item;
+    for (const k of keys) {
+      const a = item[k], b = before[k];
+      if (a === b) continue;
+      if (a && b && typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b)) continue;
+      return item;
+    }
+    return before;
+  });
+}
+
+/** Library and queue looked up by source and by title and artist: computed once per change, not per row. */
+interface StatusIndex { songSources: Set<string>; songKeys: Set<string>; itemSources: Map<string, number>; itemKeys: Map<string, number> }
+let indexed: { songs: Song[]; items: FetchItem[]; index: StatusIndex } | null = null;
+function statusIndex(songs: Song[], items: FetchItem[]): StatusIndex {
+  if (indexed && indexed.songs === songs && indexed.items === items) return indexed.index;
+  const index: StatusIndex = { songSources: new Set(), songKeys: new Set(), itemSources: new Map(), itemKeys: new Map() };
+  for (const s of songs) {
+    if (s.source?.id) index.songSources.add(s.source.id);
+    index.songKeys.add(key(s.title, s.artist));
+  }
+  items.forEach((i, n) => {
+    if (i.source && !index.itemSources.has(i.source)) index.itemSources.set(i.source, n);
+    const k = key(i.title, i.artist);
+    if (!index.itemKeys.has(k)) index.itemKeys.set(k, n);
+  });
+  indexed = { songs, items, index };
+  return index;
+}
 
 /** Transfers keep the original order: each song remembers its position and later downloads slot in between. */
 function insertOrdered(playlistId: string, songId: string, original: number) {

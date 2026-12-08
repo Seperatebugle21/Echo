@@ -14,6 +14,7 @@ import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Process;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -594,8 +595,21 @@ public class EchoPlugin extends Plugin {
             YoutubeDLRequest request = new YoutubeDLRequest(args.get(0));
             request.addCommands(args.subList(1, args.size()));
             JSObject r = new JSObject();
+            // yt-dlp, Python and FFmpeg start from this thread and inherit its priority:
+            // in the background they never take the processor away from the interface.
+            int priority = Process.getThreadPriority(Process.myTid());
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+            // yt-dlp prints a line many times a second; every event crosses into the web view
+            // on its main thread. Only real changes go across, at most four times a second.
+            final float[] sent = { -1f };
+            final long[] sentAt = { 0L };
             try {
                 YoutubeDLResponse response = YoutubeDL.getInstance().execute(request, id, (progress, eta, line) -> {
+                    long now = System.currentTimeMillis();
+                    boolean finished = progress >= 100f && sent[0] < 100f;
+                    if (!finished && (progress < 0f || progress == sent[0] || now - sentAt[0] < 250)) return Unit.INSTANCE;
+                    sent[0] = progress;
+                    sentAt[0] = now;
                     JSObject p = new JSObject();
                     p.put("id", id);
                     p.put("progress", progress);
@@ -614,6 +628,8 @@ public class EchoPlugin extends Plugin {
                 r.put("exitCode", 1);
                 r.put("out", "");
                 r.put("err", String.valueOf(e.getMessage()));
+            } finally {
+                Process.setThreadPriority(priority);
             }
             call.resolve(r);
         });

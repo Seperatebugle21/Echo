@@ -42,12 +42,18 @@ function persist(): void {
   store.save('fetch-queue', { items, songs: unclaimed });
 }
 
+// Progress arrives several times a second per download: it is saved and shown at most
+// four times a second, status changes right away.
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 function changed(immediate = false): void {
-  persist();
-  if (immediate) { if (notifyTimer) { clearTimeout(notifyTimer); notifyTimer = null; } listener(items.map((i) => ({ ...i }))); return; }
+  if (immediate) {
+    if (notifyTimer) { clearTimeout(notifyTimer); notifyTimer = null; }
+    persist();
+    listener(items.map((i) => ({ ...i })));
+    return;
+  }
   if (notifyTimer) return;
-  notifyTimer = setTimeout(() => { notifyTimer = null; listener(items.map((i) => ({ ...i }))); }, 200);
+  notifyTimer = setTimeout(() => { notifyTimer = null; persist(); listener(items.map((i) => ({ ...i }))); }, 250);
 }
 
 export function list(): FetchItem[] { return items; }
@@ -144,8 +150,11 @@ async function process(item: FetchItem): Promise<void> {
     const base = await uniqueFile(folder, safeFileName(`${artist} - ${title}`), '.mp3');
     const tags = { title, artist, album: item.album, date: item.year, album_artist: item.album ? artist.split(',')[0] : undefined, comment: `Echo • ${item.source}` };
     const download = ytdlp.downloadMP3(item.source, folder, fetchSettings.bitrate, tags, (f) => {
-      item.progress = f * 0.9;
-      if (f >= 1 && item.status === 'downloading') { item.status = 'converting'; changed(true); } else changed();
+      if (f >= 1 && item.status === 'downloading') { item.progress = 0.9; item.status = 'converting'; changed(true); return; }
+      const progress = Math.round(f * 90) / 100;
+      if (progress === item.progress) return;
+      item.progress = progress;
+      changed();
     }, base);
     stop = download.cancel;
     const output = await download.done;
