@@ -11,6 +11,7 @@ options:
   minimumXcodeGenVersion: 2.45.4
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
 
 settings:
@@ -74,6 +75,12 @@ targets:
         product: CLame
       - target: EchoWidget
         embed: true
+      # Echo on Apple Watch, in Echo.app/Watch.
+      - target: EchoWatch
+        embed: true
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
     postBuildScripts:
       - name: Install Python standard library
         basedOnDependencyAnalysis: false
@@ -98,6 +105,25 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Configuration/EchoWidget.entitlements
         APPLICATION_EXTENSION_API_ONLY: YES
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ECHO_WIDGET_EXTENSION"
+        SKIP_INSTALL: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  EchoWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: EchoWatch
+      - path: Echo.swiftpm/Echo/Watch/WatchLinkModels.swift
+      - path: Echo.swiftpm/Echo/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.echomusic.app.watchkitapp
+        PRODUCT_NAME: EchoWatch
+        INFOPLIST_FILE: Configuration/EchoWatch-Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"

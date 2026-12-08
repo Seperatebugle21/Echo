@@ -193,6 +193,9 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .fullScreenCover(isPresented: $showBridge) { BridgeView().environment(library) }
+            NavigationLink { WatchSettingsView() } label: {
+                SettingsRow(title: "watch_title", subtitle: "watch_settings_detail", symbol: "applewatch", color: .pink)
+            }
             NavigationLink { SettingsLyricsServicesView() } label: {
                 SettingsRow(title: "settingsview_lyrics_services", subtitle: "settingsview_lyrics_services_detail", symbol: "text.quote", color: .teal)
             }

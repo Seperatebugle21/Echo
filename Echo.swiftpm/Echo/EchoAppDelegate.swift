@@ -26,6 +26,8 @@ final class EchoAppDelegate:
         EchoDiagnostics.shared.start()
         configureSiriMediaContext()
         PythonSelfTest.runIfRequested()
+        // Echo on Apple Watch: remote for this iPhone, library and downloads.
+        WatchLinkPhone.shared.start()
 
         return true
     }

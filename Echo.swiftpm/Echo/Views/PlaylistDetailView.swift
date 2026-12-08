@@ -169,6 +169,22 @@ struct PlaylistDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                if !songs.isEmpty && !searching && WatchLinkPhone.shared.isAppInstalled {
+                    Menu {
+                        Button("watch_send", systemImage: "applewatch") { WatchLinkPhone.shared.send(playlist: currentPlaylist) }
+                        Toggle("watch_keep", isOn: Binding(
+                            get: { WatchLinkPhone.shared.keptPlaylistIDs.contains(currentPlaylist.id) },
+                            set: { keep in
+                                if keep { WatchLinkPhone.shared.keptPlaylistIDs.insert(currentPlaylist.id) }
+                                else { WatchLinkPhone.shared.keptPlaylistIDs.remove(currentPlaylist.id) }
+                            }
+                        ))
+                    } label: { Image(systemName: "applewatch") }
+                    .accessibilityLabel(Text(verbatim: "Apple Watch"))
+                    .tint(.primary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 if !songs.isEmpty && !searching {
                     Menu {
                         Picker(LocalizedStringKey("MUSIC_APP_SORT_MENU_SELECTION_HEADER_TITLE"), selection: $sortOption) {
