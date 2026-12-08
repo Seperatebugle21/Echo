@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { displacementMap, specularMap } from './displacement';
 import { useSettings } from '../../store/settings';
+import { isAndroid } from '../../lib/bridge';
 
 // Liquid Glass. A real refracting surface: the backdrop is blurred, bent along a
 // convex rim (SVG displacement map), saturated, and lit with a specular edge.
@@ -34,7 +35,9 @@ export const Glass = forwardRef<HTMLElement, GlassProps>(function Glass(
   { as = 'div', radius = 20, interactive = false, refraction = 1, blur = 4, tint, style, className = '', children, clear, onPointerMove, onPointerDown, onPointerLeave, ...rest },
   forwardedRef,
 ) {
-  const mode = useSettings((s) => s.liquidGlass);
+  const chosen = useSettings((s) => s.liquidGlass);
+  // Phones get frosted glass: the same look without the refraction filters.
+  const mode = isAndroid ? 'frosted' : chosen;
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const filterId = `lg-${id}`;
   const ref = useRef<HTMLElement | null>(null);

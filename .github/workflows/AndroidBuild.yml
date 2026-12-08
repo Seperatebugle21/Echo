@@ -1,0 +1,73 @@
+name: Android build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Android/**'
+      - 'Windows/src/**'
+      - 'Windows/electron/**'
+      - 'Windows/shared/**'
+      - '.github/workflows/AndroidBuild.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            Windows/package-lock.json
+            Android/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix Windows --ignore-scripts
+          npm ci --prefix Android
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Type check
+        working-directory: Android
+        run: npm run typecheck
+
+      - name: Build interface and sync Capacitor
+        working-directory: Android
+        run: npm run build
+
+      - name: Build APK
+        working-directory: Android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          mkdir -p ../release
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../release/Echo-Android-arm64.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk ../release/Echo-Android-arm32.apk
+          ls -la ../release
+        env:
+          ECHO_VERSION_CODE: ${{ github.run_number }}
+
+      - name: Upload APK (Samsung and other 64-bit phones)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Echo-Android
+          path: Android/release/Echo-Android-arm64.apk
+          if-no-files-found: error
+
+      - name: Upload APK (older 32-bit phones)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Echo-Android-32bit
+          path: Android/release/Echo-Android-arm32.apk
+          if-no-files-found: error

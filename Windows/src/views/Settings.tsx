@@ -8,7 +8,7 @@ import { Page } from '../components/Page';
 import { Icon } from '../components/Icon';
 import { Cell, Group, Segmented, Slider, Spinner, Toggle } from '../components/controls';
 import { Glass } from '../components/glass/Glass';
-import { api, on, type LinkStatus } from '../lib/bridge';
+import { api, isAndroid, on, type LinkStatus } from '../lib/bridge';
 import { paletteBackground, useSystemDark } from '../lib/theme';
 import { dateString, relativeDate } from '../lib/format';
 
@@ -72,7 +72,7 @@ function SettingsList() {
           <Cell icon="slider.horizontal.3" color="#ff9f0a" title={t('ai_settings')} chevron onClick={() => go('ai')} />
         </Group>
         <Group title={t('settingsview_connections')}>
-          <Cell icon="laptopcomputer.and.iphone" color="#0a84ff" title={t('win_link_title')} subtitle={t('win_link_subtitle')} chevron onClick={() => go('link')} />
+          {!isAndroid && <Cell icon="laptopcomputer.and.iphone" color="#0a84ff" title={t('win_link_title')} subtitle={t('win_link_subtitle')} chevron onClick={() => go('link')} />}
           <Cell icon="text.quote" color="#30b0c7" title={t('settingsview_lyrics_services')} subtitle={t('settingsview_lyrics_services_detail')} chevron onClick={() => go('lyrics')} />
           <Cell icon="externaldrive" color="#5e5ce6" title={t('settings_backup_title')} subtitle={t('settings_backup_detail')} chevron onClick={() => go('backup')} />
           <Cell icon="folder" color="#64d2ff" title={t('win_storage')} subtitle={info?.musicFolder} chevron onClick={() => go('storage')} />
@@ -82,7 +82,7 @@ function SettingsList() {
           <Cell icon="music.note.list" color="#af52de" title={t('tab_playlists')} value={lib.playlists.length.toLocaleString()} />
         </Group>
         <Group title={t('settings_section_about')}>
-          <Cell icon="info.circle.fill" color="#8e8e93" title={t('settings_version')} value={info ? `${info.version} · Windows` : '—'} />
+          <Cell icon="info.circle.fill" color="#8e8e93" title={t('settings_version')} value={info ? `${info.version} · ${isAndroid ? 'Android' : 'Windows'}` : '—'} />
           <Cell icon="hammer" color="#8e8e93" title={t('settingsview_developer_settings')} chevron onClick={() => go('developer')} />
           <div className="cell caption secondary">{t('win_made_with')}</div>
         </Group>
@@ -152,6 +152,7 @@ function AudioSettings() {
       <Group title={t('audio_output_mode')} footer={s.mono ? t('audio_mono_explanation') : t('audio_stereo_explanation')}>
         <div className="cell"><Segmented style={{ flex: 1 }} value={s.mono} onChange={(v) => s.set({ mono: v })} options={[{ value: false, label: t('audio_stereo') }, { value: true, label: t('audio_mono') }]} /></div>
       </Group>
+      {!isAndroid && (
       <Group title={t('win_output_device')} footer={t('win_output_device_detail')}>
         <Cell icon="hifispeaker" color="#0a84ff" title={t('win_output_device')}>
           <select className="field" style={{ width: 240, height: 34 }} value={s.outputDevice} onChange={(e) => s.set({ outputDevice: e.target.value })}>
@@ -160,6 +161,7 @@ function AudioSettings() {
           </select>
         </Cell>
       </Group>
+      )}
       <Group footer={t('win_autoplay_detail')}>
         <Cell icon="sparkles" color="#30d158" title={t('queue_auto_next')}><Toggle on={s.autoplay} onChange={(v) => s.set({ autoplay: v })} /></Cell>
       </Group>
@@ -263,8 +265,8 @@ function CustomizationSettings() {
         <Cell icon="photo" color="#ff9f0a" title={t('appearance_full_cover')} subtitle={t('appearance_full_cover_detail')}><Toggle on={s.fullCover} onChange={(v) => s.set({ fullCover: v })} /></Cell>
         <Cell icon="square.stack.fill" color="#64d2ff" title={t('win_show_covers')}><Toggle on={s.showCovers} onChange={(v) => s.set({ showCovers: v })} /></Cell>
       </Group>
-      <Group title="Liquid Glass" footer={t('win_glass_detail')}>
-        <div className="cell"><Segmented style={{ flex: 1 }} value={s.liquidGlass} onChange={(v) => s.set({ liquidGlass: v })} options={[{ value: 'refraction', label: t('win_glass_refraction') }, { value: 'frosted', label: t('win_glass_frosted') }]} /></div>
+      <Group title={isAndroid ? undefined : 'Liquid Glass'} footer={isAndroid ? undefined : t('win_glass_detail')}>
+        {!isAndroid && <div className="cell"><Segmented style={{ flex: 1 }} value={s.liquidGlass} onChange={(v) => s.set({ liquidGlass: v })} options={[{ value: 'refraction', label: t('win_glass_refraction') }, { value: 'frosted', label: t('win_glass_frosted') }]} /></div>}
         <Cell icon="wand.and.stars" color="#8e8e93" title={t('win_reduce_motion')}><Toggle on={s.reduceMotion} onChange={(v) => s.set({ reduceMotion: v })} /></Cell>
       </Group>
       <p className="caption secondary" style={{ padding: '0 16px' }}>{t('customization_saved_detail')}</p>
@@ -558,8 +560,8 @@ function DeveloperSettings() {
       </Group>
       <Group title={t('developer_diagnostics_section')} footer={t('win_diagnostics_detail')}>
         <Cell icon="doc.on.doc" color="#8e8e93" title={t('developer_diagnostics_log')} chevron onClick={async () => setLog(await api.app.readLog())} />
-        <Cell icon="folder" color="#8e8e93" title={t('win_open_data_folder')} chevron onClick={() => void api.app.openPath('data')} />
-        <Cell icon="folder" color="#8e8e93" title={t('win_open_logs')} chevron onClick={() => void api.app.openPath('logs')} />
+        {!isAndroid && <Cell icon="folder" color="#8e8e93" title={t('win_open_data_folder')} chevron onClick={() => void api.app.openPath('data')} />}
+        {!isAndroid && <Cell icon="folder" color="#8e8e93" title={t('win_open_logs')} chevron onClick={() => void api.app.openPath('logs')} />}
       </Group>
       {log != null && <pre className="log-view">{log || '—'}</pre>}
     </Sub>
@@ -574,12 +576,12 @@ function StorageSettings() {
     <Sub title={t('win_storage')}>
       <Group title={t('win_music_folder')} footer={t('win_music_folder_detail')}>
         <Cell icon="folder" color="#64d2ff" title={info?.musicFolder ?? '…'} />
-        <Cell icon="folder.open" color="#0a84ff" title={t('win_choose_folder')} chevron onClick={async () => { const f = await api.app.chooseFolder(); if (f) s.set({ musicFolder: f }); }} />
-        <Cell icon="arrow.up.right" color="#8e8e93" title={t('win_open_folder')} chevron onClick={() => void api.app.openPath('music')} />
+        {!isAndroid && <Cell icon="folder.open" color="#0a84ff" title={t('win_choose_folder')} chevron onClick={async () => { const f = await api.app.chooseFolder(); if (f) s.set({ musicFolder: f }); }} />}
+        {!isAndroid && <Cell icon="arrow.up.right" color="#8e8e93" title={t('win_open_folder')} chevron onClick={() => void api.app.openPath('music')} />}
       </Group>
-      <Group footer={t('win_copy_imports_detail')}>
+      {!isAndroid && <Group footer={t('win_copy_imports_detail')}>
         <Cell icon="doc.on.doc" color="#30d158" title={t('win_copy_imports')}><Toggle on={s.copyImports} onChange={(v) => s.set({ copyImports: v })} /></Cell>
-      </Group>
+      </Group>}
       <Group title={t('podcasts_title')}>
         <Cell icon="globe" color="#bf5af2" title={t('win_podcast_country')}>
           <select className="field" style={{ width: 120, height: 34 }} value={s.podcastCountry} onChange={(e) => s.set({ podcastCountry: e.target.value })}>

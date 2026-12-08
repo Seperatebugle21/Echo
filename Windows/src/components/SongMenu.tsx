@@ -4,7 +4,7 @@ import { Artwork } from './Artwork';
 import { usePlayer } from '../store/player';
 import { albumKey, fold, songArtists, useLibrary } from '../store/library';
 import { confirm, toast, useUI } from '../store/ui';
-import { api } from '../lib/bridge';
+import { api, isAndroid } from '../lib/bridge';
 import { t } from '../i18n';
 
 interface Options { context?: Song[]; playlistId?: string; playlistIndex?: number; minimize?: boolean; queueIndex?: number }
@@ -32,8 +32,8 @@ export function songMenuItems(song: Song, options: Options = {}): MenuItem[] {
     items.push({ label: t('win_go_to_artist'), icon: 'person.fill', action: () => { ui.closeNowPlaying(); ui.closeAllSheets(); ui.push({ name: 'artist', id: fold(songArtists(song)[0] ?? song.artist) }); } });
     items.push(
       { label: t('action_edit_info'), icon: 'pencil', action: () => ui.openSheet({ kind: 'editSong', song }) },
-      { label: t('win_show_in_explorer'), icon: 'folder', action: () => void api.library.reveal(song.file) },
     );
+    if (!isAndroid) items.push({ label: t('win_show_in_explorer'), icon: 'folder', action: () => void api.library.reveal(song.file) });
   }
   if (options.playlistId != null && options.playlistIndex != null) {
     items.push({ separator: true, label: '' }, { label: t('win_remove_from_playlist'), icon: 'minus.circle.fill', destructive: true, action: () => lib.removeFromPlaylist(options.playlistId!, options.playlistIndex!) });

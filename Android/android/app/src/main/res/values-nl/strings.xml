@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="channel_playback">Afspelen</string>
+    <string name="channel_general">Downloads en podcasts</string>
+    <string name="action_play">Afspelen</string>
+    <string name="action_pause">Pauzeren</string>
+    <string name="action_next">Volgende</string>
+    <string name="action_previous">Vorige</string>
+</resources>

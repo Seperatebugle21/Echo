@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { FetchItem, FetchSettings, OnlineTrack, Song, TrackCollection } from '../../shared/types';
-import { api, on } from '../lib/bridge';
+import { api, on, remoteURL } from '../lib/bridge';
 import { fold, useLibrary } from './library';
 import { toast } from './ui';
 import { t } from '../i18n';
@@ -105,7 +105,7 @@ export async function transferCollection(collection: TrackCollection, name?: str
   const playlist = lib.createPlaylist({ name: name ?? collection.title, description: collection.artist });
   if (collection.artwork) {
     try {
-      const data = await (await fetch('echo://remote/?u=' + encodeURIComponent(collection.artwork))).arrayBuffer();
+      const data = await (await fetch(remoteURL(collection.artwork))).arrayBuffer();
       const file = await api.library.saveCover(`${playlist.id}.jpg`, Array.from(new Uint8Array(data)));
       lib.updatePlaylist(playlist.id, { cover: { kind: 'custom', name: file } });
     } catch { /* keep the collage */ }

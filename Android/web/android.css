@@ -1,0 +1,56 @@
+/* Echo for Android: the iOS layout on a phone. System bars come from the app (see system.ts). */
+
+html.android {
+  --safe-top: 32px;
+  --safe-bottom: 16px;
+  --safe-left: 0px;
+  --safe-right: 0px;
+  --page-pad: 20px;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+html.android body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+html.android input, html.android textarea, html.android [contenteditable] { user-select: text; -webkit-user-select: text; }
+
+/* No window title bar on a phone. */
+html.android .titlebar { display: none; }
+
+/* Tab bar, mini player and sheets sit above the gesture bar. */
+html.android .tabbar-wrap { bottom: calc(var(--safe-bottom) + 8px); padding: 0 12px; }
+html.android .mini-wrap { bottom: calc(var(--safe-bottom) + 8px + var(--tabbar-h) + 8px); padding: 0 12px; }
+html.android .tabbar { max-width: 100%; }
+html.android .page { padding-bottom: calc(var(--tabbar-h) + 110px + var(--safe-bottom)); }
+html.android .sheet { padding-bottom: var(--safe-bottom); height: calc(100% - var(--safe-top) - 12px); }
+html.android .np-content { padding-bottom: var(--safe-bottom); }
+html.android .toasts { top: calc(var(--safe-top) + 8px); }
+html.android.keyboard-open .tabbar-wrap, html.android.keyboard-open .mini-wrap { display: none; }
+
+@media (max-width: 430px) {
+  html.android .tab-item { min-width: 0; flex: 1; padding: 0 4px; }
+  html.android .tabbar { width: 100%; }
+  html.android .tabbar-items { width: 100%; }
+}
+
+/* Touch: hover effects stay off after a tap; controls that only appeared on hover are always there. */
+@media (hover: none) {
+  html.android .song-row .row-actions { opacity: 1; }
+  html.android .queue-remove, html.android .queue-grip { opacity: 1; }
+  html.android .rail-wrap .rail-arrow { display: none; }
+  html.android .song-row:hover, html.android button.cell:hover, html.android .cell.link:hover,
+  html.android .icon-btn:hover, html.android .mini-btn:hover, html.android .queue-row:hover,
+  html.android .np-icon:hover, html.android .np-play:hover, html.android .np-skip:hover, html.android .np-action:hover:not(.active) { background: transparent; }
+  html.android .btn:hover { filter: none; }
+  html.android .song-row:active, html.android button.cell:active, html.android .cell.link:active, html.android .queue-row:active { background: var(--fill-2); }
+  html.android .tile:hover .tile-play, html.android .grid-tile:hover .tile-play { opacity: 0; transform: scale(0.7); }
+  html.android .glass-interactive:hover > .glass-glow { opacity: 0; }
+  html.android ::-webkit-scrollbar { width: 0; height: 0; }
+}
+
+/* Narrow phones: rows with a text field or a segmented control get the room they need. */
+html.android .cell > input.field { min-width: 0; flex: 1; }
+@media (max-width: 520px) {
+  html.android .cell:has(> .segmented) { flex-wrap: wrap; }
+  html.android .cell > .segmented { flex: 1 1 100%; margin-bottom: 4px; }
+  html.android .cell > .segmented > button { padding: 0 6px; }
+  html.android .fetch-grid .cell > .btn-small { padding-left: 10px; padding-right: 10px; }
+}

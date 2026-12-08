@@ -10,6 +10,10 @@ This README describes the **Widget** branch. Echo requires **iOS or iPadOS 26.0 
 
 A Windows 11 version of Echo with the same design (Liquid Glass, Now Playing, Home, Library, Fetch with yt-dlp, Podcasts and Settings) lives in [`Windows/`](Windows/README.md). The [Windows build workflow](https://github.com/Seperatebugle21/Echo/actions/workflows/WindowsBuild.yml) produces an installer and a portable `.exe`.
 
+## Echo for Android
+
+An Android version (APK for Samsung Galaxy and other Android phones) with the iOS design lives in [`Android/`](Android/README.md). The [Android build workflow](https://github.com/Seperatebugle21/Echo/actions/workflows/AndroidBuild.yml) produces the APK.
+
 ## Features
 
 ### Personalized Home

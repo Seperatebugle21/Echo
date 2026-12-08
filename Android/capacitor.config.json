@@ -1,0 +1,14 @@
+{
+  "appId": "com.echomusic.android",
+  "appName": "Echo",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#1c1f24",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  }
+}

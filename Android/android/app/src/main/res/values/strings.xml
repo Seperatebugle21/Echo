@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Echo</string>
+    <string name="title_activity_main">Echo</string>
+    <string name="package_name">com.echomusic.android</string>
+    <string name="custom_url_scheme">com.echomusic.android</string>
+    <string name="channel_playback">Playback</string>
+    <string name="channel_general">Downloads and podcasts</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_next">Next</string>
+    <string name="action_previous">Previous</string>
+</resources>

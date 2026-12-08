@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, ProgressRing, SearchField, Segmented, Spinner } from '../components/controls';
 import { Rail } from '../components/Cards';
 import { CollectionPage } from '../components/CollectionPage';
-import { api } from '../lib/bridge';
+import { api, isAndroid } from '../lib/bridge';
 import { time, relativeDate } from '../lib/format';
 
 const errorText = (e: unknown) => {
@@ -324,7 +324,7 @@ export function FetchView() {
               <ToggleInline on={settings.artwork} onChange={(v) => void useFetch.getState().setSettings({ artwork: v })} />
             </Cell>
             <Cell icon="arrow.up.arrow.down" color="#ff9f0a" title={t('win_parallel_downloads')}>
-              <Segmented value={settings.concurrency} onChange={(v) => void useFetch.getState().setSettings({ concurrency: v })} options={[1, 2, 4, 6, 8, 12].map((n) => ({ value: n, label: String(n) }))} />
+              <Segmented value={settings.concurrency} onChange={(v) => void useFetch.getState().setSettings({ concurrency: v })} options={(isAndroid ? [1, 2, 3, 4, 6] : [1, 2, 4, 6, 8, 12]).map((n) => ({ value: n, label: String(n) }))} />
             </Cell>
           </Group>
 

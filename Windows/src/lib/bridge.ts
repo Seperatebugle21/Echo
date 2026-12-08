@@ -8,6 +8,8 @@ interface Bridge {
   invoke<T>(channel: string, ...args: unknown[]): Promise<T>;
   on(channel: string, fn: (...args: any[]) => void): () => void;
   pathForFile(file: File): string;
+  /** Base of the media URLs when they are not echo:// (Android: https://localhost/_echo/). */
+  media?: string;
 }
 
 declare global { interface Window { echo?: Bridge } }
@@ -49,6 +51,8 @@ const fallback: Bridge = {
 const bridge: Bridge = window.echo ?? fallback;
 export const isElectron = !!window.echo;
 export const platform = bridge.platform;
+export const isAndroid = platform === 'android';
+const media = bridge.media ?? 'echo://';
 export const on = bridge.on;
 export const pathForFile = bridge.pathForFile;
 const invoke = bridge.invoke;
@@ -136,14 +140,14 @@ export const api = {
   },
 };
 
-// MARK: URLs served by the echo:// protocol
+// MARK: URLs served by the echo:// protocol (on Android by the app's media server)
 
 export function fileURL(file: string): string {
-  return 'echo://file/' + encodeURIComponent(file);
+  return media + 'file/' + encodeURIComponent(file);
 }
 export function artURL(id: string, revision: number | undefined, size: 'small' | 'large' = 'small'): string | undefined {
   if (!revision) return undefined;
-  return `echo://art/${id}/${size}?r=${revision}`;
+  return `${media}art/${id}/${size}?r=${revision}`;
 }
-export function coverURL(name: string): string { return 'echo://cover/' + encodeURIComponent(name); }
-export function remoteURL(url: string): string { return 'echo://remote/?u=' + encodeURIComponent(url); }
+export function coverURL(name: string): string { return media + 'cover/' + encodeURIComponent(name); }
+export function remoteURL(url: string): string { return media + 'remote/?u=' + encodeURIComponent(url); }
