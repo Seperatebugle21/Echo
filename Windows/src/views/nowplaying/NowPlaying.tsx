@@ -4,7 +4,7 @@ import { usePlayer, usePlaybackTime } from '../../store/player';
 import { fold, songArtists, useLibrary } from '../../store/library';
 import { useSettings } from '../../store/settings';
 import { useUI } from '../../store/ui';
-import { api, artURL } from '../../lib/bridge';
+import { api, artURL, isAndroid } from '../../lib/bridge';
 import { time } from '../../lib/format';
 import { t, useLanguage } from '../../i18n';
 import { Icon } from '../../components/Icon';
@@ -32,16 +32,83 @@ export function LivingBackdrop({ src, animated = true }: { src?: string; animate
     <div className={`backdrop ${animated ? 'animated' : ''}`} aria-hidden>
       {layers.map((layer, i) => (
         <div key={layer.key} className="backdrop-set" style={{ animation: i === layers.length - 1 && layers.length > 1 ? 'fade-in 1.1s ease both' : undefined }}>
-          {layer.src ? (
+          {layer.src ? (isAndroid ? <SoftLayers src={layer.src} /> : (
             <>
               <img src={layer.src} className="drift d1" alt="" />
               <img src={layer.src} className="drift d2" alt="" />
               <img src={layer.src} className="drift d3" alt="" />
             </>
-          ) : <div className="backdrop-empty" />}
+          )) : <div className="backdrop-empty" />}
         </div>
       ))}
       <div className="backdrop-dim" />
+    </div>
+  );
+}
+
+// MARK: Android: the blur drawn once
+//
+// A phone redrawing three screen-sized covers blurred by 60–80 px on every frame of
+// their drift is what made Now Playing heavy. On Android each layer is blurred once into a
+// small image at the same strength (relative to its size), which then only turns and drifts.
+
+const softLooks = [
+  { size: 1.4, filter: (r: number) => `blur(${70 * r}px) saturate(1.5)` },
+  { size: 1.1, filter: (r: number) => `blur(${80 * r}px) saturate(1.7)` },
+  { size: 0.9, filter: (r: number) => `blur(${60 * r}px) saturate(1.3) brightness(0.9)` },
+];
+const softCache = new Map<string, Promise<string[] | null>>();
+
+function softLayers(src: string): Promise<string[] | null> {
+  const hit = softCache.get(src);
+  if (hit) return hit;
+  const made = (async () => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) return null;
+    const vmax = Math.max(window.innerWidth, window.innerHeight);
+    const urls: string[] = [];
+    for (const look of softLooks) {
+      const pixels = 192;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = pixels;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.filter = look.filter(pixels / (look.size * vmax));
+      ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, pixels, pixels);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+      if (!blob) return null;
+      urls.push(URL.createObjectURL(blob));
+    }
+    return urls;
+  })().catch(() => null);
+  softCache.set(src, made);
+  // Keeps the last few covers; older images are let go.
+  if (softCache.size > 6) {
+    const [oldest, urls] = softCache.entries().next().value!;
+    softCache.delete(oldest);
+    void urls.then((list) => list?.forEach((u) => URL.revokeObjectURL(u)));
+  }
+  return made;
+}
+
+function SoftLayers({ src }: { src: string }) {
+  const [result, setResult] = useState<{ src: string; urls: string[] | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void softLayers(src).then((urls) => { if (alive) setResult({ src, urls }); });
+    return () => { alive = false; };
+  }, [src]);
+  if (result?.src !== src) return null;
+  // A cover that cannot be drawn into a canvas (another site's image) keeps the live blur.
+  if (!result.urls) return <><img src={src} className="drift d1" alt="" /><img src={src} className="drift d2" alt="" /><img src={src} className="drift d3" alt="" /></>;
+  return (
+    <div className="backdrop-set" style={{ animation: 'fade-in 0.5s ease both' }}>
+      <img src={result.urls[0]} className="drift d1 soft" alt="" />
+      <img src={result.urls[1]} className="drift d2 soft" alt="" />
+      <img src={result.urls[2]} className="drift d3 soft" alt="" />
     </div>
   );
 }

@@ -132,6 +132,14 @@ actor ExtensionHost {
     func runtime(for installed: InstalledExtension) throws -> ExtensionRuntime {
         if let runtime = runtimes[installed.id], !runtime.isStalled { return runtime }
         if let stalled = runtimes.removeValue(forKey: installed.id) { keepLog(of: stalled) }
+        let runtime = try makeRuntime(for: installed)
+        for line in logs[installed.id] ?? [] { runtime.record(line.level, line.message) }
+        logs[installed.id] = nil
+        runtimes[installed.id] = runtime
+        return runtime
+    }
+
+    private func makeRuntime(for installed: InstalledExtension) throws -> ExtensionRuntime {
         guard let script = try? String(contentsOf: ExtensionFiles.script(for: installed.id), encoding: .utf8) else {
             throw ExtensionRuntime.RuntimeError.loadFailed(String(localized: "extensions_error_files_missing"))
         }
@@ -140,10 +148,63 @@ actor ExtensionHost {
             allowsFiles: installed.compatibility.features.contains(.audio),
             extraHosts: ExtensionSettings.grantedHosts(for: installed), configuration: configuration)
         runtime.hideInLog(ExtensionSettings.secretValues(for: installed))
-        for line in logs[installed.id] ?? [] { runtime.record(line.level, line.message) }
-        logs[installed.id] = nil
-        runtimes[installed.id] = runtime
         return runtime
+    }
+
+    // MARK: Downloading side by side
+    //
+    // A context runs one call at a time (JavaScriptCore is single-threaded and the
+    // extension's requests wait inside the call), so songs from one source used to
+    // download one after another. Downloads now spread over a few contexts of the
+    // same extension, each with its own settings and the same permissions.
+
+    /// Contexts per extension that download at the same time, the main one included.
+    static var downloadContexts: Int { min(3, FetchManager.parallelDownloads) }
+
+    private var downloadWorkers: [String: [ExtensionRuntime]] = [:]
+    private var leases: [ObjectIdentifier: Int] = [:]
+    private var startingWorkers: [String: Int] = [:]
+
+    /// The least busy context for a download, starting another one while all are busy.
+    private func leaseDownloadRuntime(_ installed: InstalledExtension) async throws -> ExtensionRuntime {
+        let main = try await started(installed)
+        var workers = (downloadWorkers[installed.id] ?? []).filter { !$0.isStalled }
+        downloadWorkers[installed.id] = workers
+        var chosen = ([main] + workers).min { load($0) < load($1) } ?? main
+        if load(chosen) > 0, workers.count + (startingWorkers[installed.id] ?? 0) + 1 < Self.downloadContexts {
+            // Counted right away, so calls arriving meanwhile do not each start one.
+            startingWorkers[installed.id, default: 0] += 1
+            defer { startingWorkers[installed.id, default: 1] -= 1 }
+            do {
+                let worker = try makeRuntime(for: installed)
+                worker.forwardLog(to: main)
+                if worker.has("initialize") {
+                    let answer = try await worker.call("initialize", [ExtensionSettings.configuration(for: installed)])
+                    if let failure = ExtensionResults.failure(in: answer) { worker.record("warn", "initialize: \(failure)") }
+                }
+                workers = downloadWorkers[installed.id] ?? []
+                // Not kept when the extension was stopped meanwhile (settings changed, updated).
+                if runtimes[installed.id] === main, workers.count + 1 < Self.downloadContexts {
+                    downloadWorkers[installed.id] = workers + [worker]
+                    chosen = worker
+                }
+            } catch {
+                // Downloads go on in the contexts that are running.
+                main.record("warn", "Could not start another context for downloads: \(error.localizedDescription)")
+            }
+        }
+        leases[ObjectIdentifier(chosen), default: 0] += 1
+        return chosen
+    }
+
+    private func load(_ runtime: ExtensionRuntime) -> Int {
+        leases[ObjectIdentifier(runtime)] ?? 0
+    }
+
+    private func release(_ runtime: ExtensionRuntime) {
+        let key = ObjectIdentifier(runtime)
+        let count = (leases[key] ?? 1) - 1
+        leases[key] = count > 0 ? count : nil
     }
 
     private func started(_ installed: InstalledExtension) async throws -> ExtensionRuntime {
@@ -168,6 +229,9 @@ actor ExtensionHost {
 
     /// Stops the context, after settings changed or before an update or removal.
     func stop(_ id: String) async {
+        for worker in downloadWorkers.removeValue(forKey: id) ?? [] where worker.has("cleanup") && !worker.isStalled {
+            _ = try? await worker.call("cleanup", [], timeout: 5)
+        }
         guard let runtime = runtimes.removeValue(forKey: id) else { return }
         if runtime.has("cleanup"), !runtime.isStalled { _ = try? await runtime.call("cleanup", [], timeout: 5) }
         keepLog(of: runtime)
@@ -274,7 +338,8 @@ actor ExtensionHost {
         let support = ExtensionDownloadPolicy.current(installed.compatibility.download, for: installed)
         guard case .direct(let permission) = support else { throw ExtensionDownloadError.unavailable(support) }
 
-        let runtime = try await started(installed)
+        let runtime = try await leaseDownloadRuntime(installed)
+        defer { release(runtime) }
         let quality = ExtensionSettings.quality(for: installed) ?? ""
         var prepared = preparedContext ?? [:]
         if prepared["raw_track"] == nil, let raw = preparedContext,

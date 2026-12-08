@@ -54,6 +54,7 @@
 .backdrop .drift { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; object-fit: cover; filter: blur(70px) saturate(1.5); transform: translate(-50%, -50%); opacity: 0.9; }
 .backdrop .d2 { width: 110vmax; height: 110vmax; opacity: 0.65; mix-blend-mode: screen; filter: blur(80px) saturate(1.7); }
 .backdrop .d3 { width: 90vmax; height: 90vmax; opacity: 0.5; filter: blur(60px) saturate(1.3) brightness(0.9); }
+.backdrop .drift.soft { filter: none; }
 .backdrop.animated .d1 { animation: drift1 48s linear infinite; }
 .backdrop.animated .d2 { animation: drift2 37s linear infinite; }
 .backdrop.animated .d3 { animation: drift3 61s linear infinite; }

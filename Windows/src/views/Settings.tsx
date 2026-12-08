@@ -265,8 +265,10 @@ function CustomizationSettings() {
         <Cell icon="photo" color="#ff9f0a" title={t('appearance_full_cover')} subtitle={t('appearance_full_cover_detail')}><Toggle on={s.fullCover} onChange={(v) => s.set({ fullCover: v })} /></Cell>
         <Cell icon="square.stack.fill" color="#64d2ff" title={t('win_show_covers')}><Toggle on={s.showCovers} onChange={(v) => s.set({ showCovers: v })} /></Cell>
       </Group>
-      <Group title={isAndroid ? undefined : 'Liquid Glass'} footer={isAndroid ? undefined : t('win_glass_detail')}>
-        {!isAndroid && <div className="cell"><Segmented style={{ flex: 1 }} value={s.liquidGlass} onChange={(v) => s.set({ liquidGlass: v })} options={[{ value: 'refraction', label: t('win_glass_refraction') }, { value: 'frosted', label: t('win_glass_frosted') }]} /></div>}
+      <Group title={isAndroid ? undefined : 'Liquid Glass'} footer={t('win_glass_detail')}>
+        {isAndroid
+          ? <Cell icon="sparkles" color="#5e5ce6" title="Liquid Glass"><Toggle on={s.liquidGlass === 'refraction'} onChange={(v) => s.set({ liquidGlass: v ? 'refraction' : 'frosted' })} /></Cell>
+          : <div className="cell"><Segmented style={{ flex: 1 }} value={s.liquidGlass} onChange={(v) => s.set({ liquidGlass: v })} options={[{ value: 'refraction', label: t('win_glass_refraction') }, { value: 'frosted', label: t('win_glass_frosted') }]} /></div>}
         <Cell icon="wand.and.stars" color="#8e8e93" title={t('win_reduce_motion')}><Toggle on={s.reduceMotion} onChange={(v) => s.set({ reduceMotion: v })} /></Cell>
       </Group>
       <p className="caption secondary" style={{ padding: '0 16px' }}>{t('customization_saved_detail')}</p>

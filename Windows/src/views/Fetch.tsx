@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { CatalogResults, FetchItem, OnlineAlbum, OnlineArtist, OnlineTrack, ToolStatus, TrackCollection, ArtistPage } from '../../shared/types';
 import { t, useLanguage } from '../i18n';
 import { useFetch, etaText, transferCollection } from '../store/fetch';
@@ -22,9 +22,9 @@ const errorText = (e: unknown) => {
 };
 
 export function TrackStatusButton({ track }: { track: OnlineTrack }) {
+  // Only the status string is watched: the row is drawn again when it changes, not on every progress tick.
+  useLibrary((l) => l.songs);
   const status = useFetch((f) => f.status(track));
-  const items = useFetch((f) => f.items);
-  void items;
   if (status === 'library') return <span className="status-chip ok" title={t('catalog_downloaded')}><Icon name="checkmark.circle.fill" size={20} /></span>;
   if (status === 'queued') return <span className="status-chip" title={t('catalog_queued')}><Spinner size={18} /></span>;
   return (
@@ -208,7 +208,8 @@ function FetchArtwork({ item }: { item: FetchItem }) {
   return song?.artwork ? <Artwork song={song} size={48} radius={8} /> : <Artwork url={item.artwork} size={48} radius={8} />;
 }
 
-export function FetchItemRow({ item }: { item: FetchItem }) {
+export const FetchItemRow = memo(function FetchItemRow({ item }: { item: FetchItem }) {
+  useLanguage();
   const active = ['queued', 'resolving', 'downloading', 'converting'].includes(item.status);
   return (
     <div className="song-row" style={{ height: 64 }} onDoubleClick={() => { const song = item.songId && useLibrary.getState().byId.get(item.songId); if (song) usePlayer.getState().playSong(song); }}>
@@ -223,7 +224,7 @@ export function FetchItemRow({ item }: { item: FetchItem }) {
       {active && <button className="icon-btn" aria-label={t('action_cancel')} title={t('action_cancel')} onClick={() => void api.fetch.cancel(item.id)}><Icon name="xmark" size={18} /></button>}
     </div>
   );
-}
+});
 
 export function FetchQueueView() {
   useLanguage();
@@ -259,9 +260,9 @@ export function FetchView() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [provider, setProvider] = useState<'ytm' | 'yt'>('ytm');
   const [tools, setTools] = useState<ToolStatus | null>(null);
-  const items = useFetch((f) => f.items);
   const settings = useFetch((f) => f.settings);
-  const active = items.filter((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
+  // The download list is watched by its own parts below, so progress does not redraw search results.
+  const hasDone = useFetch((f) => f.items.some((i) => i.status === 'done'));
   const ui = useUI.getState();
 
   useEffect(() => { void api.tools.status().then(setTools).catch(() => {}); }, []);
@@ -309,12 +310,7 @@ export function FetchView() {
             </div>
           </Group>
 
-          <Group title={t('fetchview_downloads')}>
-            <Cell icon="arrow.down.circle.fill" color="#0a84ff" title={t('fetchview_downloads')} chevron onClick={() => ui.push({ name: 'fetchQueue' })}
-              subtitle={active.length ? `${t('fetchview_active_downloads', active.length)}${etaText(items) ? ' · ' + etaText(items) : ''}` : t('fetchview_view_all_downloads')}
-              value={active.length ? <span className="badge">{active.length}</span> : items.length || undefined} />
-            {active.slice(0, 3).map((i) => <FetchItemRow key={i.id} item={i} />)}
-          </Group>
+          <FetchDownloadsGroup />
 
           <Group title={t('fetchview_output')} footer={t('fetchview_output_footer')}>
             <Cell icon="waveform" color="#ff375f" title={t('fetchview_audio_quality')}>
@@ -350,20 +346,39 @@ export function FetchView() {
               <span className="secondary subhead" style={{ maxWidth: 360 }}>{t('catalog_search_hint')}</span>
             </div>
           )}
-          {!results && items.filter((i) => i.status === 'done').length > 0 && (
-            <section style={{ marginTop: 22, marginLeft: 'calc(var(--page-pad) * -1)', marginRight: 'calc(var(--page-pad) * -1)' }}>
-              <h3 className="title3 page-pad" style={{ marginBottom: 6 }}>{t('fetchview_recent')}</h3>
-              {items.filter((i) => i.status === 'done').slice(-6).reverse().map((i) => (
-                <div key={i.id} className="song-row" onClick={() => { const song = i.songId && useLibrary.getState().byId.get(i.songId); if (song) usePlayer.getState().playSong(song); }}>
-                  <FetchArtwork item={i} />
-                  <div className="col grow"><span className="song-title truncate">{i.title}</span><span className="song-sub truncate">{i.artist} · {relativeDate(i.finishedAt ?? i.createdAt)}</span></div>
-                </div>
-              ))}
-            </section>
-          )}
+          {!results && hasDone && <FetchRecent />}
         </div>
       </div>
     </Page>
+  );
+}
+
+function FetchDownloadsGroup() {
+  const items = useFetch((f) => f.items);
+  const active = items.filter((i) => ['queued', 'resolving', 'downloading', 'converting'].includes(i.status));
+  const eta = etaText(items);
+  return (
+    <Group title={t('fetchview_downloads')}>
+      <Cell icon="arrow.down.circle.fill" color="#0a84ff" title={t('fetchview_downloads')} chevron onClick={() => useUI.getState().push({ name: 'fetchQueue' })}
+        subtitle={active.length ? `${t('fetchview_active_downloads', active.length)}${eta ? ' · ' + eta : ''}` : t('fetchview_view_all_downloads')}
+        value={active.length ? <span className="badge">{active.length}</span> : items.length || undefined} />
+      {active.slice(0, 3).map((i) => <FetchItemRow key={i.id} item={i} />)}
+    </Group>
+  );
+}
+
+function FetchRecent() {
+  const items = useFetch((f) => f.items);
+  return (
+    <section style={{ marginTop: 22, marginLeft: 'calc(var(--page-pad) * -1)', marginRight: 'calc(var(--page-pad) * -1)' }}>
+      <h3 className="title3 page-pad" style={{ marginBottom: 6 }}>{t('fetchview_recent')}</h3>
+      {items.filter((i) => i.status === 'done').slice(-6).reverse().map((i) => (
+        <div key={i.id} className="song-row" onClick={() => { const song = i.songId && useLibrary.getState().byId.get(i.songId); if (song) usePlayer.getState().playSong(song); }}>
+          <FetchArtwork item={i} />
+          <div className="col grow"><span className="song-title truncate">{i.title}</span><span className="song-sub truncate">{i.artist} · {relativeDate(i.finishedAt ?? i.createdAt)}</span></div>
+        </div>
+      ))}
+    </section>
   );
 }
 

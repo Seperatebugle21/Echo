@@ -33,7 +33,10 @@ interface PageProps {
 
 export function Page({ title, large = true, back, onBack, trailing, children, hero, compactTitle, onScroll, titleAccessory }: PageProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [scrolled, setScrolled] = useState(0);
+  const threshold = hero ? 260 : large ? 44 : 4;
+  // Only whether the title bar is compact is kept in state: the page is drawn again when
+  // that flips, not on every frame of scrolling.
+  const [compact, setCompact] = useState(false);
   const pop = useUI((s) => s.pop);
   useEffect(() => {
     const el = ref.current;
@@ -41,13 +44,12 @@ export function Page({ title, large = true, back, onBack, trailing, children, he
     let frame = 0;
     const handler = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { setScrolled(el.scrollTop); onScroll?.(el.scrollTop); });
+      frame = requestAnimationFrame(() => { setCompact(el.scrollTop > threshold); onScroll?.(el.scrollTop); });
     };
+    setCompact(el.scrollTop > threshold);
     el.addEventListener('scroll', handler, { passive: true });
     return () => { el.removeEventListener('scroll', handler); cancelAnimationFrame(frame); };
-  }, [onScroll]);
-  const threshold = hero ? 260 : large ? 44 : 4;
-  const compact = scrolled > threshold;
+  }, [onScroll, threshold]);
   return (
     <div className="tab-page">
       <div className="scroll" ref={ref}>

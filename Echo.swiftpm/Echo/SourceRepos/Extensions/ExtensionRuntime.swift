@@ -108,11 +108,22 @@ final class ExtensionRuntime: @unchecked Sendable {
         secretValues = values.filter { !$0.isEmpty }
     }
 
-    func record(_ level: String, _ message: String) {
+    /// A download context's lines also go to the extension's main log, which Sources shows.
+    private weak var logTarget: ExtensionRuntime?
+
+    func forwardLog(to target: ExtensionRuntime) {
         logLock.lock(); defer { logLock.unlock() }
+        logTarget = target
+    }
+
+    func record(_ level: String, _ message: String) {
+        logLock.lock()
         let text = Self.redacted(String(message.prefix(2000)), secrets: secretValues)
         logLines.append(LogLine(date: Date(), level: level, message: text))
         if logLines.count > Self.maximumLogLines { logLines.removeFirst(logLines.count - Self.maximumLogLines) }
+        let target = logTarget
+        logLock.unlock()
+        target?.record(level, text)
     }
 
     func has(_ function: String) -> Bool { exports.contains(function) }

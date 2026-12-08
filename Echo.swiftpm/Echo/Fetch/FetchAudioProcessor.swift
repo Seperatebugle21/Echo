@@ -213,18 +213,29 @@ final class FetchAudioProcessor {
         }
 
 
-        let id3Artwork =
+        // Decoding, scaling and recompressing the cover (up to a few dozen JPEG
+        // attempts) happens off the main thread, so the interface keeps moving.
+        let bestArtwork =
+            FetchSettings.shared.bestArtwork
+        let embedsInMP3 =
             format == .mp3
-            ? prepareArtworkForID3(
-                originalArtwork,
-                best:
-                    FetchSettings.shared.bestArtwork
-            )
-            : artworkForEmbedding(
-                originalArtwork,
-                best:
-                    FetchSettings.shared.bestArtwork
-            )
+        let id3Artwork: Data? =
+            await Task.detached(
+                priority:
+                    .utility
+            ) {
+                embedsInMP3
+                    ? Self.prepareArtworkForID3(
+                        originalArtwork,
+                        best:
+                            bestArtwork
+                    )
+                    : Self.artworkForEmbedding(
+                        originalArtwork,
+                        best:
+                            bestArtwork
+                    )
+            }.value
 
 
         // Lyrics the source handed over, else any the downloaded file carries.
@@ -1359,7 +1370,7 @@ final class FetchAudioProcessor {
 
     /// Cover for M4A and FLAC tags (and MP3 with "best artwork"): kept as is
     /// when it is small enough, otherwise scaled down at one pixel per point.
-    private func artworkForEmbedding(
+    private nonisolated static func artworkForEmbedding(
         _ data: Data?,
         best: Bool
     ) -> Data? {
@@ -1405,7 +1416,7 @@ final class FetchAudioProcessor {
 
     /// Cover for an MP3's ID3 tag: small by default, as large as LAME
     /// allows with "Highest quality artwork".
-    private func prepareArtworkForID3(
+    private nonisolated static func prepareArtworkForID3(
         _ data: Data?,
         best: Bool = false
     ) -> Data? {
@@ -1491,7 +1502,7 @@ final class FetchAudioProcessor {
     }
 
 
-    private func resizeArtwork(
+    private nonisolated static func resizeArtwork(
         _ image: UIImage,
         maxDimension: CGFloat
     ) -> UIImage {
