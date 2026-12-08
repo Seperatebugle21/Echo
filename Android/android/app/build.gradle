@@ -7,8 +7,8 @@ android {
         applicationId "com.echomusic.android"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("ECHO_VERSION_CODE") ?: "1").toInteger()
-        versionName "1.0." + (System.getenv("ECHO_VERSION_CODE") ?: "0")
+        versionCode = Integer.parseInt(System.getenv("ECHO_VERSION_CODE") ?: "1")
+        versionName = "1.0." + (System.getenv("ECHO_VERSION_CODE") ?: "0")
         aaptOptions {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
