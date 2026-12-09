@@ -278,89 +278,44 @@ final class EchoOnline {
         guard isSignedIn else { return }
         isLoading = true
         defer { isLoading = false }
-        do {
-            guard let id = session?.userID else { return }
-            let profiles: [OnlineProfile] = try await get("profiles?id=eq.\(id.uuidString.lowercased())&select=*")
-            me = profiles.first
-            async let friends: [OnlineFriend] = rpc("echo_friends")
-            async let requests: [OnlineFriendRequest] = rpc("echo_friend_requests")
-            async let playlists: [OnlineSharedPlaylist] = rpc("echo_shared_playlists")
-            async let rooms: [OnlineLiveRoom] = rpc("echo_live_rooms")
-            self.friends = try await friends
-            self.requests = try await requests
-            self.sharedPlaylists = try await playlists
-            self.liveRooms = try await rooms
-            lastError = nil
-            await loadInbox()
-            await syncPlaylists()
-        } catch {
-            lastError = error.localizedDescription
-        }
-    }
-
-    func loadLeaderboard(days: Int) async {
-        do { leaderboard = try await rpc("echo_leaderboard", ["days": days]) } catch { lastError = error.localizedDescription }
-    }
-
-    func loadDiscovery() async {
-        do {
-            let all: [OnlineDiscovery] = try await rpc("echo_daily_discovery", ["max_count": 60])
-            let library = Set(MusicLibraryManager.shared.songs.map(\.onlineKey))
-            discovery = all.filter { !library.contains($0.track.key) }
-        } catch { lastError = error.localizedDescription }
-    }
-
-    func stats(for person: UUID, days: Int) async -> OnlineStats? {
-        try? await rpc("echo_stats", ["person": person.uuidString.lowercased(), "days": days])
-    }
-
-    // MARK: Friends
-
-    func search(_ query: String) async -> [OnlineUserResult] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard q.count >= 2 else { return [] }
-        return (try? await rpc("echo_search_users", ["q": q])) ?? []
-    }
-
-    func addFriend(_ id: UUID) async -> String? {
-        let status: String? = try? await rpc("echo_request_friend", ["other": id.uuidString.lowercased()])
-        await refresh()
-        return status
-    }
-
-    func respond(to id: UUID, accept: Bool) async {
-        try? await rpcVoid("echo_respond_friend", ["other": id.uuidString.lowercased(), "accept": accept])
-        await refresh()
-    }
-
-    func removeFriend(_ id: UUID) async { await respond(to: id, accept: false) }
-
-    // MARK: Profile
-
-    func updateProfile(displayName: String? = nil, bio: String? = nil, color: Int? = nil, shareActivity: Bool? = nil, pinned: [OnlineTrack]? = nil) async {
         guard let id = session?.userID else { return }
-        var patch: [String: Any] = [:]
-        if let displayName { patch["display_name"] = String(displayName.prefix(40)) }
-        if let bio { patch["bio"] = String(bio.prefix(160)) }
-        if let color { patch["avatar_color"] = color }
-        if let shareActivity { patch["share_activity"] = shareActivity }
-        if let pinned { patch["pinned"] = pinned.prefix(5).map(\.json) }
+        // Every part loads on its own: one that fails no longer leaves the others empty.
+        var problems: [String] = []
+        func note(_ error: Error, _ part: String) {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            problems.append("\(part): \(Self.describe(error))")
+        }
         do {
-            let data = try await send("profiles?id=eq.\(id.uuidString.lowercased())".restPath, method: "PATCH", body: patch, prefer: "return=representation")
-            me = (try? OnlineJSON.decoder.decode([OnlineProfile].self, from: data))?.first ?? me
-        } catch { lastError = error.localizedDescription }
+            let profiles: [OnlineProfile] = try await get("profiles?id=eq.\(id.uuidString.lowercased())&select=*")
+            if let mine = profiles.first { me = mine }
+        } catch { note(error, "profile") }
+        do { friends = try await rpc("echo_friends") } catch { note(error, "friends") }
+        do { requests = try await rpc("echo_friend_requests") } catch { note(error, "requests") }
+        do { sharedPlaylists = try await rpc("echo_shared_playlists") } catch { note(error, "playlists") }
+        do { liveRooms = try await rpc("echo_live_rooms") } catch { note(error, "rooms") }
+        lastError = problems.isEmpty ? nil : problems.joined(separator: "\n")
+        await loadInbox()
+        await syncPlaylists()
     }
 
-    func pin(_ song: Song) async {
-        var pinned = me?.pinned ?? []
-        let track = OnlineTrack(song)
-        pinned.removeAll { $0.key == track.key }
-        pinned.insert(track, at: 0)
-        await updateProfile(pinned: Array(pinned.prefix(5)))
+    /// Friends, requests and rooms without the full refresh (the background loop).
+    private func refreshFriends() async {
+        if let list: [OnlineFriend] = try? await rpc("echo_friends") { friends = list }
+        if let list: [OnlineFriendRequest] = try? await rpc("echo_friend_requests") { requests = list }
     }
 
-    func unpin(_ track: OnlineTrack) async {
-        await updateProfile(pinned: (me?.pinned ?? []).filter { $0.key != track.key })
+    /// A readable reason, with the field when the server's answer could not be read.
+    static func describe(_ error: Error) -> String {
+        guard let decoding = error as? DecodingError else { return error.localizedDescription }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+        }
+        switch decoding {
+        case .keyNotFound(let key, let context): return "missing \(path(context)).\(key.stringValue)"
+        case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context):
+            return "\(path(context)): \(context.debugDescription)"
+        @unknown default: return error.localizedDescription
+        }
     }
 
     // MARK: Background work: activity, listens, playlists
@@ -380,6 +335,7 @@ final class EchoOnline {
                 if Date().timeIntervalSince(self.lastSync) > 90 || self.linkedPlaylistsChanged() { await self.syncPlaylists() }
                 if tick % 9 == 0, let rooms: [OnlineLiveRoom] = try? await self.rpc("echo_live_rooms") { self.liveRooms = rooms }
                 if tick % 3 == 0 { await self.loadInbox() }
+                if tick % 3 == 1 { await self.refreshFriends() }
             }
         }
     }

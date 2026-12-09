@@ -135,6 +135,12 @@ export const useOnline = create<OnlineState>((set, get) => {
     tick++;
     await reportPlayback().catch(() => {});
     if (tick % 3 === 0) await get().loadInbox();
+    if (tick % 3 === 1) {
+      // Newly accepted friends and new requests show up without reopening Online.
+      const [friends, requests] = await Promise.all([net.rpc<Friend[]>('echo_friends').catch(() => null), net.rpc<FriendRequest[]>('echo_friend_requests').catch(() => null)]);
+      if (friends) useOnline.setState({ friends });
+      if (requests) useOnline.setState({ requests });
+    }
     if (tick % 6 === 0) await net.rpc('echo_heartbeat').catch(() => {});
     if (Date.now() - lastSync > 90_000 || linkedChanged()) await get().syncPlaylists();
     if (tick % 9 === 0) { const rooms = await net.rpc<LiveRoom[]>('echo_live_rooms').catch(() => null); if (rooms) set({ liveRooms: rooms }); }
@@ -299,12 +305,20 @@ export const useOnline = create<OnlineState>((set, get) => {
       if (!session) return;
       set({ loading: true });
       try {
-        const [me] = await net.rest<Profile[]>(`profiles?id=eq.${lower(session.userId)}&select=*`);
-        const [friends, requests, sharedPlaylists, liveRooms] = await Promise.all([
-          net.rpc<Friend[]>('echo_friends'), net.rpc<FriendRequest[]>('echo_friend_requests'),
-          net.rpc<SharedPlaylist[]>('echo_shared_playlists'), net.rpc<LiveRoom[]>('echo_live_rooms'),
+        // Every part loads on its own: one that fails no longer leaves the others empty.
+        const problems: string[] = [];
+        const part = <T,>(name: string, p: Promise<T>) => p.catch((e) => { problems.push(`${name}: ${(e as Error)?.message ?? e}`); return undefined; });
+        const [mine, friends, requests, sharedPlaylists, liveRooms] = await Promise.all([
+          part('profile', net.rest<Profile[]>(`profiles?id=eq.${lower(session.userId)}&select=*`)),
+          part('friends', net.rpc<Friend[]>('echo_friends')), part('requests', net.rpc<FriendRequest[]>('echo_friend_requests')),
+          part('playlists', net.rpc<SharedPlaylist[]>('echo_shared_playlists')), part('rooms', net.rpc<LiveRoom[]>('echo_live_rooms')),
         ]);
-        set({ me: me ?? null, friends, requests, sharedPlaylists, liveRooms, error: null });
+        const s = get();
+        set({
+          me: mine?.[0] ?? s.me, friends: friends ?? s.friends, requests: requests ?? s.requests,
+          sharedPlaylists: sharedPlaylists ?? s.sharedPlaylists, liveRooms: liveRooms ?? s.liveRooms,
+          error: problems.length ? problems.join('\n') : null,
+        });
         await get().loadInbox();
         await get().syncPlaylists();
       } catch (e) { fail(e); } finally { set({ loading: false }); }

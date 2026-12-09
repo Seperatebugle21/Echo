@@ -329,8 +329,14 @@ enum OnlineJSON {
         var text = value.replacingOccurrences(of: " ", with: "T")
         if let dot = text.firstIndex(of: "."),
            let end = text[dot...].firstIndex(where: { $0 == "+" || $0 == "-" || $0 == "Z" }) {
-            let digits = text[text.index(after: dot)..<end]
-            if digits.count > 3 { text.replaceSubrange(text.index(after: dot)..<end, with: digits.prefix(3)) }
+            // Exactly three digits: Postgres also writes one or two (".1", ".12").
+            let digits = String(text[text.index(after: dot)..<end].prefix(3))
+            text.replaceSubrange(text.index(after: dot)..<end, with: digits.padding(toLength: 3, withPad: "0", startingAt: 0))
+        }
+        // "+00" without minutes.
+        if text.contains("T"), let sign = text.index(text.endIndex, offsetBy: -3, limitedBy: text.startIndex),
+           "+-".contains(text[sign]), text.suffix(2).allSatisfy(\.isNumber) {
+            text += ":00"
         }
         return fractional.date(from: text) ?? plain.date(from: text)
     }
