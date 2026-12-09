@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { OnlineAlbum, OnlineArtist, PodcastShow, Song, TrackCollection } from '../../shared/types';
 import type { AppTab, HomeSection } from './settings';
+import type { SharePayload, ShareSubject } from '../lib/share';
 
 export type Route =
   | { name: 'songs' } | { name: 'albums' } | { name: 'artists' } | { name: 'playlists' } | { name: 'favorites' } | { name: 'favoriteAlbums' }
@@ -30,7 +31,9 @@ export type Sheet =
   | { kind: 'lyricsSource'; song: Song }
   | { kind: 'transcript'; episodeId: string }
   | { kind: 'albumMissing'; albumId: string }
-  | { kind: 'intelligence' };
+  | { kind: 'intelligence' }
+  | { kind: 'share'; subject: ShareSubject }
+  | { kind: 'shareReceive'; payload?: SharePayload };
 
 export interface Confirm { title: string; message?: string; confirm: string; destructive?: boolean; cancel?: string; resolve: (ok: boolean) => void }
 export interface Toast { id: number; text: string; icon?: string }

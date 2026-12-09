@@ -127,6 +127,146 @@ public class EchoPlugin extends Plugin {
         });
     }
 
+    // MARK: Echo Share (playlists, songs, albums and artists to another Echo)
+
+    private static volatile String pendingShareLink;
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        String link = shareLink(intent);
+        if (link == null) return;
+        JSObject data = new JSObject();
+        data.put("url", link);
+        notifyListeners("shareLink", data);
+    }
+
+    /** An echo://share link the app was opened with (the camera app scanned Echo's QR code). */
+    static String shareLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri uri = intent.getData();
+        if (!"echo".equalsIgnoreCase(uri.getScheme()) || !"share".equalsIgnoreCase(uri.getHost())) return null;
+        return uri.toString();
+    }
+
+    @PluginMethod
+    public void sharePending(PluginCall call) {
+        String link = pendingShareLink;
+        if (link == null && getActivity() != null) {
+            link = shareLink(getActivity().getIntent());
+            // The launch intent is handled once.
+            if (link != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        }
+        pendingShareLink = null;
+        JSObject r = new JSObject();
+        if (link != null) r.put("url", link);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void shareStart(PluginCall call) {
+        background(call, () -> {
+            List<EchoShare.Entry> entries = new ArrayList<>();
+            JSArray files = call.getArray("files", new JSArray());
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.getJSONObject(i);
+                String ext = f.optString("ext", "");
+                entries.add(new EchoShare.Entry(new File(f.getString("file")), ext, f.has("artwork") ? f.optString("artwork") : null));
+            }
+            Map<String, Object> host = EchoShare.start(getContext(), call.getString("list", "{}"), entries, call.getString("code", "000000"), (count) -> {
+                JSObject p = new JSObject();
+                p.put("count", count);
+                notifyListeners("shareSent", p);
+            });
+            JSObject r = new JSObject();
+            JSArray addresses = new JSArray();
+            for (Object a : (List<?>) host.get("addresses")) addresses.put(String.valueOf(a));
+            r.put("addresses", addresses);
+            r.put("port", host.get("port"));
+            r.put("token", host.get("token"));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void shareStop(PluginCall call) {
+        EchoShare.stop(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void shareFind(PluginCall call) {
+        background(call, () -> {
+            Map<String, Object> host = EchoShare.find(getContext(), call.getString("code", ""), call.getInt("timeout", 8000));
+            JSObject r = new JSObject();
+            if (host != null) {
+                JSObject h = new JSObject();
+                JSArray addresses = new JSArray();
+                for (Object a : (List<?>) host.get("addresses")) addresses.put(String.valueOf(a));
+                h.put("addresses", addresses);
+                h.put("port", host.get("port"));
+                h.put("token", host.get("token"));
+                r.put("host", h);
+            }
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void shareReceive(PluginCall call) {
+        background(call, () -> {
+            String id = call.getString("id", "");
+            File file = EchoShare.receive(call.getString("url"), Dirs.music(getContext()), Dirs.safeName(call.getString("baseName", "Echo"), "Echo"), (fraction) -> {
+                JSObject p = new JSObject();
+                p.put("id", id);
+                p.put("fraction", fraction);
+                notifyListeners("shareProgress", p);
+            });
+            // Tags and the embedded cover are read when the interface imports the file.
+            JSObject r = new JSObject();
+            r.put("file", file.getAbsolutePath());
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+        Intent chooser = Intent.createChooser(send, null);
+        getActivity().runOnUiThread(() -> {
+            try { getActivity().startActivity(chooser); call.resolve(); }
+            catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
+    @PluginMethod
+    public void shareScan(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions options = new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build();
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(getActivity(), options).startScan()
+                .addOnSuccessListener((barcode) -> {
+                    JSObject r = new JSObject();
+                    if (barcode.getRawValue() != null) r.put("value", barcode.getRawValue());
+                    call.resolve(r);
+                })
+                .addOnCanceledListener(() -> call.resolve(new JSObject()))
+                .addOnFailureListener((e) -> {
+                    log(getContext(), "shareScan failed: " + e);
+                    call.reject("share_scan_unavailable");
+                });
+        } catch (Throwable e) {
+            log(getContext(), "shareScan failed: " + e);
+            call.reject("share_scan_unavailable");
+        }
+    }
+
     // MARK: Store (small JSON documents)
 
     @PluginMethod

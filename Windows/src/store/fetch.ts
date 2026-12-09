@@ -9,7 +9,7 @@ interface FetchState {
   items: FetchItem[];
   settings: FetchSettings;
   load(): Promise<void>;
-  download(tracks: OnlineTrack[], options?: { playlist?: { id: string; offset: number } }): Promise<{ queued: number; skipped: number }>;
+  download(tracks: OnlineTrack[], options?: { playlist?: { id: string; offset: number; positions?: number[] } }): Promise<{ queued: number; skipped: number }>;
   status(track: OnlineTrack): 'library' | 'queued' | 'failed' | null;
   setSettings(s: Partial<FetchSettings>): Promise<void>;
 }
@@ -61,14 +61,14 @@ export const useFetch = create<FetchState>((set, get) => ({
         // Spotify transfers keep the order: an existing song is placed right away.
         if (options?.playlist) {
           const existing = lib.songs.find((s) => key(s.title, s.artist) === key(track.title, track.artist) || (source && s.source?.id === source));
-          if (existing) insertOrdered(options.playlist.id, existing.id, options.playlist.offset + i);
+          if (existing) insertOrdered(options.playlist.id, existing.id, options.playlist.positions?.[i] ?? options.playlist.offset + i);
         }
         skipped++;
         return;
       }
       requests.push({
         title: track.title, artist: track.artist, album: track.album, artwork: track.artwork, durationMS: track.durationMS, year: track.year,
-        source, playlist: options?.playlist ? { id: options.playlist.id, position: options.playlist.offset + i } : undefined,
+        source, playlist: options?.playlist ? { id: options.playlist.id, position: options.playlist.positions?.[i] ?? options.playlist.offset + i } : undefined,
       });
     });
     if (requests.length) await api.fetch.enqueue(requests);
@@ -134,7 +134,7 @@ function statusIndex(songs: Song[], items: FetchItem[]): StatusIndex {
 }
 
 /** Transfers keep the original order: each song remembers its position and later downloads slot in between. */
-function insertOrdered(playlistId: string, songId: string, original: number) {
+export function insertOrdered(playlistId: string, songId: string, original: number) {
   const lib = useLibrary.getState();
   const playlist = lib.playlists.find((p) => p.id === playlistId);
   if (!playlist) return;

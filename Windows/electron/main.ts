@@ -357,6 +357,11 @@ function registerIPC(): void {
     fs.rmSync(dirs.tmp, { recursive: true, force: true });
   });
   // Echo Link (phone ↔ PC)
+  // Echo Share: the PC sends and takes over through links and Fetch (the phones also transfer over Wi-Fi).
+  handle('share:start', () => null);
+  handle('share:stop', () => undefined);
+  handle('share:get', () => null);
+  handle('share:pending', () => null);
   handle('link:status', () => link.status());
   handle('link:set-enabled', async (on: boolean) => { link.setEnabled(on); return link.status(); });
   handle('link:renew', async () => { link.renewCode(); return link.status(); });

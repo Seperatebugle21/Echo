@@ -102,6 +102,26 @@ const handlers: Record<string, Handler> = {
     location.reload();
   },
 
+  // Echo Share: the same protocol as the iPhone app (Documentation/EchoShare.md).
+  'share:start': async (list: string, code: string, files: { file: string; ext: string; artwork?: string }[]) => {
+    const h = await Native.shareStart({ list, code, files });
+    return h.addresses.length ? { a: h.addresses, p: h.port, k: h.token } : null;
+  },
+  'share:stop': () => Native.shareStop(),
+  'share:find': async (code: string) => {
+    const { host } = await Native.shareFind({ code, timeout: 8000 });
+    return host ? { a: host.addresses, p: host.port, k: host.token } : null;
+  },
+  'share:get': async (url: string) => {
+    const r = await Native.http({ url, timeout: 4000 });
+    if (r.status >= 400) return null;
+    return new TextDecoder().decode(fromBase64(r.data));
+  },
+  'share:receive': async (url: string, id: string, baseName: string) => (await Native.shareReceive({ url, id, baseName })).file,
+  'share:scan': async () => (await Native.shareScan()).value ?? null,
+  'share:pending': async () => (await Native.sharePending()).url ?? null,
+  'share:send': (text: string) => Native.shareText({ text }),
+
   // Echo Link (phone ↔ PC) runs on the Windows app; Android is a phone itself.
   'link:status': () => ({ enabled: false, running: false, port: 0, code: '', name: '', addresses: [], devices: [], appLink: '', webLink: '', appQR: '', webQR: '' }),
   'link:set-enabled': () => handlers['link:status'](),
@@ -160,6 +180,9 @@ export async function installBridge(): Promise<void> {
     if (added) send('fetch:added', added.item.id, added.song);
   });
   void Native.addListener('backupProgress', (e) => send('backup:progress', e.fraction));
+  void Native.addListener('shareSent', (e) => send('share:sent', e.count));
+  void Native.addListener('shareLink', (e) => send('share:link', e.url));
+  void Native.addListener('shareProgress', (e) => send('share:progress', e.id, e.fraction));
   (window as any).echo = androidBridge;
   window.addEventListener('error', (e) => log('error', e.message, e.filename, e.lineno));
   window.addEventListener('unhandledrejection', (e) => log('unhandled rejection', String((e as PromiseRejectionEvent).reason)));

@@ -42,11 +42,21 @@ export interface EchoNativePlugin {
   backupCreate(o: { includeMusic: boolean }): Promise<{ summary?: any; path?: string }>;
   backupPick(): Promise<{ summary?: any; path?: string }>;
   backupRestore(o: { path: string }): Promise<void>;
+  shareStart(o: { list: string; code: string; files: { file: string; ext: string; artwork?: string }[] }): Promise<{ addresses: string[]; port: number; token: string }>;
+  shareStop(): Promise<void>;
+  shareFind(o: { code: string; timeout: number }): Promise<{ host?: { addresses: string[]; port: number; token: string } }>;
+  shareReceive(o: { url: string; id: string; baseName: string }): Promise<{ file: string }>;
+  shareScan(): Promise<{ value?: string }>;
+  sharePending(): Promise<{ url?: string }>;
+  shareText(o: { text: string }): Promise<void>;
   addListener(event: 'ytdlpProgress', fn: (e: { id: string; progress: number; line: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'downloadProgress', fn: (e: { id: string; fraction: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backupProgress', fn: (e: { fraction: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'mediaAction', fn: (e: { action: string; seekTime?: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backButton', fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'shareSent', fn: (e: { count: number }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'shareLink', fn: (e: { url: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'shareProgress', fn: (e: { id: string; fraction: number }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Native = registerPlugin<EchoNativePlugin>('EchoNative', {

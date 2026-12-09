@@ -107,6 +107,16 @@ export const api = {
     rename: (name: string) => invoke<LinkStatus>('link:rename', name),
     player: (snapshot: unknown) => invoke<void>('link:player', snapshot),
   },
+  share: {
+    start: (list: string, code: string, files: { file: string; ext: string; artwork?: string }[]) => invoke<{ a: string[]; p: number; k: string } | null>('share:start', list, code, files),
+    stop: () => invoke<void>('share:stop'),
+    find: (code: string) => invoke<{ a: string[]; p: number; k: string } | null>('share:find', code),
+    get: (url: string) => invoke<string | null>('share:get', url),
+    receive: (url: string, id: string, baseName: string) => invoke<string>('share:receive', url, id, baseName),
+    scan: () => invoke<string | null>('share:scan'),
+    pending: () => invoke<string | null>('share:pending'),
+    send: (text: string) => invoke<void>('share:send', text),
+  },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: {
     find: (q: { title: string; artist: string; album?: string; duration?: number }) => invoke<LyricsResult | null>('lyrics:find', q),

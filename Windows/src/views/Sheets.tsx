@@ -17,6 +17,7 @@ import { RouteView } from './Router';
 import { SettingsView } from './Settings';
 import { SearchView } from './Search';
 import { Intelligence } from './Intelligence';
+import { ShareReceiveSheet, ShareSheet } from './Share';
 
 export function SheetFrame({ children, title, onDone, doneLabel, leading, medium, wide, closeOnly }: { children: ReactNode; title?: string; onDone?: () => void | Promise<void> | boolean; doneLabel?: string; leading?: ReactNode; medium?: boolean; wide?: boolean; closeOnly?: boolean }) {
   const [closing, setClosing] = useState(false);
@@ -469,6 +470,8 @@ function SheetContent({ sheet }: { sheet: Sheet }) {
     case 'transcript': return <Transcript episodeId={sheet.episodeId} />;
     case 'albumMissing': return <AlbumMissing albumId={sheet.albumId} />;
     case 'intelligence': return <SheetFrame wide><Intelligence /></SheetFrame>;
+    case 'share': return <ShareSheet subject={sheet.subject} />;
+    case 'shareReceive': return <ShareReceiveSheet payload={sheet.payload} />;
     default: return null;
   }
 }

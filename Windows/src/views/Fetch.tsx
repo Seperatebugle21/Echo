@@ -297,7 +297,10 @@ export function FetchView() {
   useEffect(() => { if (query.trim()) void search(); }, [provider]);
 
   return (
-    <Page title={t('fetchview_title')} trailing={<GlassIconButton icon="arrow.down.circle" label={t('fetchview_downloads')} onClick={() => ui.push({ name: 'fetchQueue' })} />}>
+    <Page title={t('fetchview_title')} trailing={<div className="row gap8">
+      <GlassIconButton icon="qrcode.viewfinder" label={t('share_receive_title')} onClick={() => ui.openSheet({ kind: 'shareReceive' })} />
+      <GlassIconButton icon="arrow.down.circle" label={t('fetchview_downloads')} onClick={() => ui.push({ name: 'fetchQueue' })} />
+    </div>}>
       <div className="page-pad fetch-grid">
         <div className="col">
           <Group title={t('fetchurlviews_url')} footer={t('win_fetch_url_footer')}>
@@ -311,6 +314,10 @@ export function FetchView() {
           </Group>
 
           <FetchDownloadsGroup />
+
+          <Group footer={t('share_receive_intro')}>
+            <Cell icon="qrcode.viewfinder" color="#bf5af2" title={t('share_receive_title')} chevron onClick={() => ui.openSheet({ kind: 'shareReceive' })} />
+          </Group>
 
           <Group title={t('fetchview_output')} footer={t('fetchview_output_footer')}>
             <Cell icon="waveform" color="#ff375f" title={t('fetchview_audio_quality')}>
