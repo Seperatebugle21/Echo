@@ -244,7 +244,7 @@ drop policy if exists "listens delete" on public.listens;
 create policy "listens delete" on public.listens for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "playlists read" on public.shared_playlists;
-create policy "playlists read" on public.shared_playlists for select to authenticated using (echo_is_member(id));
+create policy "playlists read" on public.shared_playlists for select to authenticated using (owner = auth.uid() or echo_is_member(id));
 drop policy if exists "playlists insert" on public.shared_playlists;
 create policy "playlists insert" on public.shared_playlists for insert to authenticated with check (owner = auth.uid());
 drop policy if exists "playlists update" on public.shared_playlists;
@@ -561,3 +561,14 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 grant execute on function public.echo_username_available(text) to anon, authenticated;
+
+-- Access for the app. Newer Supabase projects no longer grant this by default
+-- ("permission denied for table/function"); Row Level Security above still decides which rows.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.activity, public.friendships, public.listens,
+  public.shared_playlists, public.shared_playlist_members, public.shared_playlist_tracks,
+  public.rooms, public.room_members, public.room_messages, public.inbox
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
