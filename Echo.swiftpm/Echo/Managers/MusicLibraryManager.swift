@@ -520,12 +520,12 @@ class MusicLibraryManager {
             favoriteSongIDs.removeAll {
                 $0 == song.id
             }
-            EchoTaste.shared.record(.unfavorited, song: song)
+            Task { @MainActor in EchoTaste.shared.record(.unfavorited, song: song) }
             
         } else {
             
             favoriteSongIDs.append(song.id)
-            EchoTaste.shared.record(.favorited, song: song)
+            Task { @MainActor in EchoTaste.shared.record(.favorited, song: song) }
         }
         
         saveFavorites()
@@ -654,7 +654,7 @@ class MusicLibraryManager {
         }
         if !playlists[index].songIDs.contains(song.id) {
             playlists[index].songIDs.append(song.id)
-            EchoTaste.shared.record(.playlistAdd, song: song)
+            Task { @MainActor in EchoTaste.shared.record(.playlistAdd, song: song) }
         }
     }
 
@@ -768,7 +768,7 @@ class MusicLibraryManager {
                 song.id,
                 at: insertionIndex
             )
-        EchoTaste.shared.record(.playlistAdd, song: song)
+        Task { @MainActor in EchoTaste.shared.record(.playlistAdd, song: song) }
     }
 
     func songMatching(title: String, artist: String) -> Song? {

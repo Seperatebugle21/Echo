@@ -1382,10 +1382,11 @@ class AudioPlayerManager:
     ) {
         guard !flowActive else { return }
         autoNextSource = songs
-        let taste = EchoTaste.shared
         let anchor = currentSong
-        let weights = taste.snapshot(for: songs)
-        let blocked = taste.blocked()
+        // Callers run on the main thread; elsewhere autoplay still follows the current song.
+        let (weights, blocked): ([UUID: Double], Set<UUID>) = Thread.isMainThread
+            ? MainActor.assumeIsolated { (EchoTaste.shared.snapshot(for: songs), EchoTaste.shared.blocked()) }
+            : ([:], [])
         PlaybackRecommendations.refill(&autoNextQueue, from: songs, queue: queue, currentSongID: currentSong?.id) {
             EchoTaste.autoplayOrder($0, anchor: anchor, taste: weights, blocked: blocked)
         }
@@ -1393,7 +1394,7 @@ class AudioPlayerManager:
 
     /// A quick skip says "not this direction right now": drop pending autoplay
     /// picks by the same artist and pick again.
-    func tasteDidSkip(_ song: Song) {
+    @MainActor func tasteDidSkip(_ song: Song) {
         guard !flowActive, !autoNextQueue.isEmpty else { return }
         let artist = EchoTaste.key(song.artist)
         let before = autoNextQueue.count
@@ -1401,7 +1402,7 @@ class AudioPlayerManager:
         if autoNextQueue.count != before, !autoNextSource.isEmpty { fillAutoNext(from: autoNextSource) }
     }
 
-    func tasteDidHide(_ song: Song) {
+    @MainActor func tasteDidHide(_ song: Song) {
         autoNextQueue.removeAll { $0.id == song.id }
         if !flowActive, !autoNextSource.isEmpty { fillAutoNext(from: autoNextSource) }
     }
