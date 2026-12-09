@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import type { OnlineTrack, Song } from '../../shared/types';
 import { t } from '../i18n';
-import { api, on } from '../lib/bridge';
+import { api, artURL, coverURL, fileURL, on } from '../lib/bridge';
 import * as net from '../lib/online';
-import type { Friend, FriendRequest, InboxItem, LeaderboardEntry, LiveRoom, Profile, RoomState, SharedPlaylist, SharedTrack, Track, Discovery } from '../lib/online';
+import { artworkFor, type Friend, type FriendRequest, type InboxItem, type LeaderboardEntry, type LiveRoom, type Profile, type RoomState, type SharedPlaylist, type SharedTrack, type Track, type Discovery } from '../lib/online';
 import { libraryIndex, resolveSubject, trackKey, type ShareSubject } from '../lib/share';
 import { playlistSongs, useLibrary } from './library';
 import { usePlaybackTime, usePlayer } from './player';
@@ -50,6 +50,8 @@ export async function downloadTracks(tracks: Track[], playlistId?: string): Prom
 
 const SYNCED_KEY = 'online-synced';
 const NOTIFIED_KEY = 'online-inbox-notified';
+const COVER_UPLOADED_KEY = 'online-cover-uploaded';
+const COVER_APPLIED_KEY = 'online-cover-applied';
 
 interface OnlineState {
   ready: boolean;
@@ -64,6 +66,10 @@ interface OnlineState {
   inbox: InboxItem[];
   room: RoomState | null;
   roomMissing: Track | null;
+  /** A listener's Echo is loading the host's copy of the song. */
+  roomStreaming: boolean;
+  /** Why the host's song could not go online for listeners. */
+  roomStreamError: string | null;
   error: string | null;
   loading: boolean;
   /** Set by a tapped inbox notification. */
@@ -77,7 +83,9 @@ interface OnlineState {
   loadDiscovery(): Promise<void>;
   loadInbox(): Promise<void>;
   setUsername(name: string): Promise<void>;
-  updateProfile(patch: Partial<Pick<Profile, 'display_name' | 'bio' | 'avatar_color' | 'share_activity' | 'pinned'>>): Promise<void>;
+  updateProfile(patch: Partial<Pick<Profile, 'display_name' | 'bio' | 'avatar_color' | 'share_activity' | 'pinned' | 'avatar_url'>>): Promise<void>;
+  /** A new profile photo (any image; it goes up small), or null to remove it. */
+  setAvatar(image: Blob | null): Promise<void>;
   pin(song: Song): Promise<void>;
   unpin(track: Track): Promise<void>;
   search(q: string): Promise<net.UserResult[]>;
@@ -94,13 +102,25 @@ interface OnlineState {
   joinPlaylist(code: string): Promise<boolean>;
   invite(friend: string, playlist: string): Promise<void>;
   leave(playlist: SharedPlaylist): Promise<void>;
+  /** The owner renames a shared playlist or changes its description. */
+  updateShared(id: string, name: string, description: string): Promise<boolean>;
+  /** The owner sets (or with null removes) the cover everyone sees. */
+  setSharedCover(id: string, image: Blob | null): Promise<boolean>;
+  /** The owner takes someone out of a shared playlist. */
+  removeMember(user: string, playlist: string): Promise<void>;
   syncPlaylists(): Promise<void>;
   createRoom(name: string): Promise<boolean>;
   joinRoom(code: string): Promise<boolean>;
   leaveRoom(): Promise<void>;
   sendMessage(text: string): Promise<void>;
   queueInRoom(song: Song): Promise<void>;
-  playInRoom(song: Song): void;
+  playInRoom(song: Song, queue?: Song[]): void;
+  /** The host plays a playlist for the room; listeners follow every song. */
+  playPlaylistInRoom(playlistId: string, shuffled?: boolean): void;
+  /** The host lets everyone in the room play, pause and skip. */
+  setMembersControl(on: boolean): Promise<void>;
+  /** Play, pause, next, previous or seek: on the host's Echo, or asked of it by a listener. */
+  roomControl(action: 'play' | 'pause' | 'next' | 'previous' | 'seek', value?: number): Promise<void>;
 }
 
 let loop: number | undefined;
@@ -112,6 +132,29 @@ let lastSync = 0;
 let syncing = false;
 let lastHostPush = 0;
 let synced: Record<string, string[]> = {};
+/** Owner: which local cover went up per shared playlist. Member: which online cover is applied. */
+let coverUploaded: Record<string, string> = {};
+let coverApplied: Record<string, string> = {};
+// Live room songs the host put online for listeners who do not have them.
+const roomUploads = new Map<string, { stream: string; cover?: string }>();
+const roomUploading = new Set<string>();
+const roomUploadFailed = new Set<string>();
+let roomFiles: string[] = [];
+let lastCommand = -1;
+
+/** A streamed room song gets one id per online file. */
+function streamSongId(url: string): string {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < url.length; i++) {
+    const c = url.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 + c, 0x5bd1e995) >>> 0;
+  }
+  return `room-${h1.toString(16)}${h2.toString(16)}`;
+}
+
+const localCoverKey = (cover?: { kind: string; name?: string }) => (cover && cover.kind !== 'songs' && cover.name ? `${cover.kind}:${cover.name}` : '');
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const lower = (id: string) => id.toLowerCase();
 
@@ -212,15 +255,80 @@ export const useOnline = create<OnlineState>((set, get) => {
   const livePosition = (state: RoomState, offset: number) =>
     state.playing ? state.position + Math.max(0, (Date.now() + offset - Date.parse(state.updated_at)) / 1000) : state.position;
 
+  const apply = (command: { action: string; value?: number | null }) => {
+    const player = usePlayer.getState();
+    switch (command.action) {
+      case 'play': if (!player.playing && player.current()) player.toggle(); break;
+      case 'pause': if (player.playing) player.toggle(); break;
+      case 'next': player.next(true); break;
+      case 'previous': player.previous(); break;
+      case 'seek': if (typeof command.value === 'number') player.seek(Math.max(0, command.value)); break;
+    }
+  };
+
+  /** Puts a song online for the room: as it is, or smaller when it is lossless, with its cover. */
+  const prepareRoomStream = (song: Song) => {
+    if (song.podcastEpisodeID || /^https?:\/\//.test(song.file) || song.id.startsWith('room-')) return;
+    if (roomUploads.has(song.id) || roomUploading.has(song.id) || roomUploadFailed.has(song.id)) return;
+    roomUploading.add(song.id);
+    void (async () => {
+      let prepared: { file: string; ext: string; mime: string; temporary: boolean } | null = null;
+      try {
+        prepared = await api.online.prepareAudio(song.file);
+        const response = await fetch(fileURL(prepared.file));
+        if (!response.ok) throw new Error(t('online_error_server'));
+        const data = await response.blob();
+        const base = `room/${song.id.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+        const stream = await net.upload(`${base}.${prepared.ext}`, data, prepared.mime);
+        roomFiles.push(`${base}.${prepared.ext}`);
+        let cover: string | undefined;
+        const art = artURL(song.id, song.artwork, 'large');
+        if (art) {
+          try {
+            const jpeg = await net.squareJPEG(await (await fetch(art)).blob(), net.ROOM_COVER_SIDE);
+            if (jpeg) { cover = await net.upload(`${base}.jpg`, jpeg, 'image/jpeg'); roomFiles.push(`${base}.jpg`); }
+          } catch { /* the song goes without its cover */ }
+        }
+        roomUploads.set(song.id, { stream, cover });
+        set({ roomStreamError: null });
+        lastHostPush = 0;
+      } catch (e) {
+        roomUploadFailed.add(song.id);
+        set({ roomStreamError: message(e) });
+      } finally {
+        roomUploading.delete(song.id);
+        if (prepared?.temporary) void api.online.discardAudio(prepared.file).catch(() => {});
+      }
+    })();
+  };
+
   /** The host's player is the room: song, play/pause and position go up when they change. */
   const pushHost = async (state: RoomState, offset: number) => {
+    // Listeners' requests (when the host allows them), each carried out once.
+    if (state.commands) {
+      if (lastCommand < 0) {
+        lastCommand = Math.max(0, ...state.commands.map((c) => c.id));
+      } else {
+        const fresh = state.commands.filter((c) => c.id > lastCommand).sort((a, b) => a.id - b.id);
+        for (const command of fresh) { apply(command); lastCommand = command.id; }
+        if (fresh.length) await new Promise((r) => setTimeout(r, 400));
+      }
+    }
     const player = usePlayer.getState();
     const current = player.current();
     const song = current && !current.podcastEpisodeID ? current : null;
     const track = song ? trackOf(song, true) : null;
+    if (song && track) {
+      // Listeners without the song stream the host's copy; the next one goes online ahead.
+      const uploaded = roomUploads.get(song.id);
+      if (uploaded) { track.u = uploaded.stream; if (uploaded.cover) track.c = uploaded.cover; } else prepareRoomStream(song);
+      const next = player.queue[player.index + 1];
+      if (next) prepareRoomStream(next);
+    }
     const time = usePlaybackTime.getState().time;
     const drift = Math.abs(livePosition(state, offset) - time);
-    const changed = (track ? keyOf(track) : '') !== (state.track ? keyOf(state.track) : '') || player.playing !== state.playing || drift > 3;
+    const changed = (track ? keyOf(track) : '') !== (state.track ? keyOf(state.track) : '') || (track?.u ?? '') !== (state.track?.u ?? '')
+      || player.playing !== state.playing || drift > 3;
     if (!changed && Date.now() - lastHostPush < 20_000) return;
     lastHostPush = Date.now();
     const body: Record<string, unknown> = { playing: player.playing && !!song, position: time, updated_at: new Date(Date.now() + offset).toISOString(), track };
@@ -231,25 +339,47 @@ export const useOnline = create<OnlineState>((set, get) => {
     await net.rest(`rooms?id=eq.${lower(state.id)}`, { method: 'PATCH', body, prefer: 'return=minimal' }).catch(() => {});
   };
 
-  /** A listener plays the host's song from their own library, at the host's position. */
+  /** Without the song in the library: the host's copy plays straight from online. */
+  const followStream = (state: RoomState, track: Track, stream: string, offset: number) => {
+    const player = usePlayer.getState();
+    const id = streamSongId(stream);
+    const target = livePosition(state, offset);
+    if (player.current()?.id === id) {
+      set({ roomMissing: null, roomStreaming: player.preparing });
+      if (state.playing !== player.playing && !player.preparing) player.toggle();
+      if (state.playing && !player.preparing && Math.abs(usePlaybackTime.getState().time - target) > 3) player.seek(target);
+      return;
+    }
+    set({ roomMissing: null });
+    if (!state.playing) { set({ roomStreaming: false }); if (player.playing) player.toggle(); return; }
+    const song = {
+      id, title: track.t, artist: track.a, album: track.l, file: stream, duration: track.d ?? 0, dateAdded: Date.now(),
+      remoteArtwork: track.c ?? artworkFor(track),
+    } as Song;
+    set({ roomStreaming: true });
+    player.playSongs([song], 0, { shuffle: false, startAt: target + 1.5 });
+  };
+
+  /** A listener plays the host's song from their own library (or else the host's copy), at the host's position. */
   const follow = (state: RoomState, offset: number) => {
     const player = usePlayer.getState();
     if (!state.track) {
-      set({ roomMissing: null });
+      set({ roomMissing: null, roomStreaming: false });
       if (player.playing && !state.playing) player.toggle();
       return;
     }
     const song = localSong(state.track);
     if (!song) {
-      set({ roomMissing: state.track });
+      if (state.track.u) { followStream(state, state.track, state.track.u, offset); return; }
+      set({ roomMissing: state.track, roomStreaming: false });
       if (player.playing) player.toggle();
       return;
     }
-    set({ roomMissing: null });
+    set({ roomMissing: null, roomStreaming: false });
     const target = livePosition(state, offset);
     if (player.current()?.id !== song.id) {
       if (!state.playing) return;
-      player.playSongs([song], 0, { startAt: target + 0.6 });
+      player.playSongs([song], 0, { shuffle: false, startAt: target + 0.6 });
       return;
     }
     if (state.playing !== player.playing) player.toggle();
@@ -258,25 +388,84 @@ export const useOnline = create<OnlineState>((set, get) => {
 
   const enterRoom = (id: string) => {
     if (roomLoop) window.clearInterval(roomLoop);
+    lastCommand = -1;
+    set({ roomStreamError: null, roomStreaming: false });
     void pollRoom(id);
     roomLoop = window.setInterval(() => void pollRoom(id), 2000);
   };
   const leaveLocally = () => {
     if (roomLoop) window.clearInterval(roomLoop);
     roomLoop = undefined;
-    set({ room: null, roomMissing: null });
+    set({ room: null, roomMissing: null, roomStreaming: false });
+  };
+
+  const saveCovers = () => {
+    void api.store.save(COVER_UPLOADED_KEY, coverUploaded).catch(() => {});
+    void api.store.save(COVER_APPLIED_KEY, coverApplied).catch(() => {});
+  };
+
+  /** The owner's cover goes up when it changes; members take the owner's cover. */
+  const syncCover = async (shared: SharedPlaylist) => {
+    const lib = useLibrary.getState();
+    const local = lib.playlists.find((p) => p.onlineId === shared.id);
+    if (!local) return;
+    if (shared.owner === get().session?.userId) {
+      const key = localCoverKey(local.cover);
+      // Nothing recorded yet and no cover here: the online cover may come from the owner's iPhone.
+      if (coverUploaded[shared.id] === undefined && !key) { coverUploaded[shared.id] = ''; saveCovers(); return; }
+      if (key === (coverUploaded[shared.id] ?? '')) return;
+      let image: Blob | null = null;
+      if (key) {
+        try { image = await (await fetch(coverURL(local.cover?.name ?? ''))).blob(); } catch { return; }
+      }
+      await uploadCover(shared.id, image, key, true);
+    } else if (shared.cover_url && coverApplied[shared.id] !== shared.cover_url) {
+      try {
+        const response = await fetch(shared.cover_url);
+        if (!response.ok) return;
+        const data = new Uint8Array(await response.arrayBuffer());
+        const name = await api.library.saveCover(`online-${shared.id}-${Date.now()}.jpg`, Array.from(data));
+        useLibrary.getState().updatePlaylist(local.id, { cover: { kind: 'custom', name } });
+        coverApplied[shared.id] = shared.cover_url;
+        saveCovers();
+      } catch { /* next time */ }
+    } else if (!shared.cover_url && coverApplied[shared.id]) {
+      useLibrary.getState().updatePlaylist(local.id, { cover: undefined });
+      delete coverApplied[shared.id];
+      saveCovers();
+    }
+  };
+
+  const uploadCover = async (id: string, image: Blob | null, localKey: string, quiet = false): Promise<boolean> => {
+    const name = `playlist-${lower(id)}.jpg`;
+    try {
+      let value: string | null = null;
+      const jpeg = image ? await net.squareJPEG(image, net.COVER_SIDE) : null;
+      if (jpeg) {
+        value = `${await net.upload(name, jpeg, 'image/jpeg')}?v=${Math.floor(Date.now() / 1000)}`;
+        coverApplied[id] = value;
+      } else {
+        await net.removeFiles([name]);
+      }
+      await net.rest(`shared_playlists?id=eq.${lower(id)}`, { method: 'PATCH', body: { cover_url: value }, prefer: 'return=minimal' });
+      coverUploaded[id] = jpeg ? localKey : '';
+      saveCovers();
+      return true;
+    } catch (e) { if (!quiet) fail(e); return false; }
   };
 
   const sharedList = async () => { const list = await net.rpc<SharedPlaylist[]>('echo_shared_playlists').catch(() => null); if (list) set({ sharedPlaylists: list }); };
 
   return {
     ready: false, session: null, me: null, friends: [], requests: [], sharedPlaylists: [], liveRooms: [], leaderboard: [], discovery: [], inbox: [],
-    room: null, roomMissing: null, error: null, loading: false, openInbox: false,
+    room: null, roomMissing: null, roomStreaming: false, roomStreamError: null, error: null, loading: false, openInbox: false,
 
     async init() {
       net.setTranslator((key) => t(key));
       net.setSignedOutHandler(() => { stop(); set({ session: null, me: null }); });
       synced = (await api.store.load<Record<string, string[]>>(SYNCED_KEY).catch(() => null)) ?? {};
+      coverUploaded = (await api.store.load<Record<string, string>>(COVER_UPLOADED_KEY).catch(() => null)) ?? {};
+      coverApplied = (await api.store.load<Record<string, string>>(COVER_APPLIED_KEY).catch(() => null)) ?? {};
       const session = await net.loadSession();
       set({ session, ready: true });
       if (session) start();
@@ -367,6 +556,20 @@ export const useOnline = create<OnlineState>((set, get) => {
       try {
         const [me] = await net.rest<Profile[]>(`profiles?id=eq.${lower(session.userId)}`, { method: 'PATCH', body, prefer: 'return=representation' });
         if (me) set({ me });
+      } catch (e) { fail(e); }
+    },
+
+    async setAvatar(image) {
+      try {
+        if (image) {
+          const jpeg = await net.squareJPEG(image, net.AVATAR_SIDE);
+          if (!jpeg) throw new net.OnlineError(t('online_error_server'));
+          const url = await net.upload('avatar.jpg', jpeg, 'image/jpeg');
+          await get().updateProfile({ avatar_url: `${url}?v=${Math.floor(Date.now() / 1000)}` });
+        } else {
+          await net.removeFiles(['avatar.jpg']);
+          await get().updateProfile({ avatar_url: null });
+        }
       } catch (e) { fail(e); }
     },
 
@@ -496,6 +699,42 @@ export const useOnline = create<OnlineState>((set, get) => {
       await get().refresh();
     },
 
+    async updateShared(id, name, description) {
+      const title = name.trim().slice(0, 100);
+      if (!title) return false;
+      try {
+        await net.rest(`shared_playlists?id=eq.${lower(id)}`, { method: 'PATCH', body: { name: title, description: description.trim().slice(0, 300) }, prefer: 'return=minimal' });
+        const lib = useLibrary.getState();
+        for (const p of lib.playlists.filter((x) => x.onlineId === id)) lib.updatePlaylist(p.id, { name: title, nameKey: undefined });
+        await sharedList();
+        return true;
+      } catch (e) { fail(e); return false; }
+    },
+
+    async setSharedCover(id, image) {
+      const lib = useLibrary.getState();
+      const local = lib.playlists.find((p) => p.onlineId === id);
+      let key = '';
+      if (image && local) {
+        // The full picture stays in the library; a small copy goes online.
+        try {
+          const name = await api.library.saveCover(`${crypto.randomUUID()}.jpg`, Array.from(new Uint8Array(await image.arrayBuffer())));
+          lib.updatePlaylist(local.id, { cover: { kind: 'custom', name } });
+          key = localCoverKey({ kind: 'custom', name });
+        } catch { /* only online then */ }
+      } else if (!image && local) {
+        lib.updatePlaylist(local.id, { cover: undefined });
+      }
+      const ok = await uploadCover(id, image, key);
+      await sharedList();
+      return ok;
+    },
+
+    async removeMember(user, playlist) {
+      await net.rest(`shared_playlist_members?playlist_id=eq.${lower(playlist)}&user_id=eq.${lower(user)}`, { method: 'DELETE', prefer: 'return=minimal' }).catch(fail);
+      await sharedList();
+    },
+
     /** Local changes go up, then the server's order becomes the playlist. */
     async syncPlaylists() {
       if (!get().session || syncing) return;
@@ -541,6 +780,7 @@ export const useOnline = create<OnlineState>((set, get) => {
             lib.createPlaylist({ name: shared.name, songIds: ids, onlineId: shared.id });
           }
           synced[shared.id] = ids;
+          await syncCover(shared);
         }
         // A playlist that is no longer shared with this account stays as an ordinary playlist.
         if (!get().error) {
@@ -576,8 +816,14 @@ export const useOnline = create<OnlineState>((set, get) => {
     async leaveRoom() {
       const { room, session } = get();
       if (room && session) {
-        if (room.host === session.userId) await net.rest(`rooms?id=eq.${lower(room.id)}`, { method: 'PATCH', body: { active: false }, prefer: 'return=minimal' }).catch(() => {});
-        else await net.rest(`room_members?room_id=eq.${lower(room.id)}&user_id=eq.${lower(session.userId)}`, { method: 'DELETE', prefer: 'return=minimal' }).catch(() => {});
+        if (room.host === session.userId) {
+          await net.rest(`rooms?id=eq.${lower(room.id)}`, { method: 'PATCH', body: { active: false }, prefer: 'return=minimal' }).catch(() => {});
+          // The songs put online for listeners go with the room.
+          await net.removeFiles(roomFiles);
+          roomFiles = [];
+          roomUploads.clear();
+          roomUploadFailed.clear();
+        } else await net.rest(`room_members?room_id=eq.${lower(room.id)}&user_id=eq.${lower(session.userId)}`, { method: 'DELETE', prefer: 'return=minimal' }).catch(() => {});
       }
       leaveLocally();
       const rooms = await net.rpc<LiveRoom[]>('echo_live_rooms').catch(() => null);
@@ -596,12 +842,45 @@ export const useOnline = create<OnlineState>((set, get) => {
       await net.rpc('echo_room_queue', { room: lower(room.id), song: trackOf(song) }).catch(fail);
       await pollRoom(room.id);
     },
-    playInRoom(song) {
-      usePlayer.getState().playSong(song, [song]);
+    playInRoom(song, queue) {
+      const list = queue?.length ? queue : [song];
+      const i = list.findIndex((s) => s.id === song.id);
+      usePlayer.getState().playSongs(list, Math.max(0, i), { shuffle: false });
       lastHostPush = 0;
+    },
+    playPlaylistInRoom(playlistId, shuffled = false) {
+      const lib = useLibrary.getState();
+      const playlist = lib.playlists.find((p) => p.id === playlistId);
+      if (!playlist) return;
+      const songs = playlistSongs(lib, playlist).filter((s) => !s.podcastEpisodeID);
+      if (!songs.length) return;
+      usePlayer.getState().playSongs(songs, 0, { shuffle: shuffled });
+      lastHostPush = 0;
+    },
+    async setMembersControl(on) {
+      const { room, session } = get();
+      if (!room || room.host !== session?.userId) return;
+      await net.rest(`rooms?id=eq.${lower(room.id)}`, { method: 'PATCH', body: { members_control: on }, prefer: 'return=minimal' }).catch(fail);
+      await pollRoom(room.id);
+    },
+    async roomControl(action, value) {
+      const { room, session } = get();
+      if (!room) return;
+      if (room.host === session?.userId) {
+        apply({ action, value });
+        lastHostPush = 0;
+        return;
+      }
+      const params: Record<string, unknown> = { room: lower(room.id), action };
+      if (typeof value === 'number') params.value = value;
+      const accepted = await net.rpc<boolean>('echo_room_command', params).catch(() => false);
+      if (accepted !== true) set({ error: t('online_room_no_control') });
     },
   };
 });
+
+/** Whether this account may play, pause and skip in the room it is in. */
+export const canControlRoom = (s: OnlineState) => !!s.room && (s.room.host === s.session?.userId || (!!s.room.members_control && s.room.members.some((m) => m.id === s.session?.userId)));
 
 export const unseenInbox = (s: OnlineState) => s.inbox.filter((x) => !x.seen).length;
 export const onlineBadge = (s: OnlineState) => s.requests.filter((x) => x.incoming).length + unseenInbox(s);

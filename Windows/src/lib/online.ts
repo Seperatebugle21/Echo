@@ -7,45 +7,50 @@ export const ONLINE_URL = 'https://fpscwopknbphsrgcybsy.supabase.co';
 export const ONLINE_KEY = 'sb_publishable_6JLzAE2muPSh4tudaY8yqQ_m1KrSkUn';
 export const AUTH_CALLBACK = 'echo://auth-callback';
 
-/** A song as it travels between Echos: title, artist, album, seconds, YouTube id. */
-export interface Track { t: string; a: string; l?: string; d?: number; y?: string }
+/** A song as it travels between Echos: title, artist, album, seconds, YouTube id, and in a live room
+ * the host's copy to stream (u) and its cover (c). */
+export interface Track { t: string; a: string; l?: string; d?: number; y?: string; u?: string; c?: string }
 
 export interface Session { access: string; refresh: string; expiresAt: number; userId: string; contact: string }
-export interface Profile { id: string; username: string; display_name: string; bio: string; avatar_color: number; pinned: Track[]; share_activity?: boolean }
+export interface Profile { id: string; username: string; display_name: string; bio: string; avatar_color: number; avatar_url?: string | null; pinned: Track[]; share_activity?: boolean }
 export interface Friend {
-  id: string; username: string; display_name: string; bio: string; avatar_color: number; pinned: Track[];
+  id: string; username: string; display_name: string; bio: string; avatar_color: number; avatar_url?: string | null; pinned: Track[];
   last_seen?: string; track?: Track | null; playing: boolean; activity_at?: string;
 }
-export interface FriendRequest { id: string; username: string; display_name: string; avatar_color: number; incoming: boolean }
-export interface UserResult { id: string; username: string; display_name: string; avatar_color: number; status: 'none' | 'sent' | 'received' | 'friend' | string }
-export interface LeaderboardEntry { id: string; username: string; display_name: string; avatar_color: number; listens: number; seconds: number; top_artist?: string; me: boolean }
+export interface FriendRequest { id: string; username: string; display_name: string; avatar_color: number; avatar_url?: string | null; incoming: boolean }
+export interface UserResult { id: string; username: string; display_name: string; avatar_color: number; avatar_url?: string | null; status: 'none' | 'sent' | 'received' | 'friend' | string }
+export interface LeaderboardEntry { id: string; username: string; display_name: string; avatar_color: number; avatar_url?: string | null; listens: number; seconds: number; top_artist?: string; me: boolean }
 export interface Stats {
   listens: number; seconds: number;
   artists: { a: string; n: number }[]; songs: { t: string; a: string; l?: string; y?: string; n: number }[];
   genres: { g: string; n: number }[]; days: { d: string; n: number }[]; recent: { t: string; a: string; l?: string; y?: string; at?: string }[];
 }
 export interface Discovery { title: string; artist: string; album?: string; yt?: string; friends: string[]; plays: number }
-export interface Member { id: string; username: string; display_name?: string; avatar_color: number; host?: boolean }
+export interface Member { id: string; username: string; display_name?: string; avatar_color: number; avatar_url?: string | null; host?: boolean }
 export interface SharedPlaylist {
   id: string; owner: string; owner_name: string; name: string; description: string; invite_code: string;
-  updated_at?: string; tracks: number; members: Member[];
+  updated_at?: string; tracks: number; members: Member[]; cover_url?: string | null;
 }
 export interface SharedTrack { id: string; playlist_id: string; position: number; title: string; artist: string; album?: string; seconds?: number; yt?: string; added_by?: string }
-export interface LiveRoom { id: string; name: string; code: string; host: string; host_name: string; avatar_color: number; track?: Track | null; playing: boolean; listeners: number }
+export interface LiveRoom { id: string; name: string; code: string; host: string; host_name: string; avatar_color: number; avatar_url?: string | null; track?: Track | null; playing: boolean; listeners: number }
 export interface RoomState {
   id: string; host: string; name: string; code: string; track?: Track | null; playing: boolean; position: number;
   queue: (Track & { by?: string })[]; active: boolean; updated_at: string; now: string; members: Member[];
-  messages: { id: number; body: string; at?: string; user_id: string; name: string; avatar_color: number }[];
+  messages: { id: number; body: string; at?: string; user_id: string; name: string; avatar_color: number; avatar_url?: string | null }[];
+  /** Whether listeners may play, pause and skip. */
+  members_control?: boolean;
+  /** Listeners' requests of the last seconds (only the host gets them). */
+  commands?: { id: number; action: 'play' | 'pause' | 'next' | 'previous' | 'seek' | string; value?: number | null }[];
 }
 export interface InboxItem {
-  id: number; sender: string; sender_name: string; avatar_color: number; kind: 'song' | 'album' | 'playlist' | 'artist' | string;
+  id: number; sender: string; sender_name: string; avatar_color: number; avatar_url?: string | null; kind: 'song' | 'album' | 'playlist' | 'artist' | string;
   title: string; subtitle?: string; tracks: Track[]; message?: string; seen: boolean; created_at?: string;
 }
 
 export const memberName = (m: { display_name?: string; username: string }) => (m.display_name || m.username);
 export const isListening = (f: Friend) => f.playing && Date.parse(f.activity_at ?? '') > Date.now() - 600_000;
 export const isOnline = (f: Friend) => Date.parse(f.last_seen ?? '') > Date.now() - 180_000;
-export const artworkFor = (track?: Track | null) => (track?.y ? `https://i.ytimg.com/vi/${track.y}/hqdefault.jpg` : undefined);
+export const artworkFor = (track?: Track | null) => track?.c ?? (track?.y ? `https://i.ytimg.com/vi/${track.y}/hqdefault.jpg` : undefined);
 export const palette = ['#FF4566', '#FF9500', '#FACC14', '#33C759', '#30B0C7', '#0A84FF', '#5E5CE6', '#BF5AF2'];
 export const colorFor = (i: number) => palette[((i % palette.length) + palette.length) % palette.length];
 
@@ -154,6 +159,65 @@ export async function request<T = unknown>(path: string, init: { method?: string
 export const rest = <T = unknown>(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}) => request<T>('/rest/v1/' + path, init);
 export const rpc = <T = unknown>(name: string, params: Record<string, unknown> = {}, signedIn = true) =>
   request<T>('/rest/v1/rpc/' + name, { method: 'POST', body: params, signedIn });
+
+// MARK: Files (profile photos, playlist covers and live room songs, in the public "echo" bucket)
+
+export const publicURL = (path: string) => `${ONLINE_URL}/storage/v1/object/public/echo/${path}`;
+
+/** Puts a file in this account's folder and returns its public link. */
+export async function upload(name: string, data: Blob, contentType: string): Promise<string> {
+  if (!session) throw new OnlineError(errorText('online_error_signed_out'));
+  if (session.expiresAt < Date.now() + 120_000) await refreshSession().catch(() => {});
+  const current = session;
+  if (!current) throw new OnlineError(errorText('online_error_signed_out'));
+  const path = `${current.userId.toLowerCase()}/${name}`;
+  const send = (token: string) => fetch(`${ONLINE_URL}/storage/v1/object/echo/${path}`, {
+    method: 'POST', body: data,
+    headers: { apikey: ONLINE_KEY, Authorization: `Bearer ${token}`, 'Content-Type': contentType, 'x-upsert': 'true', 'cache-control': '3600' },
+  });
+  let response: Response;
+  try {
+    response = await send(current.access);
+    if (response.status === 401 || response.status === 403) {
+      await refreshSession();
+      response = await send(session?.access ?? current.access);
+    }
+  } catch (e) {
+    if (e instanceof OnlineError) throw e;
+    throw new OnlineError(errorText('online_error_server'));
+  }
+  if (!response.ok) throw new OnlineError(message(await response.text(), response.status));
+  return publicURL(path);
+}
+
+/** Removes files from this account's folder. */
+export async function removeFiles(names: string[]): Promise<void> {
+  if (!session || !names.length) return;
+  const me = session.userId.toLowerCase();
+  await request('/storage/v1/object/echo', { method: 'DELETE', body: { prefixes: names.map((n) => `${me}/${n}`) } }).catch(() => {});
+}
+
+export const AVATAR_SIDE = 256;
+export const COVER_SIDE = 400;
+export const ROOM_COVER_SIDE = 300;
+
+/** A square JPEG of at most `side` pixels at quality 0.6: small, to save storage. */
+export async function squareJPEG(source: Blob, side: number): Promise<Blob | null> {
+  try {
+    const image = await createImageBitmap(source);
+    const crop = Math.min(image.width, image.height);
+    if (!crop) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.min(side, crop);
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.drawImage(image, (image.width - crop) / 2, (image.height - crop) / 2, crop, crop, 0, 0, canvas.width, canvas.height);
+    image.close();
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.6));
+  } catch {
+    return null;
+  }
+}
 
 // MARK: Accounts
 

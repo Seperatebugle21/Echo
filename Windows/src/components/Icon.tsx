@@ -42,7 +42,7 @@ const map: Record<string, Entry> = {
   'iphone': [L.Smartphone], 'laptopcomputer.and.iphone': [L.MonitorSmartphone], 'qrcode': [L.QrCode], 'qrcode.viewfinder': [L.ScanQrCode], 'wifi': [L.Wifi],
   'music.mic': [L.MicVocal], 'radio': [L.Radio], 'flame.fill': [L.Flame, true], 'leaf.fill': [L.Leaf, true],
   // Echo Online
-  'person.2': [L.Users], 'person.badge.plus': [L.UserPlus], 'person.badge.minus': [L.UserMinus], 'tray': [L.Inbox], 'tray.fill': [L.Inbox],
+  'hand.raised.fill': [L.Hand], 'person.2': [L.Users], 'person.badge.plus': [L.UserPlus], 'person.badge.minus': [L.UserMinus], 'tray': [L.Inbox], 'tray.fill': [L.Inbox],
   'tray.and.arrow.down.fill': [L.InboxIcon], 'paperplane': [L.Send], 'trophy.fill': [L.Trophy, true], 'crown.fill': [L.Crown, true],
   'pin.fill': [L.Pin, true], 'pin.slash': [L.PinOff], 'number': [L.Hash], 'at': [L.AtSign], 'phone.fill': [L.Phone, true],
   'envelope.fill': [L.Mail], 'server.rack': [L.Server], 'apple.logo': [L.Apple, true], 'arrow.up.circle.fill': [L.CircleArrowUp, true],

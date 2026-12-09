@@ -49,6 +49,8 @@ export interface EchoNativePlugin {
   shareScan(): Promise<{ value?: string }>;
   sharePending(): Promise<{ url?: string }>;
   onlinePending(): Promise<{ url?: string }>;
+  onlinePrepareAudio(o: { file: string }): Promise<{ file: string; ext: string; mime: string; temporary: boolean }>;
+  onlineDiscardAudio(o: { file: string }): Promise<void>;
   shareText(o: { text: string }): Promise<void>;
   clipboardRead(): Promise<{ text?: string }>;
   clipboardWrite(o: { text: string }): Promise<void>;

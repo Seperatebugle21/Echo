@@ -181,6 +181,29 @@ public class EchoPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** A live room's song, ready to go online: as it is, or as AAC 256 kbps when it is lossless. */
+    @PluginMethod
+    public void onlinePrepareAudio(PluginCall call) {
+        String file = call.getString("file");
+        if (file == null) { call.reject("No file"); return; }
+        background(call, () -> {
+            OnlineAudio.Prepared prepared = OnlineAudio.prepare(getContext(), new File(file));
+            JSObject r = new JSObject();
+            r.put("file", prepared.file.getAbsolutePath());
+            r.put("ext", prepared.ext);
+            r.put("mime", prepared.mime);
+            r.put("temporary", prepared.temporary);
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void onlineDiscardAudio(PluginCall call) {
+        String file = call.getString("file");
+        if (file != null) OnlineAudio.discard(getContext(), new File(file));
+        call.resolve();
+    }
+
     @PluginMethod
     public void sharePending(PluginCall call) {
         String link = pendingShareLink;

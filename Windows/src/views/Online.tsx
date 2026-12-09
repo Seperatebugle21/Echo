@@ -3,14 +3,14 @@ import type { Song } from '../../shared/types';
 import { t, useLanguage } from '../i18n';
 import * as net from '../lib/online';
 import { artworkFor, colorFor, isListening, isOnline, memberName, type Friend, type InboxItem, type SharedPlaylist, type Stats, type Track } from '../lib/online';
-import { isAndroid, writeClipboard } from '../lib/bridge';
+import { api, fileURL, isAndroid, writeClipboard } from '../lib/bridge';
 import { resolveSubject, type ShareSubject } from '../lib/share';
-import { downloadTracks, keyOf, localSong, onlineBadge, playTrack, unseenInbox, useOnline } from '../store/online';
+import { canControlRoom, downloadTracks, keyOf, localSong, onlineBadge, playTrack, unseenInbox, useOnline } from '../store/online';
 import { musicSongs, playlistSongs, useLibrary } from '../store/library';
 import { usePlayer } from '../store/player';
 import { confirm, toast, useUI } from '../store/ui';
 import { Page, GlassIconButton } from '../components/Page';
-import { Artwork, Mosaic } from '../components/Artwork';
+import { Artwork, Mosaic, PlaylistArtwork } from '../components/Artwork';
 import { Rail, SectionTitle } from '../components/Cards';
 import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, SearchField, Segmented, Spinner, Toggle } from '../components/controls';
@@ -29,14 +29,26 @@ const relative = (iso?: string) => {
   for (const [unit, size] of units) if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
   return format.format(0, 'minute');
 };
+/** An image picked from this computer or phone, for a profile photo or a cover. */
+async function pickImage(): Promise<Blob | null> {
+  const file = await api.library.pickImage().catch(() => null);
+  if (!file) return null;
+  try { const response = await fetch(fileURL(file)); return response.ok ? await response.blob() : null; } catch { return null; }
+}
+
 async function copy(text: string) { try { await writeClipboard(text); toast(t('online_copied'), 'doc.on.doc'); } catch { /* ignore */ } }
 
-export function Avatar({ name, color, size = 44, online }: { name: string; color: number; size?: number; online?: boolean }) {
+export function Avatar({ name, color, size = 44, online, url }: { name: string; color: number; size?: number; online?: boolean; url?: string | null }) {
   const tint = colorFor(color);
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <span style={{ position: 'relative', width: size, height: size, flexShrink: 0, display: 'inline-flex' }} aria-hidden>
-      <span style={{ width: size, height: size, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: size * 0.42, background: `linear-gradient(145deg, ${tint}, color-mix(in srgb, ${tint} 65%, transparent))` }}>
+      <span style={{ width: size, height: size, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: size * 0.42, background: `linear-gradient(145deg, ${tint}, color-mix(in srgb, ${tint} 65%, transparent))`, overflow: 'hidden', position: 'relative' }}>
         {(name || '?').slice(0, 1).toUpperCase()}
+        {url && failed !== url && (
+          <img src={url} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setFailed(url)}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+        )}
       </span>
       {online && <span style={{ position: 'absolute', right: 0, bottom: 0, width: size * 0.28, height: size * 0.28, borderRadius: '50%', background: '#34c759', boxShadow: '0 0 0 2px var(--bg-solid)' }} />}
     </span>
@@ -223,7 +235,7 @@ function OnlineHub({ back }: { back?: boolean }) {
       </span>
       <GlassIconButton icon="person.badge.plus" label={t('online_add_friend')} onClick={() => push({ name: 'onlineAdd' })} />
       <button className="press" aria-label={t('online_profile')} onClick={() => push({ name: 'onlineProfile' })}>
-        <Avatar name={s.me ? memberName(s.me) : '?'} color={s.me?.avatar_color ?? 0} size={44} />
+        <Avatar name={s.me ? memberName(s.me) : '?'} color={s.me?.avatar_color ?? 0} url={s.me?.avatar_url} size={44} />
       </button>
     </>
   );
@@ -282,7 +294,7 @@ function OnlineHub({ back }: { back?: boolean }) {
             <Group title={t('online_friends')}>
               {s.friends.map((f) => (
                 <button key={f.id} className="cell" style={{ ['--inset' as any]: '70px' }} onClick={() => push({ name: 'onlineFriend', id: f.id })}>
-                  <Avatar name={memberName(f)} color={f.avatar_color} size={42} online={isOnline(f)} />
+                  <Avatar name={memberName(f)} color={f.avatar_color} url={f.avatar_url} size={42} online={isOnline(f)} />
                   <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
                     <span className="truncate" style={{ fontWeight: 600 }}>{memberName(f)}</span>
                     <span className="caption secondary truncate">{f.track ? `${isListening(f) ? '♪ ' : ''}${f.track.t} · ${f.track.a}` : '@' + f.username}</span>
@@ -328,7 +340,7 @@ function ActivityCard({ friend }: { friend: Friend }) {
     <button className="press col" style={{ width: 150, gap: 6, textAlign: 'left' }} onClick={() => push({ name: 'onlineFriend', id: friend.id })}>
       <span style={{ position: 'relative' }}>
         <TrackCover track={friend.track} size={150} radius={16} />
-        <span style={{ position: 'absolute', left: 8, bottom: 8 }}><Avatar name={memberName(friend)} color={friend.avatar_color} size={34} online={isOnline(friend)} /></span>
+        <span style={{ position: 'absolute', left: 8, bottom: 8 }}><Avatar name={memberName(friend)} color={friend.avatar_color} url={friend.avatar_url} size={34} online={isOnline(friend)} /></span>
         {listening && <span className="pill" style={{ position: 'absolute', top: 8, left: 8, background: '#ff3b30', color: '#fff', height: 22, fontSize: 11 }}><Icon name="waveform" size={12} />{t('online_live')}</span>}
       </span>
       <span className="subhead truncate" style={{ fontWeight: 600 }}>{memberName(friend)}</span>
@@ -343,7 +355,7 @@ function LeaderboardRow({ rank, entry }: { rank: number; entry: net.LeaderboardE
   return (
     <div className="cell" style={{ ['--inset' as any]: '100px' }}>
       <span className="mono-digits" style={{ width: 26, textAlign: 'center', fontWeight: 800, color: medal ?? 'var(--text-2)' }}>{rank}</span>
-      <Avatar name={memberName(entry)} color={entry.avatar_color} size={38} />
+      <Avatar name={memberName(entry)} color={entry.avatar_color} url={entry.avatar_url} size={38} />
       <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
         <span className="truncate" style={{ fontWeight: entry.me ? 700 : 500 }}>{entry.me ? t('online_you', memberName(entry)) : memberName(entry)}</span>
         {entry.top_artist && <span className="caption secondary truncate">{entry.top_artist}</span>}
@@ -410,9 +422,10 @@ export function OnlineRoomView() {
   const s = useOnline();
   const player = usePlayer();
   const [message, setMessage] = useState('');
-  const [picking, setPicking] = useState<'play' | 'queue' | null>(null);
+  const [picking, setPicking] = useState<'play' | 'queue' | 'playlist' | null>(null);
   const room = s.room;
   const host = !!room && room.host === s.session?.userId;
+  const control = canControlRoom(s);
   useEffect(() => { if (!room) useUI.getState().pop(); }, [!room]);
   if (!room) return <Page title={t('online_rooms')} back><div className="center" style={{ padding: 60 }}><Spinner /></div></Page>;
 
@@ -435,7 +448,7 @@ export function OnlineRoomView() {
           {room.members.map((m) => (
             <div key={m.id} className="col center" style={{ gap: 4, width: 60 }}>
               <span style={{ position: 'relative' }}>
-                <Avatar name={memberName(m)} color={m.avatar_color} size={46} online />
+                <Avatar name={memberName(m)} color={m.avatar_color} url={m.avatar_url} size={46} online />
                 {m.host && <span style={{ position: 'absolute', top: -6, right: -4, color: '#FFD60A' }}><Icon name="crown.fill" size={14} /></span>}
               </span>
               <span className="caption2 truncate" style={{ maxWidth: 60 }}>{memberName(m)}</span>
@@ -451,26 +464,44 @@ export function OnlineRoomView() {
           </div>
           {host ? (
             <>
-              <div className="row" style={{ gap: 24 }}>
-                <button className="icon-btn" aria-label={t('online_room_pick')} onClick={() => setPicking('play')}><Icon name="music.note.list" size={24} /></button>
-                <button className="icon-btn" style={{ width: 60, height: 60, background: 'var(--accent)', color: 'var(--on-accent)' }} aria-label={t(player.playing ? 'home_pause' : 'home_play')} disabled={!player.current()} onClick={() => player.toggle()}>
-                  <Icon name={player.playing ? 'pause.fill' : 'play.fill'} size={26} />
-                </button>
-                <button className="icon-btn" aria-label={t('online_room_next')} disabled={!room.queue.some((q) => localSong(q))} onClick={() => { const song = room.queue.map((q) => localSong(q)).find(Boolean); if (song) s.playInRoom(song); }}>
-                  <Icon name="forward.fill" size={24} />
-                </button>
+              <RoomControls playing={player.playing} disabled={!player.current()}
+                onPrevious={() => player.previous()} onToggle={() => player.toggle()}
+                onNext={() => { const song = room.queue.map((q) => localSong(q)).find(Boolean); if (song) s.playInRoom(song); else player.next(true); }} />
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button className="btn btn-small" onClick={() => setPicking('play')}><Icon name="music.note" size={15} />{t('online_room_pick')}</button>
+                <button className="btn btn-small" onClick={() => setPicking('playlist')}><Icon name="music.note.list" size={15} />{t('online_room_play_playlist')}</button>
               </div>
+              {s.roomStreamError && <span className="footnote" style={{ color: '#ff3b30' }}>{s.roomStreamError}</span>}
               <span className="caption secondary">{t('online_room_host_footer')}</span>
             </>
-          ) : s.roomMissing ? (
-            <>
-              <span className="subhead secondary">{t('online_room_missing')}</span>
-              <button className="btn btn-accent" onClick={() => void downloadTracks([s.roomMissing!])}><Icon name="arrow.down.circle.fill" size={17} />{t('fetchurlviews_download')}</button>
-            </>
           ) : (
-            <span className="caption secondary row" style={{ gap: 6 }}><Icon name={room.playing ? 'waveform' : 'pause.fill'} size={14} />{t(room.playing ? 'online_room_synced' : 'online_room_paused')}</span>
+            <>
+              {s.roomStreaming ? (
+                <span className="caption secondary row" style={{ gap: 8 }}><Spinner size={14} />{t('online_room_streaming')}</span>
+              ) : s.roomMissing ? (
+                <>
+                  <span className="subhead secondary">{t('online_room_missing')}</span>
+                  <button className="btn btn-accent" onClick={() => void downloadTracks([s.roomMissing!])}><Icon name="arrow.down.circle.fill" size={17} />{t('fetchurlviews_download')}</button>
+                </>
+              ) : (
+                <span className="caption secondary row" style={{ gap: 6 }}><Icon name={room.playing ? 'waveform' : 'pause.fill'} size={14} />{t(room.playing ? 'online_room_synced' : 'online_room_paused')}</span>
+              )}
+              {control && (
+                <RoomControls playing={room.playing} disabled={!room.track}
+                  onPrevious={() => void s.roomControl('previous')} onToggle={() => void s.roomControl(room.playing ? 'pause' : 'play')}
+                  onNext={() => void s.roomControl('next')} />
+              )}
+            </>
           )}
         </div>
+
+        {host && (
+          <Group footer={t('online_room_members_control_detail')}>
+            <Cell icon="hand.raised.fill" color="#5E5CE6" title={t('online_room_members_control')}>
+              <Toggle on={!!room.members_control} label={t('online_room_members_control')} onChange={(on) => void s.setMembersControl(on)} />
+            </Cell>
+          </Group>
+        )}
 
         <div className="col" style={{ gap: 10 }}>
           <div className="row"><h2 className="title2 grow">{t('online_room_queue')}</h2><button className="icon-btn" aria-label={t('online_room_queue_add')} onClick={() => setPicking('queue')}><Icon name="plus.circle.fill" size={26} style={{ color: 'var(--accent)' }} /></button></div>
@@ -482,7 +513,7 @@ export function OnlineRoomView() {
                 <div key={i} className="cell" style={{ ['--inset' as any]: '72px' }}>
                   <TrackCover track={q} size={44} radius={7} />
                   <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="truncate">{q.t}</span><span className="caption secondary truncate">{q.a}</span></span>
-                  {by && <Avatar name={memberName(by)} color={by.avatar_color} size={22} />}
+                  {by && <Avatar name={memberName(by)} color={by.avatar_color} url={by.avatar_url} size={22} />}
                   {host && song && <button className="btn btn-small" onClick={() => s.playInRoom(song)}><Icon name="play.fill" size={13} /></button>}
                   {!song && <button className="btn btn-small" aria-label={t('fetchurlviews_download')} onClick={() => void downloadTracks([q])}><Icon name="arrow.down.circle" size={15} /></button>}
                 </div>
@@ -498,7 +529,7 @@ export function OnlineRoomView() {
             const mine = m.user_id === s.session?.userId;
             return (
               <div key={m.id} className="row" style={{ gap: 8, alignItems: 'flex-end', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
-                {!mine && <Avatar name={m.name} color={m.avatar_color} size={28} />}
+                {!mine && <Avatar name={m.name} color={m.avatar_color} url={m.avatar_url} size={28} />}
                 <div className="col" style={{ maxWidth: '75%', padding: '8px 12px', borderRadius: 16, gap: 2, background: mine ? 'var(--accent)' : 'var(--card)', color: mine ? 'var(--on-accent)' : 'var(--text)', boxShadow: mine ? undefined : 'inset 0 0 0 0.5px var(--separator)' }}>
                   {!mine && <span className="caption2" style={{ fontWeight: 700, color: colorFor(m.avatar_color) }}>{m.name}</span>}
                   <span className="subhead" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.body}</span>
@@ -512,8 +543,57 @@ export function OnlineRoomView() {
           </div>
         </div>
       </div>
-      {picking && <SongPicker title={t(picking === 'play' ? 'online_room_pick' : 'online_room_queue_add')} onClose={() => setPicking(null)} onPick={(song) => { if (picking === 'play') s.playInRoom(song); else void s.queueInRoom(song); setPicking(null); }} />}
+      {picking === 'playlist' && <PlaylistPicker onClose={() => setPicking(null)} onPick={(id, shuffled) => { s.playPlaylistInRoom(id, shuffled); setPicking(null); }} />}
+      {(picking === 'play' || picking === 'queue') && <SongPicker title={t(picking === 'play' ? 'online_room_pick' : 'online_room_queue_add')} onClose={() => setPicking(null)} onPick={(song) => { if (picking === 'play') s.playInRoom(song); else void s.queueInRoom(song); setPicking(null); }} />}
     </Page>
+  );
+}
+
+function RoomControls({ playing, disabled, onPrevious, onToggle, onNext }: { playing: boolean; disabled?: boolean; onPrevious: () => void; onToggle: () => void; onNext: () => void }) {
+  return (
+    <div className="row" style={{ gap: 24 }}>
+      <button className="icon-btn" aria-label={t('online_room_previous')} disabled={disabled} onClick={onPrevious}><Icon name="backward.fill" size={24} /></button>
+      <button className="icon-btn" style={{ width: 60, height: 60, background: 'var(--accent)', color: 'var(--on-accent)' }} aria-label={t(playing ? 'home_pause' : 'home_play')} disabled={disabled} onClick={onToggle}>
+        <Icon name={playing ? 'pause.fill' : 'play.fill'} size={26} />
+      </button>
+      <button className="icon-btn" aria-label={t('online_room_next')} disabled={disabled} onClick={onNext}><Icon name="forward.fill" size={24} /></button>
+    </div>
+  );
+}
+
+/** Picks a playlist for the room, in a dialog over the page. */
+function PlaylistPicker({ onPick, onClose }: { onPick: (id: string, shuffled: boolean) => void; onClose: () => void }) {
+  const lib = useLibrary();
+  const [shuffled, setShuffled] = useState(false);
+  const lists = lib.playlists.map((p) => ({ p, songs: playlistSongs(lib, p).filter((x) => !x.podcastEpisodeID) })).filter((x) => x.songs.length);
+  return (
+    <>
+      <div className="sheet-backdrop" onClick={onClose} />
+      <div className="sheet medium" role="dialog" aria-modal>
+        <div className="sheet-header">
+          <button className="icon-btn" style={{ background: 'var(--fill-2)' }} aria-label={t('action_close')} onClick={onClose}><Icon name="xmark" size={17} weight={2.6} /></button>
+          <span className="sheet-title truncate">{t('online_room_play_playlist')}</span>
+          <span style={{ width: 44 }} />
+        </div>
+        <div className="sheet-body col" style={{ gap: 10 }}>
+          <Group>
+            <Cell icon="shuffle" color="#FF9500" title={t('online_room_shuffle')}><Toggle on={shuffled} label={t('online_room_shuffle')} onChange={setShuffled} /></Cell>
+          </Group>
+          {lists.length === 0 ? <div className="subhead secondary">{t('online_room_no_playlists')}</div> : (
+            <Group>{lists.map(({ p, songs }) => (
+              <button key={p.id} className="cell" style={{ ['--inset' as any]: '72px' }} onClick={() => onPick(p.id, shuffled)}>
+                <PlaylistArtwork cover={p.cover} songs={songs} size={44} radius={7} />
+                <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+                  <span className="truncate">{p.nameKey ? t(p.nameKey) : p.name}</span>
+                  <span className="caption secondary truncate">{t('online_room_playlist_songs', songs.length)}</span>
+                </span>
+                <Icon name="play.circle.fill" size={24} style={{ color: 'var(--accent)' }} />
+              </button>
+            ))}</Group>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -588,13 +668,21 @@ function linkedSongs(shared: SharedPlaylist): Song[] {
   return local ? playlistSongs(lib, local) : [];
 }
 
+/** A shared playlist's cover: the owner's picture, this library's cover, or its songs. */
+function SharedCover({ playlist, songs, size, radius }: { playlist: SharedPlaylist; songs: Song[]; size: number; radius: number }) {
+  const local = useLibrary((s) => s.playlists.find((p) => p.onlineId === playlist.id));
+  if (local?.cover && local.cover.kind !== 'songs') return <PlaylistArtwork cover={local.cover} songs={songs} size={size} radius={radius} />;
+  if (playlist.cover_url) return <Artwork url={playlist.cover_url} size={size} radius={radius} symbol="music.note.list" />;
+  return <Mosaic songs={songs.slice(0, 4)} size={size} radius={radius} />;
+}
+
 function SharedCard({ playlist }: { playlist: SharedPlaylist }) {
   useLibrary((s) => s.playlists);
   const songs = linkedSongs(playlist);
   return (
     <button className="press col" style={{ width: 150, gap: 6, textAlign: 'left' }} onClick={() => push({ name: 'onlineShared', id: playlist.id })}>
       <span style={{ position: 'relative' }}>
-        <Mosaic songs={songs.slice(0, 4)} size={150} radius={16} />
+        <SharedCover playlist={playlist} songs={songs} size={150} radius={16} />
         <span style={{ position: 'absolute', right: 8, bottom: 8, width: 26, height: 26, borderRadius: 13, background: 'var(--accent)', color: 'var(--on-accent)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="person.2.fill" size={14} /></span>
       </span>
       <span className="subhead truncate" style={{ fontWeight: 600 }}>{playlist.name}</span>
@@ -610,6 +698,7 @@ export function OnlineSharedView({ id }: { id: string }) {
   useLibrary((x) => x.playlists);
   const shared = s.sharedPlaylists.find((p) => p.id === id);
   const [tracks, setTracks] = useState<net.SharedTrack[] | null>(null);
+  const [settings, setSettings] = useState(false);
   const load = async () => setTracks(await s.tracks(id));
   useEffect(() => { void load(); }, [id]);
   if (!shared) return <Page title={t('online_shared_playlists')} back><Empty icon="music.note.list" title={t('online_playlist_not_found')} /></Page>;
@@ -629,16 +718,17 @@ export function OnlineSharedView({ id }: { id: string }) {
   };
 
   return (
-    <Page title={shared.name} back>
+    <Page title={shared.name} back trailing={owner ? <GlassIconButton icon="gearshape" label={t('online_playlist_settings')} onClick={() => setSettings(true)} /> : undefined}>
       <div className="page-pad col" style={{ gap: 18, paddingBottom: 30 }}>
         <div className="col center" style={{ gap: 10, textAlign: 'center' }}>
           <span style={{ position: 'relative' }}>
-            <Mosaic songs={list.map((x) => localSong(x.track)).filter((x): x is Song => !!x).slice(0, 4)} size={200} radius={22} />
+            <SharedCover playlist={shared} songs={list.map((x) => localSong(x.track)).filter((x): x is Song => !!x)} size={200} radius={22} />
             <span style={{ position: 'absolute', right: -6, bottom: -6, width: 32, height: 32, borderRadius: 16, background: colorFor(ownerColor), color: '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="person.2.fill" size={16} /></span>
           </span>
           <span className="title2">{shared.name}</span>
+          {shared.description && <span className="subhead" style={{ maxWidth: 520, whiteSpace: 'pre-wrap' }}>{shared.description}</span>}
           <span className="subhead secondary">{t('online_playlist_by', shared.owner_name)}</span>
-          <span className="row" style={{ gap: 0 }}>{shared.members.slice(0, 8).map((m, i) => <span key={m.id} style={{ marginLeft: i ? -10 : 0, borderRadius: '50%', boxShadow: '0 0 0 2px var(--bg-solid)' }}><Avatar name={memberName(m)} color={m.avatar_color} size={32} /></span>)}</span>
+          <span className="row" style={{ gap: 0 }}>{shared.members.slice(0, 8).map((m, i) => <span key={m.id} style={{ marginLeft: i ? -10 : 0, borderRadius: '50%', boxShadow: '0 0 0 2px var(--bg-solid)' }}><Avatar name={memberName(m)} color={m.avatar_color} url={m.avatar_url} size={32} /></span>)}</span>
           <span className="caption secondary">{t('online_playlist_meta', list.length, shared.members.length)}</span>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -653,7 +743,7 @@ export function OnlineSharedView({ id }: { id: string }) {
           <Group title={t('online_invite_friend')}>
             {friendsOut.map((f) => (
               <div key={f.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
-                <Avatar name={memberName(f)} color={f.avatar_color} size={36} online={isOnline(f)} />
+                <Avatar name={memberName(f)} color={f.avatar_color} url={f.avatar_url} size={36} online={isOnline(f)} />
                 <span className="grow truncate">{memberName(f)}</span>
                 <button className="btn btn-small btn-accent" onClick={() => void s.invite(f.id, shared.id)}>{t('online_invite')}</button>
               </div>
@@ -670,7 +760,7 @@ export function OnlineSharedView({ id }: { id: string }) {
               <button key={row.id} className="cell" style={{ ['--inset' as any]: '74px' }} onClick={() => playOrDownload(track)}>
                 <TrackCover track={track} size={46} radius={7} />
                 <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="truncate">{track.t}</span><span className="caption secondary truncate">{track.a}</span></span>
-                {by && <Avatar name={memberName(by)} color={by.avatar_color} size={22} />}
+                {by && <Avatar name={memberName(by)} color={by.avatar_color} url={by.avatar_url} size={22} />}
                 <span style={{ color: song ? '#34c759' : 'var(--accent)' }}><Icon name={song ? 'checkmark.circle.fill' : 'arrow.down.circle'} size={20} /></span>
               </button>
             );
@@ -678,7 +768,95 @@ export function OnlineSharedView({ id }: { id: string }) {
         )}
         <button className="btn btn-destructive" onClick={() => void leave()}><Icon name={owner ? 'trash' : 'rectangle.portrait.and.arrow.right'} size={16} />{t(owner ? 'online_playlist_delete' : 'online_playlist_leave')}</button>
       </div>
+      {settings && owner && <SharedSettings shared={shared} songs={list.map((x) => localSong(x.track)).filter((x): x is Song => !!x)} onClose={() => setSettings(false)} />}
     </Page>
+  );
+}
+
+/** The owner's settings: cover, name, description and who is in. */
+function SharedSettings({ shared, songs, onClose }: { shared: SharedPlaylist; songs: Song[]; onClose: () => void }) {
+  const s = useOnline();
+  const [name, setName] = useState(shared.name);
+  const [description, setDescription] = useState(shared.description ?? '');
+  const [busy, setBusy] = useState(false);
+  const me = s.session?.userId;
+  const members = shared.members.filter((m) => m.id !== shared.owner);
+  const friendsOut = s.friends.filter((f) => !shared.members.some((m) => m.id === f.id));
+  const local = useLibrary((x) => x.playlists.find((p) => p.onlineId === shared.id));
+  const hasCover = !!shared.cover_url || (!!local?.cover && local.cover.kind !== 'songs');
+
+  const chooseCover = async () => {
+    const image = await pickImage();
+    if (!image) return;
+    setBusy(true);
+    try { await s.setSharedCover(shared.id, image); } finally { setBusy(false); }
+  };
+  const removeCover = async () => { setBusy(true); try { await s.setSharedCover(shared.id, null); } finally { setBusy(false); } };
+  const save = async () => {
+    if (name.trim() !== shared.name || description.trim() !== (shared.description ?? '')) {
+      setBusy(true);
+      const ok = await s.updateShared(shared.id, name, description).finally(() => setBusy(false));
+      if (!ok) return;
+    }
+    onClose();
+  };
+  const remove = async (user: string, label: string) => {
+    const ok = await confirm({ title: t('online_playlist_remove_member_title', label), confirm: t('online_playlist_remove_member'), destructive: true });
+    if (ok) await s.removeMember(user, shared.id);
+  };
+
+  return (
+    <>
+      <div className="sheet-backdrop" onClick={onClose} />
+      <div className="sheet medium" role="dialog" aria-modal>
+        <div className="sheet-header">
+          <button className="icon-btn" style={{ background: 'var(--fill-2)' }} aria-label={t('action_close')} onClick={onClose}><Icon name="xmark" size={17} weight={2.6} /></button>
+          <span className="sheet-title truncate">{t('online_playlist_settings')}</span>
+          <button className="btn btn-small btn-accent" disabled={busy || !name.trim()} onClick={() => void save()}>{busy ? <Spinner size={14} /> : t('action_done')}</button>
+        </div>
+        <div className="sheet-body col" style={{ gap: 16 }}>
+          <div className="col center" style={{ gap: 10 }}>
+            <SharedCover playlist={shared} songs={songs} size={150} radius={18} />
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-small" disabled={busy} onClick={() => void chooseCover()}><Icon name="photo" size={15} />{t('online_cover_choose')}</button>
+              {hasCover && <button className="btn btn-small btn-destructive" disabled={busy} onClick={() => void removeCover()}><Icon name="trash" size={15} />{t('online_cover_remove')}</button>}
+            </div>
+            <span className="caption secondary" style={{ textAlign: 'center' }}>{t('online_cover_footer')}</span>
+          </div>
+          <Group title={t('online_playlist_details')}>
+            <div className="cell"><input className="field grow" style={{ background: 'transparent' }} placeholder={t('playlist_name_placeholder')} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></div>
+            <div className="cell"><textarea className="field grow" style={{ background: 'transparent' }} rows={3} maxLength={300} placeholder={t('online_playlist_description')} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+          </Group>
+          <Group title={t('online_playlist_members_count', shared.members.length)}>
+            {shared.members.filter((m) => m.id === shared.owner).map((m) => (
+              <div key={m.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
+                <Avatar name={memberName(m)} color={m.avatar_color} url={m.avatar_url} size={36} />
+                <span className="grow truncate">{memberName(m)}</span>
+                <span className="caption secondary">{t('online_playlist_owner')}</span>
+              </div>
+            ))}
+            {members.map((m) => (
+              <div key={m.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
+                <Avatar name={memberName(m)} color={m.avatar_color} url={m.avatar_url} size={36} />
+                <span className="grow col" style={{ minWidth: 0, gap: 1 }}><span className="truncate">{memberName(m)}</span><span className="caption secondary truncate">@{m.username}</span></span>
+                {m.id !== me && <button className="btn btn-small btn-destructive" aria-label={t('online_playlist_remove_member')} onClick={() => void remove(m.id, memberName(m))}><Icon name="person.badge.minus" size={15} /></button>}
+              </div>
+            ))}
+          </Group>
+          {friendsOut.length > 0 && (
+            <Group title={t('online_invite_friend')}>
+              {friendsOut.map((f) => (
+                <div key={f.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
+                  <Avatar name={memberName(f)} color={f.avatar_color} url={f.avatar_url} size={36} online={isOnline(f)} />
+                  <span className="grow truncate">{memberName(f)}</span>
+                  <button className="btn btn-small btn-accent" onClick={() => void s.invite(f.id, shared.id)}><Icon name="person.badge.plus" size={15} />{t('online_invite')}</button>
+                </div>
+              ))}
+            </Group>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -716,7 +894,7 @@ export function SharePlaylistSheet({ playlistId }: { playlistId: string }) {
                   const member = invited.has(f.id) || shared.members.some((m) => m.id === f.id);
                   return (
                     <div key={f.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
-                      <Avatar name={memberName(f)} color={f.avatar_color} size={36} online={isOnline(f)} />
+                      <Avatar name={memberName(f)} color={f.avatar_color} url={f.avatar_url} size={36} online={isOnline(f)} />
                       <span className="grow truncate">{memberName(f)}</span>
                       {member ? <span style={{ color: '#34c759' }}><Icon name="checkmark.circle.fill" size={22} /></span>
                         : <button className="btn btn-small btn-accent" onClick={() => { setInvited(new Set([...invited, f.id])); void s.invite(f.id, shared.id); }}>{t('online_invite')}</button>}
@@ -755,7 +933,7 @@ export function OnlineInboxView() {
               onContextMenu={(e) => { e.preventDefault(); void useOnline.getState().deleteInbox(item); }}>
               <span style={{ position: 'relative' }}>
                 <TrackCover track={item.tracks[0]} size={52} radius={item.kind === 'artist' ? 26 : 9} />
-                <span style={{ position: 'absolute', right: -5, bottom: -5, borderRadius: '50%', boxShadow: '0 0 0 2px var(--bg-solid)' }}><Avatar name={item.sender_name} color={item.avatar_color} size={22} /></span>
+                <span style={{ position: 'absolute', right: -5, bottom: -5, borderRadius: '50%', boxShadow: '0 0 0 2px var(--bg-solid)' }}><Avatar name={item.sender_name} color={item.avatar_color} url={item.avatar_url} size={22} /></span>
               </span>
               <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
                 <span className="row truncate" style={{ gap: 6, fontWeight: item.seen ? 400 : 700 }}>{!item.seen && <span style={{ width: 8, height: 8, borderRadius: 4, background: 'var(--accent)', flexShrink: 0 }} />}{item.title}</span>
@@ -818,7 +996,7 @@ function InboxHeader({ item }: { item: InboxItem }) {
       <span className="caption secondary" style={{ fontWeight: 600 }}>{t('online_inbox_kind_' + item.kind)}</span>
       <span className="title2">{item.title}</span>
       {item.subtitle && <span className="subhead secondary">{item.subtitle}</span>}
-      <span className="row" style={{ gap: 8 }}><Avatar name={item.sender_name} color={item.avatar_color} size={26} /><span className="subhead">{t('online_inbox_from', item.sender_name)}</span><span className="subhead tertiary">· {relative(item.created_at)}</span></span>
+      <span className="row" style={{ gap: 8 }}><Avatar name={item.sender_name} color={item.avatar_color} url={item.avatar_url} size={26} /><span className="subhead">{t('online_inbox_from', item.sender_name)}</span><span className="subhead tertiary">· {relative(item.created_at)}</span></span>
       {item.message && <span className="body" style={{ padding: '10px 16px', borderRadius: 16, background: `color-mix(in srgb, ${colorFor(item.avatar_color)} 18%, transparent)` }}>{item.message}</span>}
     </div>
   );
@@ -854,7 +1032,7 @@ export function SendToFriendsSheet({ subject }: { subject: ShareSubject }) {
                 const on = selected.has(f.id);
                 return (
                   <button key={f.id} className="cell" style={{ ['--inset' as any]: '66px' }} onClick={() => { const next = new Set(selected); if (on) next.delete(f.id); else next.add(f.id); setSelected(next); }}>
-                    <Avatar name={memberName(f)} color={f.avatar_color} size={38} online={isOnline(f)} />
+                    <Avatar name={memberName(f)} color={f.avatar_color} url={f.avatar_url} size={38} online={isOnline(f)} />
                     <span className="grow col" style={{ gap: 1, minWidth: 0 }}><span className="truncate">{memberName(f)}</span><span className="caption secondary truncate">@{f.username}</span></span>
                     <span style={{ color: on ? 'var(--accent)' : 'var(--text-3)' }}><Icon name={on ? 'checkmark.circle.fill' : 'circle'} size={24} /></span>
                   </button>
@@ -871,10 +1049,10 @@ export function SendToFriendsSheet({ subject }: { subject: ShareSubject }) {
 
 // MARK: Friends and profiles
 
-function ProfileHeader({ name, username, bio, color, online }: { name: string; username: string; bio?: string; color: number; online?: boolean }) {
+function ProfileHeader({ name, username, bio, color, online, url }: { name: string; username: string; bio?: string; color: number; online?: boolean; url?: string | null }) {
   return (
     <div className="col center" style={{ gap: 8, textAlign: 'center' }}>
-      <span style={{ borderRadius: '50%', boxShadow: `0 10px 30px color-mix(in srgb, ${colorFor(color)} 45%, transparent)` }}><Avatar name={name} color={color} size={96} online={online} /></span>
+      <span style={{ borderRadius: '50%', boxShadow: `0 10px 30px color-mix(in srgb, ${colorFor(color)} 45%, transparent)` }}><Avatar name={name} color={color} size={96} online={online} url={url} /></span>
       <span className="title1">{name}</span>
       <span className="subhead secondary">@{username}</span>
       {bio && <span className="subhead" style={{ maxWidth: 420 }}>{bio}</span>}
@@ -966,7 +1144,7 @@ export function OnlineFriendView({ id }: { id: string }) {
   return (
     <Page title={memberName(friend)} back large={false}>
       <div className="col" style={{ gap: 24, paddingBottom: 30, paddingTop: 8 }}>
-        <ProfileHeader name={memberName(friend)} username={friend.username} bio={friend.bio} color={friend.avatar_color} online={isOnline(friend)} />
+        <ProfileHeader name={memberName(friend)} username={friend.username} bio={friend.bio} color={friend.avatar_color} url={friend.avatar_url} online={isOnline(friend)} />
         {friend.track && (
           <div className="page-pad col" style={{ gap: 10 }}>
             <h2 className="title2">{t(listening ? 'online_listening_now' : 'online_last_played')}</h2>
@@ -1019,7 +1197,7 @@ export function OnlineAddFriendView() {
         {s.me && (
           <Group footer={t('online_your_username_footer')}>
             <div className="cell" style={{ ['--inset' as any]: '68px' }}>
-              <Avatar name={memberName(s.me)} color={s.me.avatar_color} size={40} />
+              <Avatar name={memberName(s.me)} color={s.me.avatar_color} url={s.me.avatar_url} size={40} />
               <span className="grow col" style={{ gap: 1 }}><span className="caption secondary">{t('online_your_username')}</span><span className="headline">@{s.me.username}</span></span>
               <button className="btn btn-small" onClick={() => void copy(t('online_invite_text', s.me!.username))}><Icon name="square.and.arrow.up" size={15} /></button>
             </div>
@@ -1028,7 +1206,7 @@ export function OnlineAddFriendView() {
         {incoming.length > 0 && (
           <Group title={t('online_requests')}>{incoming.map((r) => (
             <div key={r.id} className="cell" style={{ ['--inset' as any]: '68px' }}>
-              <Avatar name={memberName(r)} color={r.avatar_color} size={40} />
+              <Avatar name={memberName(r)} color={r.avatar_color} url={r.avatar_url} size={40} />
               <span className="grow col" style={{ gap: 1, minWidth: 0 }}><span className="truncate" style={{ fontWeight: 600 }}>{memberName(r)}</span><span className="caption secondary">@{r.username}</span></span>
               <button className="btn btn-small" aria-label={t('online_decline')} onClick={() => void s.respond(r.id, false)}><Icon name="xmark" size={14} /></button>
               <button className="btn btn-small btn-accent" aria-label={t('online_accept')} onClick={() => void s.respond(r.id, true)}><Icon name="checkmark" size={14} /></button>
@@ -1040,7 +1218,7 @@ export function OnlineAddFriendView() {
             {searching && !results.length && <div className="cell"><Spinner /></div>}
             {results.map((u) => (
               <div key={u.id} className="cell" style={{ ['--inset' as any]: '68px' }}>
-                <Avatar name={memberName(u)} color={u.avatar_color} size={40} />
+                <Avatar name={memberName(u)} color={u.avatar_color} url={u.avatar_url} size={40} />
                 <span className="grow col" style={{ gap: 1, minWidth: 0 }}><span className="truncate" style={{ fontWeight: 600 }}>{memberName(u)}</span><span className="caption secondary">@{u.username}</span></span>
                 {status(u)}
               </div>
@@ -1050,7 +1228,7 @@ export function OnlineAddFriendView() {
         {outgoing.length > 0 && (
           <Group title={t('online_sent_requests')}>{outgoing.map((r) => (
             <div key={r.id} className="cell" style={{ ['--inset' as any]: '64px' }}>
-              <Avatar name={memberName(r)} color={r.avatar_color} size={36} />
+              <Avatar name={memberName(r)} color={r.avatar_color} url={r.avatar_url} size={36} />
               <span className="grow truncate">{memberName(r)}</span>
               <button className="link-btn caption" onClick={() => void s.respond(r.id, false)}>{t('action_cancel')}</button>
             </div>
@@ -1068,14 +1246,28 @@ export function OnlineProfileView() {
   const [name, setName] = useState(me?.display_name ?? '');
   const [bio, setBio] = useState(me?.bio ?? '');
   const [picking, setPicking] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   useEffect(() => { setName(me?.display_name ?? ''); setBio(me?.bio ?? ''); }, [me?.id]);
   if (!me || !s.session) return <Page title={t('online_profile')} back><div className="center" style={{ padding: 60 }}><Spinner /></div></Page>;
   const saveText = () => { if (name !== me.display_name || bio !== me.bio) void s.updateProfile({ display_name: name, bio }); };
+  const choosePhoto = async () => {
+    const image = await pickImage();
+    if (!image) return;
+    setPhotoBusy(true);
+    try { await s.setAvatar(image); } finally { setPhotoBusy(false); }
+  };
+  const removePhoto = async () => { setPhotoBusy(true); try { await s.setAvatar(null); } finally { setPhotoBusy(false); } };
   const signOut = async () => { if (await confirm({ title: t('online_sign_out'), confirm: t('online_sign_out'), destructive: true })) { s.signOut(); useUI.getState().popToRoot(); } };
   return (
     <Page title={t('online_profile')} back large={false}>
       <div className="col" style={{ gap: 22, paddingBottom: 30, paddingTop: 8 }}>
-        <ProfileHeader name={name || me.username} username={me.username} bio={bio} color={me.avatar_color} />
+        <ProfileHeader name={name || me.username} username={me.username} bio={bio} color={me.avatar_color} url={me.avatar_url} />
+        <div className="row" style={{ gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button className="btn btn-small" disabled={photoBusy} onClick={() => void choosePhoto()}>
+            {photoBusy ? <Spinner size={14} /> : <Icon name="photo" size={15} />}{t(me.avatar_url ? 'online_photo_change' : 'online_photo_add')}
+          </button>
+          {me.avatar_url && <button className="btn btn-small btn-destructive" disabled={photoBusy} onClick={() => void removePhoto()}><Icon name="trash" size={15} />{t('online_photo_remove')}</button>}
+        </div>
         <div className="page-pad">
           <Group>
             <div className="cell"><span className="secondary" style={{ minWidth: 90 }}>{t('online_display_name')}</span><input className="field grow" style={{ background: 'transparent', textAlign: 'right' }} placeholder={me.username} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onBlur={saveText} /></div>

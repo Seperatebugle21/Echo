@@ -136,6 +136,9 @@ export const api = {
     oauth: (url: string, callback: string) => invoke<string | null>('online:oauth', url, callback),
     /** A sign-in answer the app was opened with (Android). */
     pending: () => invoke<string | null>('online:pending'),
+    /** A live room's song ready to go online: as it is, or smaller when it is lossless. */
+    prepareAudio: (file: string) => invoke<{ file: string; ext: string; mime: string; temporary: boolean }>('online:prepare-audio', file),
+    discardAudio: (file: string) => invoke<void>('online:discard-audio', file),
   },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: {

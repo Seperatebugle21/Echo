@@ -15,6 +15,7 @@ import * as lyrics from './lyrics';
 import * as podcasts from './podcasts';
 import * as backup from './backup';
 import * as link from './link';
+import * as online from './online';
 
 app.setName('Echo');
 // A separate profile for tests and previews.
@@ -394,6 +395,9 @@ function registerIPC(): void {
   // Echo Online: Google/Apple sign-in in a small window that catches the echo://auth-callback redirect.
   handle('online:oauth', (url: string, callback: string) => onlineOAuth(url, callback));
   handle('online:pending', () => null);
+  // Live rooms: a song goes online for listeners as it is, or as MP3 320 when it is lossless.
+  handle('online:prepare-audio', (file: string) => online.prepareAudio(file));
+  handle('online:discard-audio', (file: string) => online.discardAudio(file));
   handle('link:status', () => link.status());
   handle('link:set-enabled', async (on: boolean) => { link.setEnabled(on); return link.status(); });
   handle('link:renew', async () => { link.renewCode(); return link.status(); });
