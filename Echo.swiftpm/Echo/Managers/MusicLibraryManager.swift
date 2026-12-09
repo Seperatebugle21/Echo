@@ -77,6 +77,30 @@ class MusicLibraryManager {
         return indexedSongs
     }
 
+    /// Albums grouped once per library change. Opening an album from the player or
+    /// from favorites used to regroup the whole library for one lookup.
+    @ObservationIgnored private var albumIndexRevision: UInt64?
+    @ObservationIgnored private var albumIndexGroups: [AlbumGroup] = []
+    @ObservationIgnored private var albumIndexByID: [String: AlbumGroup] = [:]
+
+    var albumGroups: [AlbumGroup] {
+        refreshAlbumIndex()
+        return albumIndexGroups
+    }
+
+    func albumGroup(id: String) -> AlbumGroup? {
+        refreshAlbumIndex()
+        return albumIndexByID[id]
+    }
+
+    private func refreshAlbumIndex() {
+        let revision = songRevision
+        guard albumIndexRevision != revision else { return }
+        albumIndexGroups = LibraryAlbums.groups(from: songs)
+        albumIndexByID = Dictionary(albumIndexGroups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        albumIndexRevision = revision
+    }
+
     private(set) var artistGroups: [ArtistGroup] = []
     private(set) var isLoadingArtists = false
     private(set) var artistGroupsByID: [String: ArtistGroup] = [:]

@@ -16,7 +16,12 @@ struct FavoriteAlbum: Codable, Identifiable, Equatable {
     init(album: AlbumGroup) { title = album.name; artist = album.artist }
     init(album: OnlineMusicAlbum) { title = album.title; artist = album.artistName; onlineAlbum = album }
     func localAlbum(in songs: [Song]) -> AlbumGroup? {
-        LibraryAlbums.groups(from: songs).first { Self.identity(title: $0.name, artist: $0.artist) == id }
+        Self.localAlbum(id: id, in: LibraryAlbums.groups(from: songs))
+    }
+    /// The same lookup in albums that are already grouped, such as the library's index.
+    func localAlbum(in groups: [AlbumGroup]) -> AlbumGroup? { Self.localAlbum(id: id, in: groups) }
+    private static func localAlbum(id: String, in groups: [AlbumGroup]) -> AlbumGroup? {
+        groups.first { identity(title: $0.name, artist: $0.artist) == id }
     }
 }
 

@@ -18,6 +18,19 @@ enum MornyeHostNotification {
     /// Mornye → Echo: Mornye's player started or stopped playing.
     /// userInfo["playing"]: Bool.
     static let playback = Notification.Name("MornyeHostPlayback")
+    /// Mornye → Echo: show a verification/OAuth page in Echo's own browser,
+    /// so its mornye:// callback stays inside Echo instead of iOS handing it
+    /// to another app that registered the scheme. userInfo["url"]: URL,
+    /// userInfo["callbackScheme"]: String, userInfo["reply"]: (Bool) -> Void
+    /// receives whether Echo shows the page. Echo hands the callback back
+    /// through `openURL`. Without an answer the system web auth session runs.
+    static let openVerificationPage = Notification.Name("MornyeHostOpenVerificationPage")
+}
+
+/// Whether a request was answered, shared by the reply and its timeout.
+@MainActor
+private final class MornyeHostOnce {
+    var done = false
 }
 
 /// Mornye's iOS app delegate, as a plugin: when Mornye runs inside Echo there
@@ -468,6 +481,33 @@ public final class MornyeIosHostPlugin: NSObject, @preconcurrency FlutterPlugin 
             return
         }
         let scheme = callbackScheme.isEmpty ? "mornye" : callbackScheme
+        // Inside Echo: Echo's own browser shows the page first. Only when Echo
+        // does not answer (or cannot show it) does the system session run.
+        let once = MornyeHostOnce()
+        let reply: (Bool) -> Void = { [weak self] shown in
+            Task { @MainActor in
+                guard !once.done else { return }
+                once.done = true
+                if shown {
+                    result(true)
+                } else {
+                    self?.startSystemWebAuthSession(url: url, scheme: scheme, result: result)
+                }
+            }
+        }
+        NotificationCenter.default.post(
+            name: MornyeHostNotification.openVerificationPage, object: nil,
+            userInfo: ["url": url, "callbackScheme": scheme, "reply": reply]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard !once.done else { return }
+            once.done = true
+            self?.startSystemWebAuthSession(url: url, scheme: scheme, result: result)
+        }
+    }
+
+    /// The system's own web auth session, used when Echo cannot show the page.
+    private func startSystemWebAuthSession(url: URL, scheme: String, result: @escaping FlutterResult) {
         let session = ASWebAuthenticationSession(
             url: url,
             callbackURLScheme: scheme

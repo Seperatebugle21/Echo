@@ -94,7 +94,8 @@ struct PlaylistDetailView: View {
         let collage = collageSongs
         return EchoCollectionPage(artworkData: currentPlaylist.imageData,
                                   artworkSong: collage.first,
-                                  heroImage: hasOwnCover ? heroImage : nil,
+                                  heroImage: hasOwnCover ? (heroImage ?? CoverThumbnailCache.cached(
+                                      data: currentPlaylist.imageData, builtin: currentPlaylist.builtinCoverID, pixels: 900)) : nil,
                                   collage: hasOwnCover ? [] : collage,
                                   cardStyle: true,
                                   searchText: $searchText,

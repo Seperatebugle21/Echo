@@ -78,6 +78,21 @@ actor EchoCollectionStyleCache {
     }
 }
 
+/// Styles by page key, readable while drawing: a page opened before shows its
+/// colors and cover in its very first frame instead of switching after a load.
+@MainActor
+enum EchoCollectionStyleMemory {
+    private static var styles: [String: EchoCollectionStyle] = [:]
+    private static var order: [String] = []
+
+    static func style(for key: String) -> EchoCollectionStyle? { styles[key] }
+
+    static func remember(_ style: EchoCollectionStyle, for key: String) {
+        if styles.updateValue(style, forKey: key) == nil { order.append(key) }
+        while order.count > 48 { styles[order.removeFirst()] = nil }
+    }
+}
+
 /// Overscroll at the top of a collection page. Only the stretching cover and the
 /// search pill read it, so the page itself is not rebuilt while you pull.
 @MainActor @Observable
@@ -126,7 +141,7 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
     private static var searchThreshold: CGFloat { 90 }
 
     private var colors: EchoCollectionColors {
-        guard let palette = style?.palette else { return .plain }
+        guard let palette = currentStyle?.palette else { return .plain }
         let dark = colorScheme == .dark
         let background = (dark ? palette.darkBackground : palette.lightBackground)
             .map { Color(red: $0.r, green: $0.g, blue: $0.b) }
@@ -137,10 +152,15 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
 
     /// Collages and covers with a light border sit on the page as a rounded card.
     private var styleKey: String {
-        "\(artworkData?.count ?? 0)|\(artworkSong?.id.uuidString ?? "")|\(artworkSong?.artworkRevision ?? 0)"
+        "\(artworkData?.count ?? 0)|\(artworkData?.hashValue ?? 0)|\(artworkSong?.id.uuidString ?? "")|\(artworkSong?.artworkRevision ?? 0)"
     }
 
-    private var card: Bool { cardStyle || (style?.lightEdges ?? false) }
+    /// The loaded style, or the one remembered from an earlier visit.
+    private var currentStyle: EchoCollectionStyle? {
+        style ?? EchoCollectionStyleMemory.style(for: styleKey)
+    }
+
+    private var card: Bool { cardStyle || (currentStyle?.lightEdges ?? false) }
 
     var body: some View {
         let colors = self.colors
@@ -222,12 +242,22 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
             past && EchoHaptics.allows(essential: false)
         }
         .task(id: styleKey) {
+            let key = styleKey
+            if let remembered = EchoCollectionStyleMemory.style(for: key) {
+                style = remembered
+                loaded = true
+                return
+            }
             var data = artworkData
             if data == nil { data = await SongArtworkLoader.data(for: artworkSong) }
             let loadedStyle = await EchoCollectionStyle.load(data)
             guard !Task.isCancelled else { return }
-            style = loadedStyle
-            loaded = true
+            if let loadedStyle { EchoCollectionStyleMemory.remember(loadedStyle, for: key) }
+            // A short fade instead of a jump when the colors arrive.
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                style = loadedStyle
+                loaded = true
+            }
         }
     }
 
@@ -282,7 +312,7 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
 
     @ViewBuilder
     private func hero(topInset: CGFloat) -> some View {
-        let image = heroImage ?? style?.cover
+        let image = heroImage ?? currentStyle?.cover
         if card {
             EchoStretchingHero(pull: pull, anchor: .center) {
                 Color.clear

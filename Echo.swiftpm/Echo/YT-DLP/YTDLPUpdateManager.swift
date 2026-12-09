@@ -6,6 +6,24 @@ import Observation
 @Observable
 final class YTDLPUpdateManager {
 
+    /// One shared state for Fetch's options and its update notice.
+    static let shared = YTDLPUpdateManager()
+
+    /// Whether Fetch already looked for an update since Echo started. Kept in memory
+    /// only, so the notice can appear again after Echo is closed and opened.
+    static var checkedThisLaunch = false
+
+    /// True when a newer yt-dlp than the installed one is available.
+    var installedUpdateAvailable: Bool {
+        installedVersion != nil && updateAvailable == true
+    }
+
+    /// Checks once; later calls reuse the result until the person checks again.
+    func refreshIfNeeded() async {
+        guard !hasLoadedVersions else { return }
+        await refresh()
+    }
+
     private(set) var installedVersion:
         String?
 

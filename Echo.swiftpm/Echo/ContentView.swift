@@ -39,7 +39,7 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .accessibilityHidden(presentation.isVisible)
-        .allowsHitTesting(!presentation.isVisible)
+        .allowsHitTesting(!presentation.capturesTouches)
         .overlay {
             GeometryReader { safeGeometry in
                 GeometryReader { fullGeometry in
@@ -56,7 +56,7 @@ struct ContentView: View {
                         .offset(y: dockReady || reduceMotion ? 0 : 20)
                         .animation(
                             coverEntrance ? nil : reduceMotion ? .easeOut(duration: 0.15)
-                                : .spring(response: 0.48, dampingFraction: 0.88),
+                                : .spring(response: 0.38, dampingFraction: 0.88),
                             value: dockReady
                         )
                         .frame(width: max(68, slot.width - 16), height: 64)
@@ -66,7 +66,7 @@ struct ContentView: View {
                         )
                         // Keep the finger that started an opening drag attached until release.
                         .allowsHitTesting(dockReady && !coverEntrance
-                            && (!presentation.isVisible || presentation.isTrackingOpening))
+                            && (!presentation.capturesTouches || presentation.isTrackingOpening))
                         .accessibilityHidden(presentation.isVisible)
 
                         if dockReady && coverEntrance, let song = presentation.entranceSong {
@@ -93,7 +93,7 @@ struct ContentView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { }
-                            .allowsHitTesting(presentation.isVisible)
+                            .allowsHitTesting(presentation.capturesTouches)
 
                         if audioPlayer.currentSong != nil {
                             ExpandedPlayerSurface(
@@ -102,7 +102,7 @@ struct ContentView: View {
                                 safeInsets: safeGeometry.safeAreaInsets
                             )
                             .opacity(presentation.isVisible ? 1 : 0)
-                            .allowsHitTesting(presentation.isVisible)
+                            .allowsHitTesting(presentation.capturesTouches)
                         }
                     }
                     .onGeometryChange(for: CGRect.self) { proxy in
@@ -131,7 +131,7 @@ struct ContentView: View {
                 .padding(.trailing)
                 .accessibilityLabel("contentview_settings")
                 .opacity(presentation.isVisible ? 0 : 1)
-                .allowsHitTesting(!presentation.isVisible)
+                .allowsHitTesting(!presentation.capturesTouches)
             }
         }
         .sheet(isPresented: $showTabSettings) { SettingsView() }
@@ -307,7 +307,7 @@ private struct ResizableMiniPlayerDock: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open miniplayer")
+                    .accessibilityLabel("miniplayer_open")
                     .opacity(isMinimized ? 1 : 0)
                     .scaleEffect(isMinimized ? 1 : 0.65)
                     .allowsHitTesting(isMinimized)
@@ -677,6 +677,13 @@ final class MiniPlayerPresentation {
     private var isTrackingClosing = false
     private var token = UUID()
 
+    /// Whether Now Playing takes the touches. False as soon as a close starts,
+    /// while the surface still shrinks: tabs, lists and the mini player under it
+    /// answer at once instead of after the animation.
+    var capturesTouches: Bool {
+        isVisible && (isExpanded || isTrackingOpening || isTrackingClosing)
+    }
+
     private var travel: CGFloat {
         max(1, sourceFrame.minY - containerFrame.minY)
     }
@@ -719,6 +726,11 @@ final class MiniPlayerPresentation {
     }
 
     func open(reduceMotion: Bool) {
+        // Tapped again while it still closes: turn around from where it is.
+        if isVisible && !isExpanded && !isTrackingOpening && !isTrackingClosing {
+            settle(open: true, reduceMotion: reduceMotion)
+            return
+        }
         guard !isVisible, prepare() else { return }
         let openingToken = token
         Task { @MainActor in
@@ -789,9 +801,11 @@ final class MiniPlayerPresentation {
         artworkSettled = false
         let animation: Animation = reduceMotion
             ? .linear(duration: 0.12)
-            : open ? .spring(response: 0.48, dampingFraction: 0.88)
-                   : .spring(response: 0.42, dampingFraction: 0.9)
-        withAnimation(animation, completionCriteria: .removed) {
+            : open ? .spring(response: 0.4, dampingFraction: 0.88)
+                   : .spring(response: 0.34, dampingFraction: 0.92)
+        // Logically complete: the hand-off happens when the motion is visually
+        // done, not after the spring's last imperceptible settling.
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
             progress = open ? 1 : 0
         } completion: {
             guard self.token == currentToken else { return }

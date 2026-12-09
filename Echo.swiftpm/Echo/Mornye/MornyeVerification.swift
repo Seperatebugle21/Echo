@@ -17,6 +17,11 @@ import UIKit
 // back to Echo by itself, the user copies the link it ends with and taps
 // Paste there: Echo reads the clipboard and finishes the check.
 //
+// The page itself opens in Echo's own browser (MornyeVerificationBrowser):
+// Mornye's host plugin asks Echo first, and the browser hands the link the
+// page ends with straight to Mornye, so the check finishes without leaving
+// Echo. Only when Echo cannot show it does Safari's sign-in sheet open.
+//
 // One check serves every song that waits for that source (Mornye joins
 // them), and the source keeps the session it gets from it, so the next songs
 // download without asking. Once a source was verified here, later checks for
@@ -42,6 +47,14 @@ final class MornyeVerification {
     private var panel: UIViewController?
     private var panelModel: MornyeVerificationPanelModel?
 
+    /// Echo's browser over the panel, while a page is open in it.
+    private var browser: UIViewController?
+    private var browserModel: MornyeBrowserModel?
+    private var pageObserver: NSObjectProtocol?
+
+    private static let openPage = Notification.Name("MornyeHostOpenVerificationPage")
+    private static let openURL = Notification.Name("MornyeHostOpenURL")
+
     private static let trustedKey = "mornyeVerifiedSources"
 
     /// Sources verified before; their checks open without asking.
@@ -51,6 +64,116 @@ final class MornyeVerification {
     }
 
     private init() {}
+
+    /// Starts answering Mornye's requests to show a verification page. Called
+    /// when Mornye's engine starts, before it can ask.
+    func listenForPages() {
+        guard pageObserver == nil else { return }
+        pageObserver = NotificationCenter.default.addObserver(
+            forName: Self.openPage, object: nil, queue: .main
+        ) { note in
+            let url = note.userInfo?["url"] as? URL
+            let scheme = note.userInfo?["callbackScheme"] as? String ?? "mornye"
+            let reply = note.userInfo?["reply"] as? (Bool) -> Void
+            MainActor.assumeIsolated {
+                guard let url else { reply?(false); return }
+                MornyeVerification.shared.showBrowser(url: url, callbackScheme: scheme) { reply?($0) }
+            }
+        }
+    }
+
+    // MARK: Browser
+
+    /// Shows [url] in Echo's browser, over whatever is open. [shown] gets
+    /// whether it could; when not, Mornye opens Safari's sheet instead.
+    private func showBrowser(url: URL, callbackScheme: String, attempt: Int = 0, shown: @escaping (Bool) -> Void) {
+        if let model = browserModel, browser?.presentingViewController != nil {
+            model.load(url)
+            shown(true)
+            return
+        }
+        guard let host = Self.topViewController() else {
+            // Another screen is still moving; try again shortly.
+            if attempt < 4 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    self?.showBrowser(url: url, callbackScheme: callbackScheme, attempt: attempt + 1, shown: shown)
+                }
+            } else {
+                shown(false)
+            }
+            return
+        }
+        let model = MornyeBrowserModel(url: url, callbackScheme: callbackScheme, name: panelModel?.name ?? "")
+        model.onCallback = { [weak self, weak model] callback in
+            guard let self, let model else { return }
+            self.finish(model, with: callback)
+        }
+        model.onClose = { [weak self, weak model] in
+            guard let self, let model else { return }
+            self.closeBrowser(model)
+        }
+        model.onGone = { [weak self, weak model] in
+            guard let self, let model, self.browserModel === model else { return }
+            self.browser = nil
+            self.browserModel = nil
+        }
+        let controller = UIHostingController(rootView: MornyeVerificationBrowser(model: model))
+        controller.modalPresentationStyle = .pageSheet
+        if let sheet = controller.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+            sheet.preferredCornerRadius = 30
+        }
+        browser = controller
+        browserModel = model
+        host.present(controller, animated: true)
+        shown(true)
+    }
+
+    /// The page ended on its callback link: Mornye completes the check with it, in Echo.
+    private func finish(_ model: MornyeBrowserModel, with callback: URL) {
+        guard model.phase == .browsing || model.phase == .failed else { return }
+        withAnimation(.snappy) { model.phase = .finishing }
+        let reply: (Bool) -> Void = { [weak self, weak model] handled in
+            Task { @MainActor in
+                guard let self, let model else { return }
+                guard handled else {
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    withAnimation(.snappy) { model.phase = .failed }
+                    return
+                }
+                if self.panelModel == nil {
+                    // Not from a download (Mornye's own screen): nothing else reports the end.
+                    self.showVerified(model)
+                } else {
+                    // `ended` reports the result; close anyway if it never comes.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self, weak model] in
+                        guard let self, let model, model.phase == .finishing else { return }
+                        self.closeBrowser(model)
+                    }
+                }
+            }
+        }
+        NotificationCenter.default.post(name: Self.openURL, object: nil, userInfo: ["url": callback, "reply": reply])
+    }
+
+    private func showVerified(_ model: MornyeBrowserModel) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.snappy) { model.phase = .verified }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self, weak model] in
+            guard let self, let model else { return }
+            self.closeBrowser(model)
+        }
+    }
+
+    private func closeBrowser(_ model: MornyeBrowserModel) {
+        guard browserModel === model else { return }
+        let controller = browser
+        browser = nil
+        browserModel = nil
+        guard let controller, controller.presentingViewController != nil else { return }
+        controller.dismiss(animated: true)
+    }
 
     /// Mornye's downloads wait for [extensionId]'s check: asks to open it.
     /// [reply] gets whether Mornye may open it now.
@@ -71,7 +194,10 @@ final class MornyeVerification {
         guard let model = panelModel, model.extensionId == extensionId else { return }
         if verified {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            withAnimation(.snappy) { model.state = .verified }
+            withAnimation(.snappy) {
+                model.state = .verified
+                browserModel?.phase = .verified
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
                 self?.closePanel(model)
             }
@@ -156,8 +282,15 @@ final class MornyeVerification {
         let controller = panel
         panel = nil
         panelModel = nil
-        guard let controller, controller.presentingViewController != nil else { return }
-        controller.dismiss(animated: true)
+        // The browser sits over the panel: both go together.
+        let browserAbove = browser
+        browser = nil
+        browserModel = nil
+        if let controller, let presenter = controller.presentingViewController {
+            presenter.dismiss(animated: true)
+        } else if let browserAbove, browserAbove.presentingViewController != nil {
+            browserAbove.dismiss(animated: true)
+        }
     }
 
     private func answer(_ id: String, _ allowed: Bool) {

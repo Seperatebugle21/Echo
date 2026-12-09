@@ -1162,6 +1162,9 @@ struct ArtistDetailView: View {
 
     let artist: ArtistGroup
     @State private var searchText = ""
+    /// Sorted once per library change: the page redraws while a song plays, and
+    /// sorting every song by title on each of those passes made it stutter.
+    @State private var sortedCache: [Song]?
 
     private var heroSong: Song? { songs.first(where: { SongArtworkStore.shared.hasArtwork(for: $0.id) }) }
 
@@ -1169,7 +1172,9 @@ struct ArtistDetailView: View {
         library.artistGroupsByID[artist.id]?.songs ?? artist.songs.compactMap { library.song(withID: $0.id) }
     }
 
-    private var sortedSongs: [Song] {
+    private var sortedSongs: [Song] { sortedCache ?? Self.sortedByTitle(songs) }
+
+    private static func sortedByTitle(_ songs: [Song]) -> [Song] {
         songs.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
@@ -1225,6 +1230,7 @@ struct ArtistDetailView: View {
         }
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: library.songRevision) { sortedCache = Self.sortedByTitle(songs) }
 
         .safeAreaInset(edge: .top) {
             if library.isLoadingArtists {
@@ -1410,6 +1416,8 @@ struct AlbumDetailView: View {
     @State private var findMissing = false
     /// Regrouping the whole library on every body pass made opening an album stutter.
     @State private var liveSongs: [Song]?
+    /// The library revision the page last grouped for; the album handed in is current when it opens.
+    @State private var groupedRevision: UInt64?
     private let favorites = FavoriteAlbumsStore.shared
     @State private var searching = false
 
@@ -1493,6 +1501,11 @@ struct AlbumDetailView: View {
         .navigationTitle(album.name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: library.songRevision) {
+            // The album handed in was just grouped from the library: regrouping it
+            // right away only redrew every row in the middle of the push animation.
+            guard let previous = groupedRevision else { groupedRevision = library.songRevision; return }
+            guard previous != library.songRevision else { return }
+            groupedRevision = library.songRevision
             let all = library.songs
             let id = album.id
             let grouped = await Task.detached(priority: .userInitiated) {

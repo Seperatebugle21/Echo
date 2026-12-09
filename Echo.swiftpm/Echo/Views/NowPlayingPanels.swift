@@ -287,7 +287,7 @@ private struct LyricsLineRow: View {
         .opacity(entered ? 1 : 0)
         .animation(
             reduceMotion ? .easeOut(duration: 0.2)
-                : .spring(response: 0.6, dampingFraction: 0.72).delay(Double(order) * 0.045),
+                : .spring(response: 0.42, dampingFraction: 0.76).delay(Double(min(order, 10)) * 0.025),
             value: entered
         )
     }
@@ -463,11 +463,11 @@ private struct QueuePanelRow: View {
 private extension View {
     /// Rows spring in one after another the first time the panel appears.
     func cascade(_ entered: Bool, order: Int, reduceMotion: Bool) -> some View {
-        offset(y: entered || reduceMotion ? 0 : 40)
+        offset(y: entered || reduceMotion ? 0 : 24)
             .opacity(entered ? 1 : 0)
             .animation(
                 reduceMotion ? .easeOut(duration: 0.2)
-                    : .spring(response: 0.55, dampingFraction: 0.72).delay(Double(min(order, 12)) * 0.04),
+                    : .spring(response: 0.38, dampingFraction: 0.78).delay(Double(min(order, 10)) * 0.02),
                 value: entered
             )
     }

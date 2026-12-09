@@ -46,7 +46,7 @@ struct FavoriteAlbumsView: View {
         List(albums) { album in
             NavigationLink {
                 if let online = album.onlineAlbum { OnlineAlbumDetailView(album: online) }
-                else if let local = album.localAlbum(in: library.songs) { AlbumDetailView(album: local) }
+                else if let local = album.localAlbum(in: library.albumGroups) { AlbumDetailView(album: local) }
                 else { AlbumCompletionView(title: album.title, artist: album.artist) }
             } label: {
                 HStack(spacing: 12) {
@@ -77,7 +77,7 @@ struct FavoriteAlbumArtwork: View {
     let size: CGFloat
     var body: some View {
         Group {
-            if let song = album.localAlbum(in: library.songs)?.songs.first {
+            if let song = album.localAlbum(in: library.albumGroups)?.songs.first {
                 SongArtworkView(song: song, cornerRadius: 14)
             } else { CatalogArtwork(url: album.onlineAlbum?.artworkURL, size: size) }
         }.frame(width: size, height: size)

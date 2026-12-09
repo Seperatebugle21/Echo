@@ -277,7 +277,7 @@ struct NowPlayingView: View {
     /// Any touch brings the controls back and restarts the quiet timer.
     private func wakeControls() {
         if controlsHidden {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) { controlsHidden = false }
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) { controlsHidden = false }
         }
         scheduleControlsHide()
     }
@@ -357,7 +357,7 @@ struct NowPlayingView: View {
             case .previous: slideMode = .backward
             case .fade: slideMode = .fade
             }
-            withAnimation(slideMode == .fade ? .easeInOut(duration: 0.35) : .spring(response: 0.48, dampingFraction: 0.92)) {
+            withAnimation(slideMode == .fade ? .easeInOut(duration: 0.28) : .spring(response: 0.38, dampingFraction: 0.92)) {
                 shown = prepared
                 shownSong = song
             }
@@ -394,7 +394,7 @@ struct NowPlayingView: View {
         panelHaptic += 1
         panelToken += 1
         let token = panelToken
-        let morph: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.88)
+        let morph: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.88)
         if panel == target {
             // Closing: let the content go first (cheap), then the cover grows back.
             withAnimation(.easeOut(duration: 0.14)) { shownPanel = nil }
@@ -410,7 +410,7 @@ struct NowPlayingView: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 200))
                 guard panelToken == token, panel == target else { return }
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.74)) { shownPanel = target }
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { shownPanel = target }
             }
         }
     }
@@ -729,7 +729,7 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Close Now Playing")
+        .accessibilityLabel("nowplaying_close")
     }
 
     private var closeDrag: some Gesture {
