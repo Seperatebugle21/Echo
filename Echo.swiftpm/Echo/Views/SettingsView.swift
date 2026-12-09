@@ -154,6 +154,9 @@ struct SettingsView: View {
             NavigationLink { AppCustomizationSettingsView() } label: {
                 SettingsRow(title: "settings_app_customization", subtitle: "home_customization_title", symbol: "paintbrush.pointed.fill", color: .purple)
             }
+            NavigationLink { TasteSettingsView() } label: {
+                SettingsRow(title: "taste_settings_title", subtitle: "taste_settings_subtitle", symbol: "wand.and.stars", color: .indigo)
+            }
             Picker(selection: $selectedLanguage) {
                 ForEach(EchoLanguage.allCases) { language in
                     Text(verbatim: language.nativeName).tag(language.rawValue)

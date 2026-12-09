@@ -110,4 +110,23 @@ final class SmartMusicTests: XCTestCase {
         let selection = SmartMusicSelection(songs: [], favorites: [], learning: [:], now: now)
         XCTAssertTrue(selection.ranked(limit: 10, discover: true).isEmpty); XCTAssertTrue(selection.vibe(.chill).isEmpty); XCTAssertTrue(selection.albums().isEmpty)
     }
+
+    func testTasteRanksForYouAndBlocksHiddenSongs() {
+        let liked = song("Liked", artist: "A"), neutral = song("Neutral", artist: "B"), hidden = song("Hidden", artist: "C")
+        let selection = SmartMusicSelection(songs: [neutral, liked, hidden], favorites: [], learning: [:], now: now,
+                                            taste: [liked.id: 2, hidden.id: 5], blocked: [hidden.id])
+        XCTAssertEqual(selection.forYou(limit: 5).map(\.id), [liked.id])
+        XCTAssertFalse(selection.ranked(limit: 5, discover: false).contains { $0.id == hidden.id })
+    }
+    func testRediscoverNeedsAMonthAndPastLiking() {
+        let old = song("Old"), recent = song("Recent"), unloved = song("Unloved")
+        let learning: [UUID: SmartMusicSelection.Learning] = [
+            old.id: .init(plays: 5, completions: 4, skips: 0, lastPlayed: now.addingTimeInterval(-40 * 86400)),
+            recent.id: .init(plays: 5, completions: 4, skips: 0, lastPlayed: now.addingTimeInterval(-5 * 86400)),
+            unloved.id: .init(plays: 3, completions: 0, skips: 3, lastPlayed: now.addingTimeInterval(-90 * 86400))
+        ]
+        let selection = SmartMusicSelection(songs: [old, recent, unloved], favorites: [], learning: learning, now: now)
+        XCTAssertEqual(selection.rediscover(limit: 5).map(\.id), [old.id])
+    }
 }
+

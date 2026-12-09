@@ -283,6 +283,16 @@ final class MornyeDownloader {
         return (result as? [[String: Any]] ?? []).map(MornyeItem.init)
     }
 
+    /// Songs like `seeds` (Echo's songs to start from, most important first)
+    /// from the source Mornye uses for its own recommendations.
+    func suggest(seeds: [Song], round: Int, limit: Int) async throws -> [MornyeItem] {
+        let payload: [[String: Any]] = seeds.map {
+            ["title": $0.title, "artist": $0.artist, "album": $0.album ?? ""]
+        }
+        let result = try await call("suggest", ["seeds": payload, "round": round, "limit": limit])
+        return (result as? [[String: Any]] ?? []).map(MornyeItem.init)
+    }
+
     func collection(_ item: MornyeItem) async throws -> MornyeCollection {
         var arguments: [String: Any] = ["kind": item.kind.rawValue, "id": item.id, "provider": item.provider]
         arguments["name"] = item.title

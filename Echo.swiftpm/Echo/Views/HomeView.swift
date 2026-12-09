@@ -68,6 +68,8 @@ struct HomeView: View {
             .task(id: library.songRevision) { await smartModel.prepare(library: library); await smartModel.updateListening() }
             .task(id: library.favoriteRevision) { await smartModel.prepare(library: library) }
             .task(id: recommendations.revision) { await smartModel.updateListening() }
+            .task(id: recommendations.revision) { await smartModel.updateTaste(library: library) }
+            .onAppear { if let migrated = HomeConfiguration.migrated(storedLayout) { storedLayout = migrated } }
             .onChange(of: player.playbackErrorKey) { if let key = player.playbackErrorKey { smartModel.reportPlaybackError(key) } }
             .alert("smart_playback_error", isPresented: Binding(get: { smartModel.errorKey != nil }, set: { if !$0 { smartModel.dismissError() } })) {
                 Button("action_close") { smartModel.dismissError() }

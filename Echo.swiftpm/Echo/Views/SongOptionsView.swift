@@ -221,6 +221,24 @@ struct SongOptionsView: View {
                     }
 
 
+                    // Niet meer aanraden: weg uit autoplay, Flow en aanbevelingen
+                    if song.podcastEpisodeID == nil {
+                        Button {
+                            EchoTaste.shared.hide(song)
+                            dismiss()
+                        } label: {
+                            Label(
+                                LocalizedStringKey("taste_not_interested"),
+                                systemImage: "hand.thumbsdown"
+                            )
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                        }
+                    }
+
+
                     // Verwijder
                     Button(role: .destructive) {
                         

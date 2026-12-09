@@ -261,6 +261,8 @@ class AudioPlayerManager:
     var autoNextQueue:
         [Song] = []
 
+    @ObservationIgnored private var autoNextSource: [Song] = []
+
 
     var autoNextIndex:
         Int =
@@ -1379,8 +1381,29 @@ class AudioPlayerManager:
         from songs: [Song]
     ) {
         guard !flowActive else { return }
+        autoNextSource = songs
+        let taste = EchoTaste.shared
+        let anchor = currentSong
+        let weights = taste.snapshot(for: songs)
+        let blocked = taste.blocked()
+        PlaybackRecommendations.refill(&autoNextQueue, from: songs, queue: queue, currentSongID: currentSong?.id) {
+            EchoTaste.autoplayOrder($0, anchor: anchor, taste: weights, blocked: blocked)
+        }
+    }
 
-        PlaybackRecommendations.refill(&autoNextQueue, from: songs, queue: queue, currentSongID: currentSong?.id)
+    /// A quick skip says "not this direction right now": drop pending autoplay
+    /// picks by the same artist and pick again.
+    func tasteDidSkip(_ song: Song) {
+        guard !flowActive, !autoNextQueue.isEmpty else { return }
+        let artist = EchoTaste.key(song.artist)
+        let before = autoNextQueue.count
+        autoNextQueue.removeAll { $0.id == song.id || EchoTaste.key($0.artist) == artist }
+        if autoNextQueue.count != before, !autoNextSource.isEmpty { fillAutoNext(from: autoNextSource) }
+    }
+
+    func tasteDidHide(_ song: Song) {
+        autoNextQueue.removeAll { $0.id == song.id }
+        if !flowActive, !autoNextSource.isEmpty { fillAutoNext(from: autoNextSource) }
     }
 
 
@@ -1802,7 +1825,7 @@ extension AudioPlayerManager {
                 var excluded = EchoFlowQueuePolicy.exclusions(current: current?.id, upcoming: upcomingIDs, recent: recent, libraryCount: local.count)
                 if local.count == 1 && upcomingIDs.isEmpty, let current { excluded.remove(current.id) }
                 excluded.formUnion(failed)
-                let selection = SmartMusicSelection(songs: local, favorites: snapshot.favorites, learning: snapshot.learning, now: snapshot.now, seed: snapshot.seed)
+                let selection = SmartMusicSelection(songs: local, favorites: snapshot.favorites, learning: snapshot.learning, now: snapshot.now, seed: snapshot.seed, taste: snapshot.taste, blocked: snapshot.blocked)
                 return (selection.ranked(limit: 8, discover: mode == .discover, excluding: excluded, anchor: current), local.count)
             }.value
             guard !Task.isCancelled, self.flowActive, self.flowGeneration == generation, self.repeatMode == .off else { return }

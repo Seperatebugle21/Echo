@@ -219,6 +219,9 @@ struct FetchView: View {
                         .echoReveal(4)
                 }
 
+                FetchSuggestionSection()
+                    .echoReveal(5)
+
                 FetchSpotifyShelf()
                     .echoReveal(5)
 
