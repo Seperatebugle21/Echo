@@ -74,6 +74,15 @@ struct FetchView: View {
                 searchWhileTyping(value)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        EchoShareReceiveView()
+                    } label: {
+                        Label("share_receive_title", systemImage: "qrcode.viewfinder")
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("fetch-take-over")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         FetchOptionsView()
@@ -380,6 +389,7 @@ struct FetchView: View {
                         FetchItemRow(item: item)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
+                            .modifier(FetchDownloadedSongActions(item: item))
                         if item.id != recentItems.last?.id {
                             Divider().padding(.leading, 84)
                         }

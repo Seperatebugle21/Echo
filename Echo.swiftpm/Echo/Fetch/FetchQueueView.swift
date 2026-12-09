@@ -170,6 +170,7 @@ struct FetchQueueSections: View {
             switch entry {
             case .song(let item):
                 FetchItemRow(item: item)
+                    .modifier(FetchDownloadedSongActions(item: item))
                     .swipeActions(edge: .trailing) {
                         Button("fetchqueueview_remove", systemImage: "trash", role: .destructive) {
                             withAnimation(.snappy) { FetchManager.shared.remove(item) }
@@ -658,5 +659,41 @@ struct FetchCoverView: View {
                 .font(.system(size: size * 0.36, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
+    }
+}
+
+
+/// A finished download plays on tap and opens the song menu when held,
+/// once the song is in the library.
+struct FetchDownloadedSongActions: ViewModifier {
+    let item: FetchItem
+    @State private var library = MusicLibraryManager.shared
+
+    private var song: Song? {
+        guard item.queueState == .completed else { return nil }
+        _ = library.songRevision
+        return library.songMatching(title: item.title, artist: item.artist)
+    }
+
+    func body(content: Content) -> some View {
+        if let song {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture { play(song) }
+                .songLongPressOptions(song)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text("fetch_downloaded_play_hint"))
+        } else {
+            content
+        }
+    }
+
+    private func play(_ song: Song) {
+        let player = AudioPlayerManager.shared
+        guard let url = library.getURL(for: song), FileManager.default.fileExists(atPath: url.path) else { return }
+        player.lastPlaybackDirection = .fade
+        player.play(song: song, url: url, queue: [song])
+        player.allSongs = library.songs
+        player.fillAutoNext(from: library.songs)
     }
 }

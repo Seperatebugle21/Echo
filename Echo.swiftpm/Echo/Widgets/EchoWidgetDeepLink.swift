@@ -21,6 +21,10 @@ enum EchoWidgetDeepLink {
             // Echo Link QR code from Echo for Windows.
             return EchoLink.shared.handle(url)
 
+        case "share":
+            // A playlist, song, album or artist shared from another Echo.
+            return EchoShareInbox.shared.handle(url)
+
         default:
             return false
         }

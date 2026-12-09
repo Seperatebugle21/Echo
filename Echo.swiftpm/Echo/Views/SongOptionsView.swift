@@ -8,6 +8,7 @@ struct SongOptionsView: View {
     
     @State private var showDeleteConfirmation = false
     @State private var showArtworkSearch = false
+    @State private var shareSubject: EchoShareSubject?
     
     let song: Song
     
@@ -221,6 +222,23 @@ struct SongOptionsView: View {
                     }
 
 
+                    // Delen met een andere Echo (QR-code, link of tekst)
+                    if song.podcastEpisodeID == nil {
+                        Menu {
+                            EchoShareMenuItems(subject: .song(song)) { shareSubject = .song(song) }
+                        } label: {
+                            Label(
+                                LocalizedStringKey("share_title"),
+                                systemImage: "square.and.arrow.up"
+                            )
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                        }
+                    }
+
+
                     // Niet meer aanraden: weg uit autoplay, Flow en aanbevelingen
                     if song.podcastEpisodeID == nil {
                         Button {
@@ -292,5 +310,6 @@ struct SongOptionsView: View {
         ])
         .presentationCornerRadius(30)
         .presentationBackground(.thinMaterial)
+        .echoShareQR($shareSubject)
     }
 }

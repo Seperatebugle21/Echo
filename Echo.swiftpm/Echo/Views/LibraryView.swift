@@ -1231,6 +1231,14 @@ struct ArtistDetailView: View {
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: library.songRevision) { sortedCache = Self.sortedByTitle(songs) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if !songs.isEmpty {
+                    EchoShareButton(subject: .artist(name: artist.name))
+                        .tint(.primary)
+                }
+            }
+        }
 
         .safeAreaInset(edge: .top) {
             if library.isLoadingArtists {
@@ -1280,6 +1288,7 @@ struct ArtistDetailView: View {
         }
         .buttonStyle(HomePressStyle())
         .animation(.easeInOut(duration: 0.25), value: isCurrent)
+        .songLongPressOptions(song)
     }
 
     private func playAll(shuffled: Bool) {
@@ -1517,6 +1526,10 @@ struct AlbumDetailView: View {
         .toolbar {
             if !searching {
                 ToolbarItem(placement: .topBarTrailing) {
+                    EchoShareButton(subject: .album(name: album.name, artist: album.artist))
+                        .tint(.primary)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Picker("MUSIC_APP_SORT_MENU_SELECTION_HEADER_TITLE", selection: $sortOption) {
                             ForEach(FavoritesSortOption.allCases) { option in Text(option.localizedLabel).tag(option) }
@@ -1630,9 +1643,10 @@ struct AlbumDetailView: View {
                 .padding(.horizontal, 8)
         }
         .animation(.easeInOut(duration: 0.25), value: isCurrent)
-        .contextMenu {
-            Button("album_song_options", systemImage: "ellipsis") { selectedSong = song }
-        }
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            selectedSong = song
+        })
     }
 
     private func play(_ song: Song) {
@@ -1710,6 +1724,7 @@ struct SongCollectionView: View {
                 )
             }
             .buttonStyle(.plain)
+            .songLongPressOptions(song)
         }
         .echoBackground()
         .navigationTitle(title)

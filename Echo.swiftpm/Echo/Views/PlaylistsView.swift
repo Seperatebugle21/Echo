@@ -8,6 +8,7 @@ struct PlaylistsView: View {
     @State private var showCreatePlaylist = false
     @State private var smartEditing: Playlist?
     @State private var selectedPlaylist: Playlist?
+    @State private var shareSubject: EchoShareSubject?
     @State private var showDeleteConfirmation = false
     private let columns = [
         GridItem(
@@ -47,6 +48,7 @@ struct PlaylistsView: View {
             CreatePlaylistView()
         }
         .sheet(item: $smartEditing) { SmartPlaylistEditor(playlist: $0) }
+        .echoShareQR($shareSubject)
         .alert(
             "delete_playlist_alert_title",
             isPresented: $showDeleteConfirmation
@@ -112,6 +114,9 @@ struct PlaylistsView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            Section {
+                                EchoShareMenuItems(subject: .playlist(playlist)) { shareSubject = .playlist(playlist) }
+                            }
                             Button {
                                 preparePlaylistForEditing(playlist)
                             } label: {

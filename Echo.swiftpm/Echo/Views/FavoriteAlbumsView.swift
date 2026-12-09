@@ -16,15 +16,31 @@ struct AlbumFavoriteButton: View {
 private struct AlbumFavoriteActions: ViewModifier {
     let album: FavoriteAlbum
     let swipe: Bool
+    @State private var shareSubject: EchoShareSubject?
+
+    @ViewBuilder private var menu: some View {
+        AlbumFavoriteButton(album: album)
+        // Albums in the library can be shared with another Echo.
+        if album.onlineAlbum == nil {
+            Section {
+                EchoShareMenuItems(subject: .album(name: album.title, artist: album.artist)) {
+                    shareSubject = .album(name: album.title, artist: album.artist)
+                }
+            }
+        }
+    }
+
     func body(content: Content) -> some View {
         if swipe {
             content
-                .contextMenu { AlbumFavoriteButton(album: album) }
+                .contextMenu { menu }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     AlbumFavoriteButton(album: album).tint(.pink)
                 }
+                .echoShareQR($shareSubject)
         } else {
-            content.contextMenu { AlbumFavoriteButton(album: album) }
+            content.contextMenu { menu }
+                .echoShareQR($shareSubject)
         }
     }
 }

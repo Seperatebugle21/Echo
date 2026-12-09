@@ -114,6 +114,16 @@ struct SmartMusicSelection: Sendable {
         return Self.diverse(scored.map(\.0), limit: limit)
     }
 
+    /// A random draw from a ranked list: higher places are likelier, the
+    /// order is new every time, and no artist appears more than twice.
+    static func sample(_ ranked: [Song], count: Int) -> [Song] {
+        guard count > 0, !ranked.isEmpty else { return [] }
+        let keyed = ranked.enumerated().map { index, song -> (Song, Double) in
+            let weight = 1 / Double(index + 3)
+            return (song, pow(Double.random(in: 0.0001..<1), 1 / weight))
+        }
+        return diverse(keyed.sorted { $0.1 > $1.1 }.map(\.0), limit: count)
+    }
     static func diverse(_ ranked: [Song], limit: Int) -> [Song] {
         guard limit > 0 else { return [] }
         var result: [Song] = [], deferred: [Song] = [], counts: [String: Int] = [:], seen: Set<UUID> = []

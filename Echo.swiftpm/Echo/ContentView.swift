@@ -141,6 +141,10 @@ struct ContentView: View {
         )) {
             NavigationStack { EchoLinkView() }
         }
+        // Opened by an Echo share link or QR code from another phone.
+        .sheet(item: Bindable(EchoShareInbox.shared).incoming) { payload in
+            NavigationStack { EchoShareImportView(payload: payload) }
+        }
         .onChange(of: storedTabs) {
             if !tabConfiguration.tabs.contains(selectedTab) {
                 selectedTab = tabConfiguration.startTab

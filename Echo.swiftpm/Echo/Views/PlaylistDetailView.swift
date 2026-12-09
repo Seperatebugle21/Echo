@@ -25,6 +25,7 @@ struct PlaylistDetailView: View {
     @State private var sortOption: FavoritesSortOption = .custom
     @State private var heroImage: UIImage?
     @State private var searching = false
+    @State private var optionsSong: Song?
     
     var songs: [Song] {
         _ = clockDate
@@ -187,6 +188,12 @@ struct PlaylistDetailView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 if !songs.isEmpty && !searching {
+                    EchoShareButton(subject: .playlist(currentPlaylist))
+                        .tint(.primary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if !songs.isEmpty && !searching {
                     Menu {
                         Picker(LocalizedStringKey("MUSIC_APP_SORT_MENU_SELECTION_HEADER_TITLE"), selection: $sortOption) {
                             ForEach(FavoritesSortOption.allCases) { option in Text(option.localizedLabel).tag(option) }
@@ -211,6 +218,7 @@ struct PlaylistDetailView: View {
         .sheet(isPresented: $showSongPicker) {
             SongPickerView(playlist: playlist)
         }
+        .sheet(item: $optionsSong) { SongOptionsView(song: $0) }
     }
 
     private func playlistRow(_ song: Song, tint: Color) -> some View {
@@ -256,8 +264,11 @@ struct PlaylistDetailView: View {
         }
         .buttonStyle(HomePressStyle())
         .animation(.easeInOut(duration: 0.25), value: isCurrent)
+        // Smart playlists keep their menu with "remove for five days"; other playlists open the song menu.
+        .songLongPressOptions(song, enabled: !isSmart)
         .contextMenu {
             if isSmart {
+                Button("home_song_options", systemImage: "ellipsis.circle") { optionsSong = song }
                 Button("smart_remove_five_days", systemImage: "minus.circle", role: .destructive) {
                     library.removeSong(song, from: currentPlaylist)
                 }
@@ -469,6 +480,10 @@ struct PlaylistDetailView: View {
                     }
 
                     
+                    if editMode == .inactive && !songs.isEmpty {
+                        EchoShareButton(subject: .playlist(currentPlaylist))
+                    }
+
                     if editMode == .inactive && !songs.isEmpty {
                         Menu {
                             Picker(

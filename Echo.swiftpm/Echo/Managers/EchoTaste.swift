@@ -268,7 +268,7 @@ extension EchoTaste {
     /// Orders library songs for autoplay: songs close to what is playing and to
     /// the listener's recent taste come first, with enough randomness that
     /// autoplay doesn't repeat the same picks every time.
-    nonisolated static func autoplayOrder(_ candidates: [Song], anchor: Song?, taste: [UUID: Double], blocked: Set<UUID>) -> [Song] {
+    nonisolated static func autoplayOrder(_ candidates: [Song], anchor: Song?, taste: [UUID: Double], blocked: Set<UUID>, recent: Set<UUID> = []) -> [Song] {
         let anchorArtist = anchor.map { key($0.artist) }
         let anchorGenre = anchor?.genre.map(key).flatMap { $0.isEmpty ? nil : $0 }
         let anchorAlbum = anchor?.album.map(key).flatMap { $0.isEmpty ? nil : $0 }
@@ -280,9 +280,11 @@ extension EchoTaste {
             if let anchorArtist, key(song.artist) == anchorArtist { score += 1.1 }
             if let anchorAlbum, let album = song.album.map(key), album == anchorAlbum { score += 0.4 }
             if let anchorYear, let year = song.releaseYear, year > 0, abs(year - anchorYear) <= 4 { score += 0.5 }
-            // Gumbel noise turns the scores into a weighted random draw.
+            if recent.contains(song.id) { score -= 3 }
+            // Gumbel noise turns the scores into a weighted random draw:
+            // good matches come more often, but never the same list twice.
             let uniform = Double.random(in: 0.0001..<1)
-            score += -log(-log(uniform)) * 1.2
+            score += -log(-log(uniform)) * 1.5
             scored.append((song, score))
         }
         scored.sort { $0.1 > $1.1 }

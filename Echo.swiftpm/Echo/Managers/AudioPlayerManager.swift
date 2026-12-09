@@ -1384,11 +1384,16 @@ class AudioPlayerManager:
         autoNextSource = songs
         let anchor = currentSong
         // Callers run on the main thread; elsewhere autoplay still follows the current song.
-        let (weights, blocked): ([UUID: Double], Set<UUID>) = Thread.isMainThread
-            ? MainActor.assumeIsolated { (EchoTaste.shared.snapshot(for: songs), EchoTaste.shared.blocked()) }
-            : ([:], [])
+        let (weights, blocked, recent): ([UUID: Double], Set<UUID>, Set<UUID>) = Thread.isMainThread
+            ? MainActor.assumeIsolated {
+                // Songs heard in the last hours rest a while, so autoplay keeps changing.
+                let since = Date().addingTimeInterval(-6 * 3600)
+                let played = RecommendationManager.shared.learningData.compactMap { ($0.value.lastStartedAt ?? .distantPast) > since ? $0.key : nil }
+                return (EchoTaste.shared.snapshot(for: songs), EchoTaste.shared.blocked(), Set(played).union(history.suffix(40).map(\.id)))
+            }
+            : ([:], [], Set(history.suffix(40).map(\.id)))
         PlaybackRecommendations.refill(&autoNextQueue, from: songs, queue: queue, currentSongID: currentSong?.id) {
-            EchoTaste.autoplayOrder($0, anchor: anchor, taste: weights, blocked: blocked)
+            EchoTaste.autoplayOrder($0, anchor: anchor, taste: weights, blocked: blocked, recent: recent)
         }
     }
 
@@ -1827,7 +1832,9 @@ extension AudioPlayerManager {
                 if local.count == 1 && upcomingIDs.isEmpty, let current { excluded.remove(current.id) }
                 excluded.formUnion(failed)
                 let selection = SmartMusicSelection(songs: local, favorites: snapshot.favorites, learning: snapshot.learning, now: snapshot.now, seed: snapshot.seed, taste: snapshot.taste, blocked: snapshot.blocked)
-                return (selection.ranked(limit: 8, discover: mode == .discover, excluding: excluded, anchor: current), local.count)
+                // Draw 8 from a wider top so Flow doesn't play the same songs in the same order.
+                let ranked = selection.ranked(limit: 28, discover: mode == .discover, excluding: excluded, anchor: current)
+                return (SmartMusicSelection.sample(ranked, count: 8), local.count)
             }.value
             guard !Task.isCancelled, self.flowActive, self.flowGeneration == generation, self.repeatMode == .off else { return }
             let pending = self.queue.dropFirst(max(0, self.currentIndex + 1))

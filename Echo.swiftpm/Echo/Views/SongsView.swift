@@ -862,6 +862,7 @@ struct SongsView: View {
                 from: library.songs
             )
         })
+        .songLongPressOptions(song, enabled: editMode == .inactive)
 
 
         .swipeActions(
