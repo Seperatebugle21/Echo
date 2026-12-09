@@ -318,6 +318,71 @@ final class EchoOnline {
         }
     }
 
+    func loadLeaderboard(days: Int) async {
+        do { leaderboard = try await rpc("echo_leaderboard", ["days": days]) } catch { lastError = error.localizedDescription }
+    }
+
+    func loadDiscovery() async {
+        do {
+            let all: [OnlineDiscovery] = try await rpc("echo_daily_discovery", ["max_count": 60])
+            let library = Set(MusicLibraryManager.shared.songs.map(\.onlineKey))
+            discovery = all.filter { !library.contains($0.track.key) }
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func stats(for person: UUID, days: Int) async -> OnlineStats? {
+        try? await rpc("echo_stats", ["person": person.uuidString.lowercased(), "days": days])
+    }
+
+    // MARK: Friends
+
+    func search(_ query: String) async -> [OnlineUserResult] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { return [] }
+        return (try? await rpc("echo_search_users", ["q": q])) ?? []
+    }
+
+    func addFriend(_ id: UUID) async -> String? {
+        let status: String? = try? await rpc("echo_request_friend", ["other": id.uuidString.lowercased()])
+        await refresh()
+        return status
+    }
+
+    func respond(to id: UUID, accept: Bool) async {
+        try? await rpcVoid("echo_respond_friend", ["other": id.uuidString.lowercased(), "accept": accept])
+        await refresh()
+    }
+
+    func removeFriend(_ id: UUID) async { await respond(to: id, accept: false) }
+
+    // MARK: Profile
+
+    func updateProfile(displayName: String? = nil, bio: String? = nil, color: Int? = nil, shareActivity: Bool? = nil, pinned: [OnlineTrack]? = nil) async {
+        guard let id = session?.userID else { return }
+        var patch: [String: Any] = [:]
+        if let displayName { patch["display_name"] = String(displayName.prefix(40)) }
+        if let bio { patch["bio"] = String(bio.prefix(160)) }
+        if let color { patch["avatar_color"] = color }
+        if let shareActivity { patch["share_activity"] = shareActivity }
+        if let pinned { patch["pinned"] = pinned.prefix(5).map(\.json) }
+        do {
+            let data = try await send("profiles?id=eq.\(id.uuidString.lowercased())".restPath, method: "PATCH", body: patch, prefer: "return=representation")
+            me = (try? OnlineJSON.decoder.decode([OnlineProfile].self, from: data))?.first ?? me
+        } catch { lastError = error.localizedDescription }
+    }
+
+    func pin(_ song: Song) async {
+        var pinned = me?.pinned ?? []
+        let track = OnlineTrack(song)
+        pinned.removeAll { $0.key == track.key }
+        pinned.insert(track, at: 0)
+        await updateProfile(pinned: Array(pinned.prefix(5)))
+    }
+
+    func unpin(_ track: OnlineTrack) async {
+        await updateProfile(pinned: (me?.pinned ?? []).filter { $0.key != track.key })
+    }
+
     // MARK: Background work: activity, listens, playlists
 
     private func start() {
