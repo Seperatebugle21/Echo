@@ -362,6 +362,7 @@ extension EchoSharePayload: Hashable {
 /// What was shared, and taking it over.
 struct EchoShareImportView: View {
     @State private var receiver: EchoShareReceiver
+    @State private var choices: MornyeDownloadRequest?
     @Environment(\.dismiss) private var dismiss
 
     init(payload: EchoSharePayload) {
@@ -389,7 +390,7 @@ struct EchoShareImportView: View {
                 connection
             }
 
-            if receiver.phase == .importing || receiver.phase == .done {
+            if receiver.phase == .importing || receiver.phase == .choosing || receiver.phase == .done {
                 Section {
                     ProgressView(value: receiver.progress)
                     if receiver.phase == .done {
@@ -440,6 +441,19 @@ struct EchoShareImportView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
                 .disabled(receiver.payload.tracks.isEmpty)
+            } else if receiver.phase == .choosing {
+                Button {
+                    receiver.downloadRest()
+                } label: {
+                    Text(String(format: EchoLocalization.string("share_download_rest"), receiver.downloadCount))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             } else if receiver.phase == .done {
                 Button {
                     dismiss()
@@ -452,7 +466,11 @@ struct EchoShareImportView: View {
                 .padding(.bottom, 8)
             }
         }
-        .task { await receiver.connect() }
+        .task {
+            receiver.askDownload = { choices = $0 }
+            await receiver.connect()
+        }
+        .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
         .onDisappear { if receiver.phase == .importing { /* keeps going in the background */ } }
     }
 
@@ -482,6 +500,8 @@ struct EchoShareImportView: View {
             ProgressView().controlSize(.small)
         case .queued:
             Image(systemName: "arrow.down.circle").foregroundStyle(.tint)
+        case .needsDownload:
+            Image(systemName: "arrow.down.circle.dotted").foregroundStyle(.secondary)
         case .failed:
             Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
         }

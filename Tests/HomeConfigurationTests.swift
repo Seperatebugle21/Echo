@@ -56,7 +56,7 @@ final class HomeConfigurationTests: XCTestCase {
         defaults.removePersistentDomain(forName: "HomeConfigurationTests.migration")
         let stored = HomeConfiguration.decode("[\"quickPicks\",\"hiddenGems\",\"albums\"]").encoded
         let migrated = HomeConfiguration.migrated(stored, defaults: defaults)
-        XCTAssertEqual(HomeConfiguration.decode(migrated ?? "").sections, [.quickPicks, .recommended, .hiddenGems, .rediscover, .albums])
+        XCTAssertEqual(HomeConfiguration.decode(migrated ?? "").sections, [.quickPicks, .recommended, .stations, .hiddenGems, .rediscover, .albums])
         var removed = HomeConfiguration.decode(migrated ?? "")
         removed.remove(.recommended)
         XCTAssertNil(HomeConfiguration.migrated(removed.encoded, defaults: defaults))

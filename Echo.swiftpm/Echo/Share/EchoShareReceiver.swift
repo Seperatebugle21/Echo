@@ -7,10 +7,11 @@ import Observation
 @MainActor @Observable
 final class EchoShareReceiver {
     enum TrackState: Equatable {
-        case inLibrary, waiting, transferring, received, queued, failed
+        case inLibrary, waiting, transferring, received, needsDownload, queued, failed
     }
     enum Phase: Equatable {
-        case connecting, ready, importing, done
+        /// Some songs still need a download; waiting for the source to be picked.
+        case connecting, ready, importing, choosing, done
     }
 
     private(set) var payload: EchoSharePayload
@@ -24,6 +25,9 @@ final class EchoShareReceiver {
     private(set) var playlist: Playlist?
     @ObservationIgnored private var reachable: (address: String, host: EchoSharePayload.Host)?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var pendingDownloads: [(index: Int, track: OnlineMusicTrack)] = []
+    /// Shows Fetch's "download via" choice (iOS asks which source to use).
+    @ObservationIgnored var askDownload: ((MornyeDownloadRequest) -> Void)?
 
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -42,7 +46,7 @@ final class EchoShareReceiver {
     var missingCount: Int { states.filter { $0 == .waiting }.count }
     var progress: Double {
         guard !states.isEmpty else { return 0 }
-        return Double(states.filter { $0 != .waiting && $0 != .transferring }.count) / Double(states.count)
+        return Double(states.filter { $0 != .waiting && $0 != .transferring && $0 != .needsDownload }.count) / Double(states.count)
     }
 
     private func markLibrarySongs() {
@@ -113,18 +117,43 @@ final class EchoShareReceiver {
             states[index] = .transferring
             if let online = await Self.match(track) {
                 fetchTracks.append((index, online))
-                states[index] = .queued
+                states[index] = .needsDownload
             } else {
                 states[index] = .failed
                 failed += 1
             }
         }
-        if !fetchTracks.isEmpty {
-            let result = await CatalogDownloads.shared.enqueue(fetchTracks.map(\.track), playlistID: playlist?.id)
-            queued += result.queued + result.existing
-            failed += result.failed
+        pendingDownloads = fetchTracks
+        if fetchTracks.isEmpty {
+            phase = .done
+        } else {
+            phase = .choosing
+            downloadRest()
         }
-        phase = .done
+    }
+
+    var downloadCount: Int { pendingDownloads.count }
+
+    /// Downloads what could not come over directly, through the source picked in Fetch's sheet.
+    func downloadRest() {
+        let pending = pendingDownloads
+        guard !pending.isEmpty else { return }
+        let playlistID = playlist?.id
+        FetchDownloadChoice.gate(
+            title: payload.name,
+            subtitle: payload.subtitle,
+            coverURL: pending.first?.track.artworkURL,
+            count: pending.count,
+            ask: askDownload
+        ) { [weak self] in
+            guard let self, !self.pendingDownloads.isEmpty else { return }
+            self.pendingDownloads = []
+            let result = await CatalogDownloads.shared.enqueue(pending.map(\.track), playlistID: playlistID)
+            for entry in pending { self.states[entry.index] = .queued }
+            self.queued += result.queued + result.existing
+            self.failed += result.failed
+            self.phase = .done
+        }
     }
 
     private func add(_ song: Song) {

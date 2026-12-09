@@ -22,6 +22,7 @@ struct HomeSmartSections: View {
             case .hiddenGems: if !model.gems.isEmpty { hiddenGems }
             case .recommended: if !model.recommended.isEmpty { tasteRail("home_recommended", model.recommended) }
             case .rediscover: if !model.rediscover.isEmpty { tasteRail("home_rediscover", model.rediscover) }
+            case .stations: HomeStationsSection(width: coverWidth + 24, available: model.available)
             case .revisitAlbums: if !model.albums.isEmpty { revisitingAlbums }
             case .listeningWeek: weeklyMusic
             case .vibe: pickVibe

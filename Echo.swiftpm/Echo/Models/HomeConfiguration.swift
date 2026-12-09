@@ -6,7 +6,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
     case discovery, albums, favorites, podcasts, onlineAlbums
     case hiddenGems, revisitAlbums, listeningWeek, vibe, surprise, flow, timeMachine, upNext
     case playlists, favoriteAlbums
-    case recommended, rediscover
+    case recommended, rediscover, stations
 
     var id: String { rawValue }
     var detailKey: String { "home_section_detail_" + rawValue }
@@ -36,6 +36,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .favoriteAlbums: "library_favorite_albums"
         case .recommended: "home_recommended"
         case .rediscover: "home_rediscover"
+        case .stations: "home_stations"
         }
     }
 
@@ -62,6 +63,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .playlists: "music.note.list"
         case .recommended: "wand.and.stars"
         case .rediscover: "arrow.counterclockwise"
+        case .stations: "antenna.radiowaves.left.and.right"
         }
     }
 }
@@ -70,7 +72,7 @@ struct HomeConfiguration: Equatable {
     static let storageKey = "homeConfiguration.v1"
     static let minimumSections = 2
     static let defaults = Self(sections: [
-        .nowPlaying, .quickAccess, .quickPicks, .recommended, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
+        .nowPlaying, .quickAccess, .quickPicks, .recommended, .stations, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
         .discovery, .albums, .favorites, .podcasts, .onlineAlbums, .hiddenGems, .rediscover, .revisitAlbums,
         .listeningWeek, .vibe, .surprise, .flow, .timeMachine, .upNext
     ])
@@ -88,7 +90,7 @@ struct HomeConfiguration: Equatable {
     /// Sections added in an update show up once in a Home that was already
     /// arranged, next to the section they belong with. Removing them later sticks.
     static let introduced: [(section: HomeSection, after: HomeSection)] = [
-        (.recommended, .quickPicks), (.rediscover, .hiddenGems)
+        (.recommended, .quickPicks), (.stations, .recommended), (.rediscover, .hiddenGems)
     ]
     static let introducedKey = "homeConfiguration.introduced"
 
