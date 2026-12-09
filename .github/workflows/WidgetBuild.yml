@@ -7,6 +7,10 @@ on:
         description: "Team ID that SideStore appends to the bundle ID (com.echomusic.app.TEAMID), used for the Apple Watch app."
         required: false
         default: "75SLBJV29T"
+      runner:
+        description: "macOS runner (macos-latest, macos-26, macos-15, macos-15-intel). Pick an Intel one when the arm64 queue is full."
+        required: false
+        default: "macos-latest"
 
   push:
     branches:
@@ -21,7 +25,7 @@ jobs:
 
   build:
 
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
 
     permissions:
       contents: write
