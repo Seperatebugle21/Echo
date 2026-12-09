@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLanguage } from '../i18n';
-import { api, isAndroid, on } from '../lib/bridge';
+import { api, isAndroid, on, readClipboard, writeClipboard } from '../lib/bridge';
 import {
   decodeText, extension, linkFor, payloadFor, qrImage, qrLinkFor, randomCode, resolveSubject, servable, shareText,
   type ShareHost, type SharePayload, type ShareSubject,
@@ -17,7 +17,7 @@ import { Group, ProgressRing, Spinner } from '../components/controls';
 const kindKey = { playlist: 'share_kind_playlist', song: 'share_kind_song', album: 'share_kind_album', artist: 'share_kind_artist' } as const;
 
 async function copy(text: string) {
-  try { await navigator.clipboard.writeText(text); toast(t('win_copied'), 'doc.on.doc'); } catch { /* ignore */ }
+  try { await writeClipboard(text); toast(t('win_copied'), 'doc.on.doc'); } catch { /* ignore */ }
 }
 
 /** The system share sheet on Android; the clipboard elsewhere. */
@@ -121,6 +121,7 @@ export function ShareReceiveSheet({ payload: initial }: { payload?: SharePayload
   useLanguage();
   const job = useShareImport();
   const [code, setCode] = useState('');
+  const [link, setLink] = useState('');
   const [busy, setBusy] = useState<'scan' | 'code' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opened = useRef(false);
@@ -158,11 +159,11 @@ export function ShareReceiveSheet({ payload: initial }: { payload?: SharePayload
     finally { setBusy(null); }
   };
 
-  const paste = async () => {
-    const text = await navigator.clipboard.readText().catch(() => '');
-    if (!text.trim()) { setError(t('share_paste_empty')); return; }
+  const openLink = async (text = link) => {
+    if (!text.trim()) return;
     show(await decodeText(text), 'share_not_a_share');
   };
+
 
   if (job.payload) return <ShareImport />;
 
@@ -183,7 +184,7 @@ export function ShareReceiveSheet({ payload: initial }: { payload?: SharePayload
             <div className="cell" style={{ gap: 10 }}>
               <Icon name="key.fill" size={18} className="secondary" />
               <input className="field mono-digits" inputMode="numeric" maxLength={7} placeholder={t('share_code_placeholder')} value={code}
-                style={{ background: 'transparent', padding: 0, height: 44, fontSize: 20, letterSpacing: 3 }}
+                style={{ background: 'transparent', padding: 0, height: 44, minWidth: 0, flex: 1, fontSize: code ? 20 : 16, letterSpacing: code ? 3 : 0 }}
                 onChange={(e) => { setCode(e.target.value.replace(/[^\d ]/g, '')); setError(null); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') void find(); }} />
               <button className="btn btn-small btn-accent" disabled={code.replace(/\D/g, '').length !== 6 || busy === 'code'} onClick={() => void find()}>
@@ -192,7 +193,17 @@ export function ShareReceiveSheet({ payload: initial }: { payload?: SharePayload
             </div>
           </Group>
         )}
-        <button className="btn" style={{ alignSelf: 'center' }} onClick={() => void paste()}><Icon name="doc.on.doc" size={17} />{t('share_paste_link')}</button>
+        <Group title={t('fetchurlviews_url')}>
+          <div className="cell" style={{ gap: 10 }}>
+            <Icon name="link" size={18} className="secondary" />
+            <input className="field" placeholder="echo://share?d=…" value={link} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+              style={{ background: 'transparent', padding: 0, height: 44, minWidth: 0, flex: 1 }}
+              onChange={(e) => { setLink(e.target.value); setError(null); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') void openLink(); }} />
+            <button className="btn btn-small" onClick={async () => { const text = await readClipboard(); if (text.trim()) { setLink(text.trim()); void openLink(text); } else setError(t('share_paste_empty')); }}>{t('fetchurlviews_paste_url')}</button>
+            <button className="btn btn-small btn-accent" disabled={!link.trim()} aria-label={t('share_receive_title')} onClick={() => void openLink()}><Icon name="chevron.right" size={16} /></button>
+          </div>
+        </Group>
         {error && <p className="subhead" style={{ color: 'var(--red, #ff453a)', textAlign: 'center', margin: 0 }}>{error}</p>}
       </div>
     </SheetFrame>

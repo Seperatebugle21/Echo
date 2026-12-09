@@ -81,7 +81,8 @@
 
 /* MARK: Fetch */
 .fetch-grid { display: grid; grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); gap: 28px; align-items: start; }
-@media (max-width: 920px) { .fetch-grid { grid-template-columns: 1fr; } }
+.fetch-grid > * { min-width: 0; }
+@media (max-width: 920px) { .fetch-grid { grid-template-columns: minmax(0, 1fr); } }
 .status-chip { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .status-chip.ok { color: #30d158; }
 

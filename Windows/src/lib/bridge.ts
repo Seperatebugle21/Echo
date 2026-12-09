@@ -57,6 +57,20 @@ export const on = bridge.on;
 export const pathForFile = bridge.pathForFile;
 const invoke = bridge.invoke;
 
+/** The clipboard: on Android through the phone itself, where the web view's own API often reads nothing. */
+export async function readClipboard(): Promise<string> {
+  if (isAndroid) {
+    const text = await invoke<string>('clipboard:read').catch(() => '');
+    if (text.trim()) return text;
+  }
+  return navigator.clipboard.readText().catch(() => '');
+}
+
+export async function writeClipboard(text: string): Promise<void> {
+  if (isAndroid && await invoke<void>('clipboard:write', text).then(() => true, () => false)) return;
+  await navigator.clipboard.writeText(text);
+}
+
 export const api = {
   store: {
     load: <T>(key: string) => invoke<T | null>('store:load', key),

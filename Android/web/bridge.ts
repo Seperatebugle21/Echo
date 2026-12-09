@@ -121,6 +121,8 @@ const handlers: Record<string, Handler> = {
   'share:scan': async () => (await Native.shareScan()).value ?? null,
   'share:pending': async () => (await Native.sharePending()).url ?? null,
   'share:send': (text: string) => Native.shareText({ text }),
+  'clipboard:read': async () => (await Native.clipboardRead()).text ?? '',
+  'clipboard:write': (text: string) => Native.clipboardWrite({ text }),
 
   // Echo Link (phone ↔ PC) runs on the Windows app; Android is a phone itself.
   'link:status': () => ({ enabled: false, running: false, port: 0, code: '', name: '', addresses: [], devices: [], appLink: '', webLink: '', appQR: '', webQR: '' }),

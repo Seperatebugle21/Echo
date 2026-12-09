@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, ProgressRing, SearchField, Segmented, Spinner } from '../components/controls';
 import { Rail } from '../components/Cards';
 import { CollectionPage } from '../components/CollectionPage';
-import { api, isAndroid } from '../lib/bridge';
+import { api, isAndroid, readClipboard } from '../lib/bridge';
 import { time, relativeDate } from '../lib/format';
 
 const errorText = (e: unknown) => {
@@ -308,7 +308,7 @@ export function FetchView() {
               <Icon name="link" size={18} className="secondary" />
               <input className="field" style={{ background: 'transparent', padding: 0, height: 44 }} placeholder={t('fetchurlviews_spotify_or_youtube_music_url')} value={url} spellCheck={false}
                 onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void resolve(); }} />
-              <button className="btn btn-small" onClick={async () => { const text = await navigator.clipboard.readText().catch(() => ''); if (text) { setUrl(text); void resolve(text); } }}>{t('fetchurlviews_paste_url')}</button>
+              <button className="btn btn-small" onClick={async () => { const text = (await readClipboard()).trim(); if (text) { setUrl(text); void resolve(text); } }}>{t('fetchurlviews_paste_url')}</button>
               <button className="btn btn-small btn-accent" disabled={!url.trim() || resolving} onClick={() => void resolve()}>{resolving ? <Spinner size={16} /> : <Icon name="chevron.right" size={16} />}</button>
             </div>
           </Group>

@@ -49,6 +49,8 @@ export interface EchoNativePlugin {
   shareScan(): Promise<{ value?: string }>;
   sharePending(): Promise<{ url?: string }>;
   shareText(o: { text: string }): Promise<void>;
+  clipboardRead(): Promise<{ text?: string }>;
+  clipboardWrite(o: { text: string }): Promise<void>;
   addListener(event: 'ytdlpProgress', fn: (e: { id: string; progress: number; line: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'downloadProgress', fn: (e: { id: string; fraction: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backupProgress', fn: (e: { fraction: number }) => void): Promise<PluginListenerHandle>;

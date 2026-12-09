@@ -229,6 +229,45 @@ public class EchoPlugin extends Plugin {
         });
     }
 
+    // MARK: Clipboard (the web view's clipboard API often reads nothing on Samsung phones)
+
+    @PluginMethod
+    public void clipboardRead(PluginCall call) {
+        if (getActivity() == null) { call.resolve(new JSObject()); return; }
+        getActivity().runOnUiThread(() -> {
+            JSObject r = new JSObject();
+            try {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                android.content.ClipData clip = clipboard != null ? clipboard.getPrimaryClip() : null;
+                // The primary clip is what was copied last, whatever the keyboard's clipboard history holds.
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        CharSequence text = clip.getItemAt(i).coerceToText(getContext());
+                        if (text != null && text.toString().trim().length() > 0) { r.put("text", text.toString()); break; }
+                    }
+                }
+            } catch (Exception e) {
+                log(getContext(), "clipboardRead failed: " + e);
+            }
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void clipboardWrite(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        String text = call.getString("text", "");
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Echo", text));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
     @PluginMethod
     public void shareText(PluginCall call) {
         if (getActivity() == null) { call.reject("No activity"); return; }
