@@ -2,6 +2,11 @@ name: Build Echo IPA (Unsigned)
 
 on:
   workflow_dispatch:
+    inputs:
+      sidestore_team_id:
+        description: "Team ID that SideStore appends to the bundle ID (com.echomusic.app.TEAMID), used for the Apple Watch app."
+        required: false
+        default: "75SLBJV29T"
 
   push:
     branches:
@@ -346,6 +351,8 @@ jobs:
       # ============================================
 
       - name: Create IPA Package
+        env:
+          SIDESTORE_TEAM_ID: ${{ inputs.sidestore_team_id || '75SLBJV29T' }}
         run: |
 
           rm -rf Payload
@@ -655,9 +662,34 @@ jobs:
           codesign -d --entitlements :- "$WIDGET_BUNDLE/$WIDGET_EXECUTABLE" > build/widget-entitlements.plist
           python3 -c 'import plistlib; from pathlib import Path; expected=["group.com.echomusic.app"]; paths=[Path("build/app-entitlements.plist"), Path("build/widget-entitlements.plist")]; groups=[plistlib.loads(p.read_bytes()).get("com.apple.security.application-groups") for p in paths]; assert all(g == expected for g in groups), groups'
 
-          rm -f Echo.ipa
+          # ============================================
+          # Apple Watch companion bundle ID
+          # ============================================
 
-          zip -r Echo.ipa Payload
+          # SideStore re-signs Echo as com.echomusic.app.TEAMID and renames the
+          # Watch app to match, but leaves WKCompanionAppBundleIdentifier alone.
+          # iOS refuses the install when that key does not name the re-signed
+          # iPhone app, so write the SideStore bundle ID in here.
+          WATCH_APP=$(find "$APP_PATH/Watch" -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1)
+          if [ -n "$WATCH_APP" ] && [ -n "$SIDESTORE_TEAM_ID" ]; then
+            COMPANION_ID="com.echomusic.app.$SIDESTORE_TEAM_ID"
+            /usr/libexec/PlistBuddy -c "Set :WKCompanionAppBundleIdentifier $COMPANION_ID" "$WATCH_APP/Info.plist"
+            echo "Watch companion bundle ID: $(/usr/libexec/PlistBuddy -c 'Print :WKCompanionAppBundleIdentifier' "$WATCH_APP/Info.plist")"
+          fi
+
+          rm -f Echo.ipa Echo-NoWatch.ipa
+
+          zip -qr Echo.ipa Payload
+
+          # Fallback without the Apple Watch app, for when the Watch app cannot
+          # be installed (for example when a free account runs out of App IDs).
+          if [ -n "$WATCH_APP" ]; then
+            rm -rf NoWatch
+            mkdir -p NoWatch
+            cp -R Payload NoWatch/
+            rm -rf "NoWatch/$APP_PATH/Watch"
+            (cd NoWatch && zip -qr ../Echo-NoWatch.ipa Payload)
+          fi
 
 
       # ============================================
@@ -669,4 +701,7 @@ jobs:
 
         with:
           name: Echo-Release-IPA
-          path: Echo.ipa
+          path: |
+            Echo.ipa
+            Echo-NoWatch.ipa
+          if-no-files-found: error
