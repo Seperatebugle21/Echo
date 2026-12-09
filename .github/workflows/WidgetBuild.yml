@@ -694,17 +694,10 @@ jobs:
 
           rm -f Echo.ipa Echo-NoWatch.ipa
 
+          # One IPA, without the Apple Watch app (the Watch app stays in the
+          # project, it is just not shipped).
+          rm -rf "$APP_PATH/Watch"
           zip -qr Echo.ipa Payload
-
-          # Fallback without the Apple Watch app, for when the Watch app cannot
-          # be installed (for example when a free account runs out of App IDs).
-          if [ -n "$WATCH_APP" ]; then
-            rm -rf NoWatch
-            mkdir -p NoWatch
-            cp -R Payload NoWatch/
-            rm -rf "NoWatch/$APP_PATH/Watch"
-            (cd NoWatch && zip -qr ../Echo-NoWatch.ipa Payload)
-          fi
 
 
       # ============================================
@@ -716,7 +709,5 @@ jobs:
 
         with:
           name: Echo-Release-IPA
-          path: |
-            Echo.ipa
-            Echo-NoWatch.ipa
+          path: Echo.ipa
           if-no-files-found: error
