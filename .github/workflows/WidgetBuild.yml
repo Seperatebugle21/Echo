@@ -666,14 +666,28 @@ jobs:
           # Apple Watch companion bundle ID
           # ============================================
 
-          # SideStore re-signs Echo as com.echomusic.app.TEAMID and renames the
-          # Watch app to match, but leaves WKCompanionAppBundleIdentifier alone.
-          # iOS refuses the install when that key does not name the re-signed
-          # iPhone app, so write the SideStore bundle ID in here.
+          # SideStore re-signs Echo as com.echomusic.app.TEAMID but changes
+          # nothing inside Echo.app/Watch. iOS refuses the install unless the
+          # Watch app's bundle ID starts with the re-signed iPhone app's ID and
+          # WKCompanionAppBundleIdentifier names it, so write both in here.
           WATCH_APP=$(find "$APP_PATH/Watch" -maxdepth 1 -name "*.app" 2>/dev/null | head -n 1)
           if [ -n "$WATCH_APP" ] && [ -n "$SIDESTORE_TEAM_ID" ]; then
             COMPANION_ID="com.echomusic.app.$SIDESTORE_TEAM_ID"
             /usr/libexec/PlistBuddy -c "Set :WKCompanionAppBundleIdentifier $COMPANION_ID" "$WATCH_APP/Info.plist"
+            # Every bundle in the Watch app (the app and any extensions) moves
+            # from com.echomusic.app.* to com.echomusic.app.TEAMID.*.
+            find "$WATCH_APP" -name Info.plist -not -path "*/Frameworks/*" | while read -r PLIST; do
+              BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLIST" 2>/dev/null) || continue
+              case "$BUNDLE_ID" in
+                "$COMPANION_ID"|"$COMPANION_ID".*) ;;
+                com.echomusic.app.*)
+                  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $COMPANION_ID.${BUNDLE_ID#com.echomusic.app.}" "$PLIST"
+                  echo "Watch bundle ID: $BUNDLE_ID -> $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")"
+                  ;;
+              esac
+              /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionAttributes:WKAppBundleIdentifier" "$PLIST" >/dev/null 2>&1 && \
+                /usr/libexec/PlistBuddy -c "Set :NSExtension:NSExtensionAttributes:WKAppBundleIdentifier $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WATCH_APP/Info.plist")" "$PLIST"
+            done
             echo "Watch companion bundle ID: $(/usr/libexec/PlistBuddy -c 'Print :WKCompanionAppBundleIdentifier' "$WATCH_APP/Info.plist")"
           fi
 
