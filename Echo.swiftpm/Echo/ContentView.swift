@@ -235,6 +235,7 @@ private extension ContentView {
         case .playlists: NavigationStack { PlaylistsView() }
         case .favorites: NavigationStack { FavoritesView() }
         case .songs: NavigationStack { SongsView() }
+        case .social: EchoOnlineView(showsClose: false)
         }
     }
 }

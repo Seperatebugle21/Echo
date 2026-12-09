@@ -14,6 +14,9 @@ struct EchoShareMenuItems: View {
     let showQR: () -> Void
 
     var body: some View {
+        if EchoOnline.shared.isSignedIn {
+            Button("online_send_to_friends", systemImage: "paperplane") { OnlineSendSheet.present(subject) }
+        }
         Button("share_qr", systemImage: "qrcode") { showQR() }
         Button("share_send", systemImage: "square.and.arrow.up") {
             let songs = subject.songs

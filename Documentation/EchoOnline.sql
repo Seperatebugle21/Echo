@@ -118,6 +118,21 @@ create table if not exists public.room_messages (
 );
 create index if not exists room_messages_room on public.room_messages (room_id, id desc);
 
+-- Songs, albums and playlists friends send each other, to download from the inbox.
+create table if not exists public.inbox (
+  id bigint generated always as identity primary key,
+  sender uuid not null default auth.uid() references public.profiles on delete cascade,
+  recipient uuid not null references public.profiles on delete cascade,
+  kind text not null check (kind in ('song', 'album', 'playlist', 'artist')),
+  title text not null check (char_length(title) between 1 and 200),
+  subtitle text,
+  tracks jsonb not null default '[]'::jsonb check (jsonb_typeof(tracks) = 'array' and jsonb_array_length(tracks) <= 500),
+  message text check (char_length(message) <= 300),
+  seen boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists inbox_recipient on public.inbox (recipient, id desc);
+
 -- MARK: Helpers
 
 create or replace function public.echo_are_friends(a uuid, b uuid) returns boolean
@@ -140,18 +155,34 @@ language sql stable security definer set search_path = public as $$
       or exists (select 1 from rooms where id = r and host = auth.uid());
 $$;
 
--- A profile for every new account, from the username given at sign-up.
+-- A profile for every new account. With e-mail the username comes from sign-up;
+-- phone, Google and Apple accounts start with a generated one ('user' + the start
+-- of the id) that the app asks to change, and take their name from the provider.
 create or replace function public.echo_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  wanted text := lower(coalesce(meta ->> 'username', ''));
 begin
+  if wanted !~ '^[a-z0-9_.]{3,20}$' or exists (select 1 from profiles where username = wanted) then
+    wanted := 'user' || substr(replace(new.id::text, '-', ''), 1, 8);
+    if exists (select 1 from profiles where username = wanted) then
+      wanted := 'user' || substr(replace(new.id::text, '-', ''), 1, 16);
+    end if;
+    while exists (select 1 from profiles where username = wanted) loop
+      wanted := 'user' || substr(md5(random()::text), 1, 16);
+    end loop;
+  end if;
   insert into profiles (id, username, display_name, avatar_color)
   values (
     new.id,
-    lower(coalesce(new.raw_user_meta_data ->> 'username', 'user' || substr(new.id::text, 1, 8))),
-    coalesce(new.raw_user_meta_data ->> 'display_name', new.raw_user_meta_data ->> 'username', ''),
+    wanted,
+    left(coalesce(nullif(meta ->> 'display_name', ''), nullif(meta ->> 'full_name', ''), nullif(meta ->> 'name', ''),
+                  nullif(meta ->> 'username', ''), ''), 40),
     floor(random() * 8)::int
-  );
-  insert into activity (user_id) values (new.id);
+  )
+  on conflict (id) do nothing;
+  insert into activity (user_id) values (new.id) on conflict (user_id) do nothing;
   return new;
 end $$;
 
@@ -175,6 +206,7 @@ create trigger echo_on_shared_playlist after insert on public.shared_playlists
 
 alter table public.profiles enable row level security;
 alter table public.activity enable row level security;
+alter table public.inbox enable row level security;
 alter table public.friendships enable row level security;
 alter table public.listens enable row level security;
 alter table public.shared_playlists enable row level security;
@@ -255,6 +287,16 @@ create policy "room messages read" on public.room_messages for select to authent
 drop policy if exists "room messages write" on public.room_messages;
 create policy "room messages write" on public.room_messages for insert to authenticated
   with check (user_id = auth.uid() and echo_in_room(room_id));
+
+drop policy if exists "inbox read" on public.inbox;
+create policy "inbox read" on public.inbox for select to authenticated using (auth.uid() in (sender, recipient));
+drop policy if exists "inbox send" on public.inbox;
+create policy "inbox send" on public.inbox for insert to authenticated
+  with check (sender = auth.uid() and echo_are_friends(sender, recipient));
+drop policy if exists "inbox seen" on public.inbox;
+create policy "inbox seen" on public.inbox for update to authenticated using (recipient = auth.uid()) with check (recipient = auth.uid());
+drop policy if exists "inbox delete" on public.inbox;
+create policy "inbox delete" on public.inbox for delete to authenticated using (recipient = auth.uid());
 
 -- MARK: Functions the apps call
 
@@ -503,6 +545,19 @@ language sql stable security definer set search_path = public as $$
   where r.active and r.updated_at > now() - interval '6 hours'
     and (r.host = auth.uid() or echo_are_friends(r.host, auth.uid()) or echo_in_room(r.id))
   order by r.updated_at desc;
+$$;
+
+-- What friends sent you, newest first, with who sent it.
+create or replace function public.echo_inbox()
+returns table (id bigint, sender uuid, sender_name text, avatar_color int, kind text, title text, subtitle text,
+               tracks jsonb, message text, seen boolean, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select i.id, i.sender, coalesce(nullif(p.display_name, ''), p.username), p.avatar_color, i.kind, i.title, i.subtitle,
+         i.tracks, i.message, i.seen, i.created_at
+  from inbox i join profiles p on p.id = i.sender
+  where i.recipient = auth.uid()
+  order by i.id desc
+  limit 200;
 $$;
 
 grant execute on function public.echo_username_available(text) to anon, authenticated;

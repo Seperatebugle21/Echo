@@ -187,9 +187,12 @@ struct PlaylistDetailView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if !songs.isEmpty && !searching {
-                    EchoShareButton(subject: .playlist(currentPlaylist))
-                        .tint(.primary)
+                if !searching {
+                    HStack(spacing: 12) {
+                        OnlinePlaylistButton(playlist: currentPlaylist)
+                        if !songs.isEmpty { EchoShareButton(subject: .playlist(currentPlaylist)) }
+                    }
+                    .tint(.primary)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -480,6 +483,9 @@ struct PlaylistDetailView: View {
                     }
 
                     
+                    if editMode == .inactive {
+                        OnlinePlaylistButton(playlist: currentPlaylist)
+                    }
                     if editMode == .inactive && !songs.isEmpty {
                         EchoShareButton(subject: .playlist(currentPlaylist))
                     }

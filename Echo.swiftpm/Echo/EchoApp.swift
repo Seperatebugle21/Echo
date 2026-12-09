@@ -157,6 +157,8 @@ struct EchoApp: App {
             .task {
                 EchoShortcuts.updateAppShortcutParameters()
                 PodcastStore.shared.prepare()
+                // Echo Online reports what plays to friends from launch on, when signed in.
+                _ = EchoOnline.shared
                 EchoWidgetSnapshotPublisher.refresh()
 
                 FetchDownloadEngine.shared

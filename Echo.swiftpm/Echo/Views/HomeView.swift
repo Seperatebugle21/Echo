@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var artistIDs: [String] = []
     @State private var showSettings = false
     @State private var showSearch = false
+    @State private var showOnline = false
     @State private var selectedSong: Song?
     @State private var optionsFeedback = 0
     @State private var podcastRecommendations = PodcastRecommendationsModel()
@@ -60,6 +61,7 @@ struct HomeView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showSearch) { SearchView() }
+            .fullScreenCover(isPresented: $showOnline) { EchoOnlineView() }
             .sheet(item: $selectedSong) { SongOptionsView(song: $0) }
             .sheet(item: Bindable(library).songToAddToPlaylist) { PlaylistPickerView(songs: [$0]) }
             .sheet(isPresented: Bindable(library).showEditSheet) {
@@ -171,6 +173,12 @@ struct HomeView: View {
             Spacer(minLength: 4)
             HomeHeaderMotion(scroll: scroll, anchor: .trailing) {
                 HStack(spacing: 8) {
+                    headerButton("person.2", label: "online_title") { showOnline = true }
+                        .overlay(alignment: .topTrailing) {
+                            if EchoOnline.shared.badgeCount > 0 {
+                                Circle().fill(.red).frame(width: 10, height: 10).offset(x: -4, y: 4).allowsHitTesting(false)
+                            }
+                        }
                     headerButton("magnifyingglass", label: "tab_search") { showSearch = true }
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
@@ -185,7 +193,7 @@ struct HomeView: View {
                 .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
                 .contentShape(.circle)
         }.buttonStyle(HomePressStyle()).accessibilityLabel(label)
-            .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : "home-search")
+            .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : symbol == "person.2" ? "home-online" : "home-search")
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {

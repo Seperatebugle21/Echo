@@ -96,7 +96,11 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
         Task { @MainActor in
             // Ask for the next wake-up first, so a run that iOS cuts short still leaves one.
             self.schedule()
-            let work = Task { await self.refresh(force: true) }
+            let work = Task {
+                await self.refresh(force: true)
+                // Friends' inbox (Echo Online) is checked on the same wake-up.
+                await EchoOnline.shared.backgroundCheck()
+            }
             // App refresh gets about 30 seconds; finish cleanly before iOS stops the app.
             let deadline = Task { try await Task.sleep(for: .seconds(budget)); work.cancel() }
             task.expirationHandler = { work.cancel() }
@@ -109,7 +113,7 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
     }
 
     func schedule() {
-        guard !follows.isEmpty else {
+        guard !follows.isEmpty || EchoOnline.shared.isSignedIn else {
             for identifier in registered.values.joined() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
             return
         }
@@ -270,7 +274,12 @@ extension Notification.Name { static let echoOpenPodcast = Notification.Name("Ec
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let encoded = response.notification.request.content.userInfo["echoPodcastShow"] as? String
+        let inbox = response.notification.request.content.userInfo["echoOnlineInbox"] != nil
         Task { @MainActor in
+            if inbox {
+                EchoOnline.shared.openInbox = true
+                AppRouter.shared.open(.tab(.social))
+            }
             if let encoded, let data = Data(base64Encoded: encoded), let show = try? JSONDecoder().decode(PodcastShow.self, from: data) {
                 AppRouter.shared.open(.podcast(show))
             }

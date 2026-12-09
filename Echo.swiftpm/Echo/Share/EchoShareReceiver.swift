@@ -203,7 +203,7 @@ final class EchoShareReceiver {
     }
 
     /// The closest YouTube Music song, to download through Fetch.
-    private static func match(_ track: EchoShareTrack) async -> OnlineMusicTrack? {
+    static func match(_ track: EchoShareTrack) async -> OnlineMusicTrack? {
         guard let results = try? await YouTubeMusicMetadata.shared.searchCatalog(query: "\(track.title) \(track.artist)") else { return nil }
         let title = EchoTaste.key(track.title), artist = EchoTaste.key(track.artist)
         func score(_ candidate: OnlineMusicTrack) -> Int {

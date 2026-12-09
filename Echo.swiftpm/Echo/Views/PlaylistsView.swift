@@ -9,6 +9,7 @@ struct PlaylistsView: View {
     @State private var smartEditing: Playlist?
     @State private var selectedPlaylist: Playlist?
     @State private var shareSubject: EchoShareSubject?
+    @State private var shareOnline: Playlist?
     @State private var showDeleteConfirmation = false
     private let columns = [
         GridItem(
@@ -49,6 +50,7 @@ struct PlaylistsView: View {
         }
         .sheet(item: $smartEditing) { SmartPlaylistEditor(playlist: $0) }
         .echoShareQR($shareSubject)
+        .sheet(item: $shareOnline) { OnlinePlaylistShareSheet(playlist: $0) }
         .alert(
             "delete_playlist_alert_title",
             isPresented: $showDeleteConfirmation
@@ -116,6 +118,9 @@ struct PlaylistsView: View {
                         .contextMenu {
                             Section {
                                 EchoShareMenuItems(subject: .playlist(playlist)) { shareSubject = .playlist(playlist) }
+                                Button { shareOnline = playlist } label: {
+                                    Label(playlist.onlineID == nil ? "online_share_friends" : "online_shared_with_friends", systemImage: "person.2.fill")
+                                }
                             }
                             Button {
                                 preparePlaylistForEditing(playlist)
@@ -241,6 +246,10 @@ private struct PlaylistOverviewCard: View {
             HStack(spacing: 4) {
                 if playlist.smartDefinition != nil { Image(systemName: "sparkles").accessibilityLabel("smart_editor_title") }
                 Text(playlist.displayName())
+                if playlist.onlineID != nil {
+                    Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.tint)
+                        .accessibilityLabel("online_shared_playlist")
+                }
             }
                 .font(.headline)
                 .foregroundStyle(.primary)
