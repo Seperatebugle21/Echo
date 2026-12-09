@@ -776,10 +776,30 @@ public class EchoPlugin extends Plugin {
         if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) { call.resolve(new JSObject()); return; }
         Uri uri = data.getData();
         background(call, () -> {
-            File f = new File(Dirs.tmp(getContext()), "picked-" + System.currentTimeMillis() + ".img");
-            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
+            // Saved as a JPEG: the media server only serves known image types, and photos
+            // can be HEIC, which the web view cannot read.
+            long stamp = System.currentTimeMillis();
+            File raw = new File(Dirs.tmp(getContext()), "picked-" + stamp + ".raw");
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(raw)) {
                 if (in == null) throw new IOException("Cannot open image");
                 pipe(in, out);
+            }
+            File f = new File(Dirs.tmp(getContext()), "picked-" + stamp + ".jpg");
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(raw.getAbsolutePath(), bounds);
+                int sample = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2;
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sample;
+                Bitmap bitmap = BitmapFactory.decodeFile(raw.getAbsolutePath(), options);
+                if (bitmap == null) throw new IOException("Unsupported image");
+                try (OutputStream out = new FileOutputStream(f)) { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out); }
+                bitmap.recycle();
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                raw.delete();
             }
             JSObject r = new JSObject();
             r.put("path", f.getAbsolutePath());

@@ -20,6 +20,9 @@ export interface Playlist {
   order?: Record<string, number>;
   /** The Echo Online shared playlist this one is linked to. */
   onlineId?: string;
+  /** Shared playlist tracks (title|artist key) and the song in this library that stands for each,
+   * when it was downloaded or matched under another name: it is that track, not a new one. */
+  onlineAliases?: Record<string, string>;
 }
 export interface FavoriteAlbum { name: string; artist: string; addedAt: number }
 

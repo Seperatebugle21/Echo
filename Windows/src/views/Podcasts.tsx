@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Empty, ProgressRing, SearchField, Spinner, openMenu } from '../components/controls';
 import { Rail, SectionTitle } from '../components/Cards';
 import { CollectionPage } from '../components/CollectionPage';
-import { api } from '../lib/bridge';
+import { api, remoteURL } from '../lib/bridge';
 import { relativeDate, time } from '../lib/format';
 
 function ShowTile({ show, width }: { show: PodcastShow; width?: number }) {
@@ -127,7 +127,7 @@ export function PodcastDetail({ show: initial }: { show: PodcastShow }) {
   const followed = pod.followed.includes(show.id);
   return (
     <CollectionPage title={show.title} kind={t('podcasts_title')} songs={[]} search={false}
-      artworkURL={show.artwork ? 'echo://remote/?u=' + encodeURIComponent(show.artwork) : undefined}
+      artworkURL={show.artwork ? remoteURL(show.artwork) : undefined}
       artwork={<Artwork url={show.artwork} size="100%" radius={18} symbol="dot.radiowaves" />}
       subtitle={show.author}
       meta={show.genre}

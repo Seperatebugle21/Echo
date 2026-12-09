@@ -10,7 +10,7 @@ import { useFetch } from '../store/fetch';
 import { Icon } from '../components/Icon';
 import { Artwork, PlaylistArtwork } from '../components/Artwork';
 import { Cell, Group, SearchField, Segmented, Spinner, Toggle, Empty } from '../components/controls';
-import { api, coverURL } from '../lib/bridge';
+import { api, coverURL, fileURL } from '../lib/bridge';
 import { comparisonsFor, isDateField, isTextField, presetDefinition, presets, rule, smartFields, smartSorts, evaluate, type SmartDefinition, type SmartPreset } from '../lib/smart';
 import { fuzzyFilter } from '../lib/search';
 import { RouteView } from './Router';
@@ -170,7 +170,7 @@ function PlaylistEditor({ playlistId, smart: startSmart, addSongs }: { playlistI
   const chooseImage = async () => {
     const file = await api.library.pickImage();
     if (!file) return;
-    const data = await (await fetch('echo://file/' + encodeURIComponent(file))).arrayBuffer();
+    const data = await (await fetch(fileURL(file))).arrayBuffer();
     // Square crop to 1024 px, like the iOS cover editor.
     const img = await createImageBitmap(new Blob([data]));
     const side = Math.min(img.width, img.height);

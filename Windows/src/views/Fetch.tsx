@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, ProgressRing, SearchField, Segmented, Spinner } from '../components/controls';
 import { Rail } from '../components/Cards';
 import { CollectionPage } from '../components/CollectionPage';
-import { api, isAndroid, readClipboard } from '../lib/bridge';
+import { api, isAndroid, readClipboard, remoteURL } from '../lib/bridge';
 import { time, relativeDate } from '../lib/format';
 
 const errorText = (e: unknown) => {
@@ -71,7 +71,7 @@ export function OnlineCollectionView({ collection, kind, url }: { collection: Tr
   const isPlaylist = kind === 'playlist' || kind === 'spotify' && collection.kind === 'playlist';
   return (
     <CollectionPage title={collection.title || t('catalog_playlist')} kind={t(isPlaylist ? 'collection_kind_playlist' : collection.kind === 'track' ? 'fetchurlviews_song' : 'collection_kind_album')} songs={[]} search={false}
-      artworkURL={collection.artwork ? 'echo://remote/?u=' + encodeURIComponent(collection.artwork) : undefined}
+      artworkURL={collection.artwork ? remoteURL(collection.artwork) : undefined}
       artwork={<Artwork url={collection.artwork} size="100%" radius={18} />}
       subtitle={collection.artist}
       meta={`${t('catalog_tracks_count', collection.tracks.length)}${collection.skipped ? ' · ' + t('catalog_skipped_tracks', collection.skipped) : ''}${url?.includes('spotify') ? ' · Spotify' : ' · YouTube Music'}`}
@@ -142,7 +142,7 @@ export function OnlineArtistView({ artist }: { artist: OnlineArtist }) {
   );
   return (
     <CollectionPage title={data.artist.name || artist.name} kind={t('collection_kind_artist')} songs={[]} search={false} round
-      artworkURL={data.artist.artwork ? 'echo://remote/?u=' + encodeURIComponent(data.artist.artwork) : undefined}
+      artworkURL={data.artist.artwork ? remoteURL(data.artist.artwork) : undefined}
       artwork={<Artwork url={data.artist.artwork} size="100%" round symbol="person.fill" />}
       meta="YouTube Music" playLabel={t('fetchurlviews_download')} onPlay={() => void useFetch.getState().download(data.topSongs)}
       actions={<DownloadAll tracks={data.topSongs} />}>

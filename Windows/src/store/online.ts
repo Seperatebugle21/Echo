@@ -5,7 +5,7 @@ import { api, artURL, coverURL, fileURL, on } from '../lib/bridge';
 import * as net from '../lib/online';
 import { artworkFor, type Friend, type FriendRequest, type InboxItem, type LeaderboardEntry, type LiveRoom, type Profile, type RoomState, type SharedPlaylist, type SharedTrack, type Track, type Discovery } from '../lib/online';
 import { libraryIndex, resolveSubject, trackKey, type ShareSubject } from '../lib/share';
-import { playlistSongs, useLibrary } from './library';
+import { fold, playlistSongs, useLibrary } from './library';
 import { usePlaybackTime, usePlayer } from './player';
 import { useFetch } from './fetch';
 import { toast } from './ui';
@@ -25,7 +25,41 @@ export function trackOf(song: Song, withDuration = false): Track {
 }
 
 export function localSong(track: { t: string; a: string }): Song | undefined {
-  return libraryIndex().get(trackKey(track.t, track.a));
+  const k = trackKey(track.t, track.a);
+  const found = libraryIndex().get(k);
+  if (found) return found;
+  // A song downloaded for a shared playlist track under a slightly different name.
+  const lib = useLibrary.getState();
+  for (const p of lib.playlists) {
+    const id = p.onlineAliases?.[k];
+    const song = id ? lib.byId.get(id) : undefined;
+    if (song) return song;
+  }
+  return undefined;
+}
+
+/** Title and main artist without "(Official Video)", "[Remastered]", "feat. …", "Artist - " and punctuation. */
+export function looseKey(title: string, artist: string): { title: string; artist: string } {
+  const clean = (value: string) => fold(value)
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\s(feat\.?|ft\.?|featuring)\s.*$/, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  const a = clean(artist.split(/[,&/;]/)[0] ?? artist);
+  let t = clean(title);
+  if (title.includes(' - ') && a && t.startsWith(a + ' ')) t = t.slice(a.length + 1);
+  return { title: t, artist: a };
+}
+
+const SUFFIX = /^(\d{4} )?(remaster(ed)?|live|radio edit|edit|official|lyrics?|audio|video|visuali[sz]er|version|mix|mono|stereo|explicit|clean|single|hq|hd)\b/;
+
+export function sameTrack(a: { title: string; artist: string }, b: { title: string; artist: string }): boolean {
+  if (!a.title || !b.title) return false;
+  const [short, long] = a.title.length <= b.title.length ? [a.title, b.title] : [b.title, a.title];
+  // "Song - Remastered 2011", "Song Official Video": the same song; "Stay" and "Stay With Me" are not.
+  const titles = a.title === b.title || (short.length >= 2 && long.startsWith(short + ' ') && SUFFIX.test(long.slice(short.length + 1)));
+  const artists = !a.artist || !b.artist || a.artist === b.artist || a.artist.includes(b.artist) || b.artist.includes(a.artist);
+  return titles && artists;
 }
 
 /** Plays a friend's song from this library; false when it is not here. */
@@ -106,6 +140,8 @@ interface OnlineState {
   updateShared(id: string, name: string, description: string): Promise<boolean>;
   /** The owner sets (or with null removes) the cover everyone sees. */
   setSharedCover(id: string, image: Blob | null): Promise<boolean>;
+  /** Takes a song out of a shared playlist, for everyone in it. */
+  removeSharedTrack(playlist: string, row: SharedTrack): Promise<boolean>;
   /** The owner takes someone out of a shared playlist. */
   removeMember(user: string, playlist: string): Promise<void>;
   syncPlaylists(): Promise<void>;
@@ -730,6 +766,29 @@ export const useOnline = create<OnlineState>((set, get) => {
       return ok;
     },
 
+    async removeSharedTrack(playlist, row) {
+      try {
+        await net.rest(`shared_playlist_tracks?id=eq.${lower(row.id)}`, { method: 'DELETE', prefer: 'return=minimal' });
+      } catch (e) { fail(e); return false; }
+      // The library's copy of the playlist follows right away (and the next sync does not put it back).
+      const lib = useLibrary.getState();
+      const linked = lib.playlists.find((p) => p.onlineId === playlist);
+      if (linked) {
+        const k = trackKey(row.title, row.artist);
+        const id = linked.onlineAliases?.[k] ?? libraryIndex().get(k)?.id;
+        if (id && linked.songIds.includes(id)) {
+          const songIds = linked.songIds.filter((x) => x !== id);
+          const aliases = { ...(linked.onlineAliases ?? {}) };
+          delete aliases[k];
+          lib.updatePlaylist(linked.id, { songIds, onlineAliases: Object.keys(aliases).length ? aliases : undefined });
+          synced[playlist] = songIds;
+          saveSynced();
+        }
+      }
+      await sharedList();
+      return true;
+    },
+
     async removeMember(user, playlist) {
       await net.rest(`shared_playlist_members?playlist_id=eq.${lower(playlist)}&user_id=eq.${lower(user)}`, { method: 'DELETE', prefer: 'return=minimal' }).catch(fail);
       await sharedList();
@@ -753,11 +812,35 @@ export const useOnline = create<OnlineState>((set, get) => {
           const rows = await get().tracks(shared.id);
           const local = lib.playlists.find((p) => p.onlineId === shared.id);
           if (local) {
+            // Songs downloaded or matched for a track of this playlist stand for that track, also
+            // when their title differs a little: they never go up as new tracks.
+            const aliases: Record<string, string> = { ...(local.onlineAliases ?? {}) };
+            const aliasOf = new Map(Object.entries(aliases).map(([k, id]) => [id, k] as const));
+            const serverKey = (song: Song) => aliasOf.get(song.id) ?? keyOf(song);
             const before = new Set(synced[shared.id] ?? []);
-            const added = local.songIds.filter((id) => !before.has(id)).map((id) => lib.byId.get(id)).filter((s): s is Song => !!s);
+            const added = local.songIds.filter((id) => !before.has(id) && !aliasOf.has(id)).map((id) => lib.byId.get(id)).filter((s): s is Song => !!s);
             const removed = [...before].filter((id) => !local.songIds.includes(id)).map((id) => lib.byId.get(id)).filter((s): s is Song => !!s);
             const serverKeys = new Set(rows.map((r) => trackKey(r.title, r.artist)));
-            const fresh = added.filter((s) => !serverKeys.has(keyOf(s)));
+            // Tracks this library does not have yet: a new song that looks like one of them is that track.
+            const unmatched = rows.filter((r) => !index.has(trackKey(r.title, r.artist)) && !aliases[trackKey(r.title, r.artist)]);
+            const seenFresh = new Set<string>();
+            const fresh: Song[] = [];
+            let aliased = false;
+            for (const song of added) {
+              if (serverKeys.has(keyOf(song))) continue;
+              const loose = looseKey(song.title, song.artist);
+              const i = unmatched.findIndex((r) => sameTrack(looseKey(r.title, r.artist), loose));
+              if (i >= 0) {
+                aliases[trackKey(unmatched[i].title, unmatched[i].artist)] = song.id;
+                aliasOf.set(song.id, trackKey(unmatched[i].title, unmatched[i].artist));
+                unmatched.splice(i, 1);
+                aliased = true;
+              } else if (!seenFresh.has(keyOf(song))) {
+                seenFresh.add(keyOf(song));
+                fresh.push(song);
+              }
+            }
+            if (aliased) useLibrary.getState().updatePlaylist(local.id, { onlineAliases: aliases });
             if (fresh.length) {
               const startAt = (rows[rows.length - 1]?.position ?? Date.now() / 1000) + 1;
               await net.rest('shared_playlist_tracks', {
@@ -765,17 +848,28 @@ export const useOnline = create<OnlineState>((set, get) => {
                 body: fresh.map((s, i) => ({ playlist_id: lower(shared.id), title: s.title, artist: s.artist, position: startAt + i, album: s.album ?? null })),
               }).catch(() => {});
             }
-            const removedKeys = new Set(removed.map(keyOf));
+            const removedKeys = new Set(removed.map(serverKey));
             const doomed = rows.filter((r) => removedKeys.has(trackKey(r.title, r.artist))).map((r) => lower(r.id));
             if (doomed.length) await net.rest(`shared_playlist_tracks?id=in.(${doomed.join(',')})`, { method: 'DELETE', prefer: 'return=minimal' }).catch(() => {});
           }
           const latest = await get().tracks(shared.id);
-          const seen = new Set<string>();
-          const ids = latest.map((r) => index.get(trackKey(r.title, r.artist))?.id).filter((id): id is string => !!id && !seen.has(id) && !!seen.add(id));
           lib = useLibrary.getState();
           const linked = lib.playlists.find((p) => p.onlineId === shared.id);
+          const aliases = linked?.onlineAliases ?? {};
+          const seen = new Set<string>();
+          const ids = latest.map((r) => {
+            const k = trackKey(r.title, r.artist);
+            const alias = aliases[k];
+            return alias && lib.byId.has(alias) ? alias : index.get(k)?.id;
+          }).filter((id): id is string => !!id && !seen.has(id) && !!seen.add(id));
+          // Aliases of tracks that left the playlist are forgotten.
+          const keys = new Set(latest.map((r) => trackKey(r.title, r.artist)));
+          const kept = Object.fromEntries(Object.entries(aliases).filter(([k, id]) => keys.has(k) && lib.byId.has(id)));
+          const aliasesChanged = Object.keys(kept).length !== Object.keys(aliases).length;
           if (linked) {
-            if (linked.songIds.join() !== ids.join() || linked.name !== shared.name) lib.updatePlaylist(linked.id, { songIds: ids, name: shared.name, nameKey: undefined });
+            if (linked.songIds.join() !== ids.join() || linked.name !== shared.name || aliasesChanged) {
+              lib.updatePlaylist(linked.id, { songIds: ids, name: shared.name, nameKey: undefined, onlineAliases: Object.keys(kept).length ? kept : undefined });
+            }
           } else {
             lib.createPlaylist({ name: shared.name, songIds: ids, onlineId: shared.id });
           }

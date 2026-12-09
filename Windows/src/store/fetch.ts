@@ -16,6 +16,18 @@ interface FetchState {
 
 const key = (title: string, artist: string) => `${fold(title).replace(/\(.*?\)|\[.*?\]/g, '').trim()}|${fold(artist.split(/,|&/)[0])}`;
 
+/** The exact title and artist key Echo Online uses for shared playlist tracks. */
+const exactKey = (title: string, artist: string) => `${fold(title)}|${fold(artist)}`;
+
+/** A song placed in a shared playlist for one of its tracks stands for that track (not a new one). */
+function noteAlias(playlistId: string, trackKey: string | undefined, songId: string) {
+  if (!trackKey) return;
+  const lib = useLibrary.getState();
+  const playlist = lib.playlists.find((p) => p.id === playlistId);
+  if (!playlist?.onlineId || playlist.onlineAliases?.[trackKey] === songId) return;
+  lib.updatePlaylist(playlist.id, { onlineAliases: { ...(playlist.onlineAliases ?? {}), [trackKey]: songId } });
+}
+
 let sessionAdded = 0;
 let sessionFailed = 0;
 
@@ -43,7 +55,10 @@ export const useFetch = create<FetchState>((set, get) => ({
       const lib = useLibrary.getState();
       lib.addSongs([song]);
       const item = get().items.find((i) => i.id === itemId);
-      if (item?.playlist) insertOrdered(item.playlist.id, song.id, item.playlist.position);
+      if (item?.playlist) {
+        noteAlias(item.playlist.id, item.playlist.key, song.id);
+        insertOrdered(item.playlist.id, song.id, item.playlist.position);
+      }
       await api.fetch.claim([itemId]);
     });
   },
@@ -61,14 +76,17 @@ export const useFetch = create<FetchState>((set, get) => ({
         // Spotify transfers keep the order: an existing song is placed right away.
         if (options?.playlist) {
           const existing = lib.songs.find((s) => key(s.title, s.artist) === key(track.title, track.artist) || (source && s.source?.id === source));
-          if (existing) insertOrdered(options.playlist.id, existing.id, options.playlist.positions?.[i] ?? options.playlist.offset + i);
+          if (existing) {
+            noteAlias(options.playlist.id, exactKey(track.title, track.artist), existing.id);
+            insertOrdered(options.playlist.id, existing.id, options.playlist.positions?.[i] ?? options.playlist.offset + i);
+          }
         }
         skipped++;
         return;
       }
       requests.push({
         title: track.title, artist: track.artist, album: track.album, artwork: track.artwork, durationMS: track.durationMS, year: track.year,
-        source, playlist: options?.playlist ? { id: options.playlist.id, position: options.playlist.positions?.[i] ?? options.playlist.offset + i } : undefined,
+        source, playlist: options?.playlist ? { id: options.playlist.id, position: options.playlist.positions?.[i] ?? options.playlist.offset + i, key: exactKey(track.title, track.artist) } : undefined,
       });
     });
     if (requests.length) await api.fetch.enqueue(requests);

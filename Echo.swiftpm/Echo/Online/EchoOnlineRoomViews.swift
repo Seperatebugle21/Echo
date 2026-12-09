@@ -295,6 +295,7 @@ struct OnlineSharedPlaylistView: View {
     @State private var choices: MornyeDownloadRequest?
     @State private var copied = false
     @State private var settings = false
+    @State private var removingTrack: OnlineSharedTrack?
     @Environment(\.dismiss) private var dismiss
 
     private var live: OnlineSharedPlaylist { online.sharedPlaylists.first { $0.id == shared.id } ?? shared }
@@ -447,31 +448,64 @@ struct OnlineSharedPlaylistView: View {
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, item in
                 let track = item.track
                 let local = online.localSong(for: track)
-                Button {
-                    if !online.play(track) { online.download([track], title: track.title, playlistID: localPlaylist?.id) { choices = $0 } }
-                } label: {
-                    HStack(spacing: 12) {
-                        OnlineTrackCover(track: track, cornerRadius: 7).frame(width: 46, height: 46)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(track.title).font(.subheadline.weight(.medium)).lineLimit(1)
-                            Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 0) {
+                    Button {
+                        if !online.play(track) { online.download([track], title: track.title, playlistID: localPlaylist?.id) { choices = $0 } }
+                    } label: {
+                        HStack(spacing: 12) {
+                            OnlineTrackCover(track: track, cornerRadius: 7).frame(width: 46, height: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(track.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                                Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            if let by = item.addedBy, let member = live.members.first(where: { $0.id == by }) {
+                                OnlineAvatar(name: member.name, color: member.avatarColor, url: member.avatarUrl, size: 22)
+                            }
+                            Image(systemName: local != nil ? "checkmark.circle.fill" : "arrow.down.circle")
+                                .foregroundStyle(local != nil ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
                         }
-                        Spacer()
-                        if let by = item.addedBy, let member = live.members.first(where: { $0.id == by }) {
-                            OnlineAvatar(name: member.name, color: member.avatarColor, url: member.avatarUrl, size: 22)
-                        }
-                        Image(systemName: local != nil ? "checkmark.circle.fill" : "arrow.down.circle")
-                            .foregroundStyle(local != nil ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
+                        .padding(.leading, 14).padding(.vertical, 8)
+                        .contentShape(.rect)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    Menu {
+                        Button(role: .destructive) { removingTrack = item } label: {
+                            Label(OL("online_playlist_remove_song"), systemImage: "minus.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, height: 46)
+                            .contentShape(.rect)
+                    }
+                    .padding(.trailing, 4)
                 }
-                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(role: .destructive) { removingTrack = item } label: {
+                        Label(OL("online_playlist_remove_song"), systemImage: "minus.circle")
+                    }
+                }
                 if index < tracks.count - 1 { Divider().padding(.leading, 72) }
             }
         }
         .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
         .padding(.horizontal, 20)
+        .confirmationDialog(Text(OL("online_playlist_remove_song")),
+                            isPresented: Binding(get: { removingTrack != nil }, set: { if !$0 { removingTrack = nil } }),
+                            titleVisibility: .visible) {
+            Button(OL("online_playlist_remove_song"), role: .destructive) {
+                guard let row = removingTrack else { return }
+                removingTrack = nil
+                tracks.removeAll { $0.id == row.id }
+                Task {
+                    if !(await online.removeSharedTrack(row, from: shared.id)) { tracks = await online.tracks(of: shared.id) }
+                }
+            }
+        } message: {
+            Text(OL("online_playlist_remove_song_message", removingTrack?.title ?? ""))
+        }
     }
 }
 

@@ -623,6 +623,51 @@ final class EchoOnline {
         set { UserDefaults.standard.set(newValue, forKey: "echoOnline.syncedSongs") }
     }
 
+    /// Per shared playlist: tracks (by key) and the song in this library that stands for each,
+    /// when it was downloaded or matched under a slightly different title or artist.
+    private var onlineAliases: [String: [String: String]] {
+        get { (UserDefaults.standard.dictionary(forKey: "echoOnline.aliases") as? [String: [String: String]]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "echoOnline.aliases") }
+    }
+
+    /// Title and main artist without "(Official Video)", "[Remastered]", "feat. …", "Artist - " and punctuation,
+    /// to recognise a downloaded song as the shared track it was downloaded for.
+    nonisolated static func looseKey(title: String, artist: String) -> (title: String, artist: String) {
+        func clean(_ value: String) -> String {
+            var v = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            v = v.replacingOccurrences(of: #"\([^)]*\)|\[[^\]]*\]"#, with: " ", options: .regularExpression)
+            v = v.replacingOccurrences(of: #"\s(feat\.?|ft\.?|featuring)\s.*$"#, with: " ", options: .regularExpression)
+            v = v.replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression)
+            return v.trimmingCharacters(in: .whitespaces)
+        }
+        let main = artist.components(separatedBy: CharacterSet(charactersIn: ",&/;")).first ?? artist
+        let a = clean(main)
+        var t = clean(title)
+        if title.contains(" - "), !a.isEmpty, t.hasPrefix(a + " ") { t = String(t.dropFirst(a.count + 1)) }
+        return (t, a)
+    }
+
+    nonisolated static func sameTrack(_ a: (title: String, artist: String), _ b: (title: String, artist: String)) -> Bool {
+        guard !a.title.isEmpty, !b.title.isEmpty else { return false }
+        // "Song - Remastered 2011", "Song Official Video": the same song; "Stay" and "Stay With Me" are not.
+        let (short, long) = a.title.count <= b.title.count ? (a.title, b.title) : (b.title, a.title)
+        let suffix = #"^(\d{4} )?(remaster(ed)?|live|radio edit|edit|official|lyrics?|audio|video|visuali[sz]er|version|mix|mono|stereo|explicit|clean|single|hq|hd)\b"#
+        let titles = a.title == b.title
+            || (short.count >= 2 && long.hasPrefix(short + " ")
+                && String(long.dropFirst(short.count + 1)).range(of: suffix, options: .regularExpression) != nil)
+        let artists = a.artist.isEmpty || b.artist.isEmpty || a.artist == b.artist || a.artist.contains(b.artist) || b.artist.contains(a.artist)
+        return titles && artists
+    }
+
+    /// The song that stands for a shared track under another name, if any.
+    private func aliasedSong(for key: String) -> Song? {
+        let library = MusicLibraryManager.shared
+        for aliases in onlineAliases.values {
+            if let id = aliases[key].flatMap(UUID.init(uuidString:)), let song = library.song(withID: id) { return song }
+        }
+        return nil
+    }
+
     private func linkedPlaylistsChanged() -> Bool {
         let synced = syncedSongs
         return MusicLibraryManager.shared.playlists.contains { playlist in
@@ -651,14 +696,30 @@ final class EchoOnline {
             }
             guard let rows: [OnlineSharedTrack] = try? await get("shared_playlist_tracks?playlist_id=eq.\(key.lowercased())&select=*&order=position.asc") else { continue }
             let localIndex = library.playlists.firstIndex { $0.onlineID == shared.id }
+            var aliases = onlineAliases[key] ?? [:]
             if let localIndex {
-                // Songs added or removed here since the last sync go up first.
+                // Songs added or removed here since the last sync go up first. A song downloaded or matched
+                // for a track of this playlist stands for that track, also under another title: it never
+                // goes up as a new one.
                 let local = library.playlists[localIndex].songIDs
                 let before = Set(synced[key] ?? [])
                 let added = local.filter { !before.contains($0.uuidString) }.compactMap(library.song(withID:))
                 let removed = before.subtracting(local.map(\.uuidString)).compactMap { UUID(uuidString: $0) }.compactMap(library.song(withID:))
                 let serverKeys = Set(rows.map(\.track.key))
-                let fresh = added.filter { !serverKeys.contains($0.onlineKey) }
+                var unmatched = rows.filter { index[$0.track.key] == nil && aliases[$0.track.key] == nil }
+                var fresh: [Song] = []
+                var freshKeys = Set<String>()
+                for song in added {
+                    let id = song.id.uuidString
+                    if aliases.values.contains(id) || serverKeys.contains(song.onlineKey) { continue }
+                    let loose = Self.looseKey(title: song.title, artist: song.artist)
+                    if let i = unmatched.firstIndex(where: { Self.sameTrack(Self.looseKey(title: $0.title, artist: $0.artist), loose) }) {
+                        aliases[unmatched[i].track.key] = id
+                        unmatched.remove(at: i)
+                    } else if freshKeys.insert(song.onlineKey).inserted {
+                        fresh.append(song)
+                    }
+                }
                 if !fresh.isEmpty {
                     let start = (rows.last?.position ?? Date().timeIntervalSince1970) + 1
                     let body = fresh.enumerated().map { offset, song -> [String: Any] in
@@ -668,7 +729,8 @@ final class EchoOnline {
                     }
                     try? await send("/rest/v1/shared_playlist_tracks", method: "POST", body: body, prefer: "return=minimal")
                 }
-                let removedKeys = Set(removed.map(\.onlineKey))
+                let aliasOf = Dictionary(aliases.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+                let removedKeys = Set(removed.map { aliasOf[$0.id.uuidString] ?? $0.onlineKey })
                 let doomed = rows.filter { removedKeys.contains($0.track.key) }.map { $0.id.uuidString.lowercased() }
                 if !doomed.isEmpty {
                     try? await send("/rest/v1/shared_playlist_tracks?id=in.(\(doomed.joined(separator: ",")))", method: "DELETE", prefer: "return=minimal")
@@ -676,8 +738,16 @@ final class EchoOnline {
             }
             // Then the server's list becomes the playlist, with the songs this library has.
             guard let latest: [OnlineSharedTrack] = try? await get("shared_playlist_tracks?playlist_id=eq.\(key.lowercased())&select=*&order=position.asc") else { continue }
+            let latestKeys = Set(latest.map(\.track.key))
+            aliases = aliases.filter { latestKeys.contains($0.key) && UUID(uuidString: $0.value).flatMap(library.song(withID:)) != nil }
+            var allAliases = onlineAliases
+            allAliases[key] = aliases.isEmpty ? nil : aliases
+            onlineAliases = allAliases
             var seen = Set<UUID>()
-            let songIDs = latest.compactMap { index[$0.track.key]?.id }.filter { seen.insert($0).inserted }
+            let songIDs = latest.compactMap { row -> UUID? in
+                if let alias = aliases[row.track.key].flatMap(UUID.init(uuidString:)) { return alias }
+                return index[row.track.key]?.id
+            }.filter { seen.insert($0).inserted }
             if let i = library.playlists.firstIndex(where: { $0.onlineID == shared.id }) {
                 if library.playlists[i].songIDs != songIDs { library.playlists[i].songIDs = songIDs }
                 if library.playlists[i].name != shared.name { library.playlists[i].name = shared.name }
@@ -772,6 +842,35 @@ final class EchoOnline {
     }
 
     /// The owner takes someone out of the playlist.
+    /// Takes a song out of a shared playlist, for everyone in it.
+    @discardableResult
+    func removeSharedTrack(_ row: OnlineSharedTrack, from playlist: UUID) async -> Bool {
+        do {
+            try await send("/rest/v1/shared_playlist_tracks?id=eq.\(row.id.uuidString.lowercased())", method: "DELETE", prefer: "return=minimal")
+        } catch {
+            lastError = Self.describe(error)
+            return false
+        }
+        // The library's copy follows right away, and the next sync does not put it back.
+        let library = MusicLibraryManager.shared
+        let key = playlist.uuidString
+        let trackKey = row.track.key
+        var all = onlineAliases
+        var aliases = all[key] ?? [:]
+        let songID = aliases[trackKey].flatMap(UUID.init(uuidString:)) ?? localSong(for: row.track)?.id
+        aliases[trackKey] = nil
+        all[key] = aliases.isEmpty ? nil : aliases
+        onlineAliases = all
+        if let songID, let i = library.playlists.firstIndex(where: { $0.onlineID == playlist }), library.playlists[i].songIDs.contains(songID) {
+            library.playlists[i].songIDs.removeAll { $0 == songID }
+            var synced = syncedSongs
+            synced[key] = library.playlists[i].songIDs.map(\.uuidString)
+            syncedSongs = synced
+        }
+        sharedPlaylists = (try? await rpc("echo_shared_playlists")) ?? sharedPlaylists
+        return true
+    }
+
     func removeMember(_ user: UUID, from playlist: UUID) async {
         try? await send("/rest/v1/shared_playlist_members?playlist_id=eq.\(playlist.uuidString.lowercased())&user_id=eq.\(user.uuidString.lowercased())",
                         method: "DELETE", prefer: "return=minimal")
@@ -1169,7 +1268,7 @@ final class EchoOnline {
     }
 
     func localSong(for track: OnlineTrack) -> Song? {
-        MusicLibraryManager.shared.songs.first { $0.podcastEpisodeID == nil && $0.onlineKey == track.key }
+        MusicLibraryManager.shared.songs.first { $0.podcastEpisodeID == nil && $0.onlineKey == track.key } ?? aliasedSong(for: track.key)
     }
 
     func play(_ track: OnlineTrack) -> Bool {

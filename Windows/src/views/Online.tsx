@@ -710,6 +710,12 @@ export function OnlineSharedView({ id }: { id: string }) {
   const ownerColor = shared.members.find((m) => m.id === shared.owner)?.avatar_color ?? 5;
   const friendsOut = s.friends.filter((f) => !shared.members.some((m) => m.id === f.id));
 
+  const removeTrack = async (row: net.SharedTrack) => {
+    const ok = await confirm({ title: t('online_playlist_remove_song'), message: t('online_playlist_remove_song_message', row.title), confirm: t('online_playlist_remove_song'), destructive: true });
+    if (!ok) return;
+    setTracks((current) => current?.filter((x) => x.id !== row.id) ?? current);
+    if (!(await s.removeSharedTrack(id, row))) void load();
+  };
   const leave = async () => {
     const ok = await confirm({ title: t(owner ? 'online_playlist_delete' : 'online_playlist_leave'), message: t(owner ? 'online_playlist_delete_message' : 'online_playlist_leave_message'), confirm: t(owner ? 'online_playlist_delete' : 'online_playlist_leave'), destructive: true });
     if (!ok) return;
@@ -757,12 +763,17 @@ export function OnlineSharedView({ id }: { id: string }) {
             const song = localSong(track);
             const by = shared.members.find((m) => m.id === row.added_by);
             return (
-              <button key={row.id} className="cell" style={{ ['--inset' as any]: '74px' }} onClick={() => playOrDownload(track)}>
+              <div key={row.id} className="cell" role="button" tabIndex={0} style={{ ['--inset' as any]: '74px', cursor: 'pointer' }} onClick={() => playOrDownload(track)}
+                onKeyDown={(e) => { if (e.key === 'Enter') playOrDownload(track); }}>
                 <TrackCover track={track} size={46} radius={7} />
                 <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="truncate">{track.t}</span><span className="caption secondary truncate">{track.a}</span></span>
                 {by && <Avatar name={memberName(by)} color={by.avatar_color} url={by.avatar_url} size={22} />}
                 <span style={{ color: song ? '#34c759' : 'var(--accent)' }}><Icon name={song ? 'checkmark.circle.fill' : 'arrow.down.circle'} size={20} /></span>
-              </button>
+                <button className="icon-btn" aria-label={t('online_playlist_remove_song')} title={t('online_playlist_remove_song')} style={{ color: '#ff3b30' }}
+                  onClick={(e) => { e.stopPropagation(); void removeTrack(row); }}>
+                  <Icon name="minus.circle.fill" size={20} />
+                </button>
+              </div>
             );
           })}</Group>
         )}

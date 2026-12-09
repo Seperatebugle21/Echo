@@ -78,7 +78,7 @@ export interface FetchItem {
   finishedAt?: number;
   songId?: string;
   /** Spotify playlist transfers: where the song belongs once it is downloaded. */
-  playlist?: { id: string; position: number };
+  playlist?: { id: string; position: number; key?: string };
   elapsedMS?: number;
 }
 
