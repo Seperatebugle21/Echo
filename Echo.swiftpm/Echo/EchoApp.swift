@@ -189,6 +189,12 @@ struct EchoApp: App {
                     return
                 }
 
+                // Echo Online: a confirmation or sign-in link that returns to echo://auth-callback.
+                if url.scheme?.lowercased() == "echo", url.host?.lowercased() == "auth-callback" {
+                    try? EchoOnline.shared.finishSignIn(callback: url)
+                    return
+                }
+
                 // Mornye's links, its widget and audio files opened with Echo.
                 if MornyePresenter.shared.handle(url) {
                     return

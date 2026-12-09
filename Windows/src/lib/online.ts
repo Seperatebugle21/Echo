@@ -161,7 +161,7 @@ export async function signUp(email: string, password: string, username: string):
   const name = username.trim().toLowerCase();
   const free = await rpc<boolean>('echo_username_available', { name }, false);
   if (!free) throw new OnlineError(errorText('online_username_taken'));
-  const json = await request<any>('/auth/v1/signup', { method: 'POST', signedIn: false, body: { email: email.trim(), password, data: { username: name, display_name: username.trim() } } });
+  const json = await request<any>(`/auth/v1/signup?redirect_to=${encodeURIComponent(AUTH_CALLBACK)}`, { method: 'POST', signedIn: false, body: { email: email.trim(), password, data: { username: name, display_name: username.trim() } } });
   // With "Confirm email" on, Supabase sends a mail first and returns no session.
   if (!json?.access_token) return false;
   saveSession(sessionFrom(json));

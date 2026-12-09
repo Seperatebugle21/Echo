@@ -61,7 +61,7 @@ final class EchoOnline {
         let name = username.lowercased().trimmingCharacters(in: .whitespaces)
         let available: Bool = try await rpc("echo_username_available", ["name": name], signedIn: false)
         guard available else { throw OnlineError.server(EchoLocalization.string("online_username_taken")) }
-        let data = try await send("/auth/v1/signup", method: "POST", body: [
+        let data = try await send("/auth/v1/signup?redirect_to=echo%3A%2F%2Fauth-callback", method: "POST", body: [
             "email": email.trimmingCharacters(in: .whitespaces), "password": password,
             "data": ["username": name, "display_name": username.trimmingCharacters(in: .whitespaces)],
         ], signedIn: false)
