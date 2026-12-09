@@ -180,13 +180,15 @@ export const useOnline = create<OnlineState>((set, get) => {
 
   const notify = async (items: InboxItem[]) => {
     const session = get().session;
-    if (!session || !items.length) return;
+    if (!session) return;
     const key = `${NOTIFIED_KEY}-${session.userId}`;
-    const baseline = (await api.store.load<number>(key).catch(() => 0)) ?? 0;
-    const newest = Math.max(...items.map((x) => x.id));
+    const stored = await api.store.load<number>(key).catch(() => undefined);
+    const newest = Math.max(0, ...items.map((x) => x.id));
+    // The first look after signing in only sets where "new" starts (also with an empty inbox,
+    // or the very first item would never be announced).
+    if (typeof stored !== 'number') { void api.store.save(key, newest).catch(() => {}); return; }
+    const baseline = stored;
     if (newest > baseline) void api.store.save(key, newest).catch(() => {});
-    // The first look after signing in only sets where "new" starts.
-    if (!baseline) return;
     for (const item of items.filter((x) => !x.seen && x.id > baseline).slice(0, 5)) {
       let body = item.title + (item.subtitle ? ' · ' + item.subtitle : '');
       if (item.tracks.length > 1) body += ' · ' + t('online_notification_songs', item.tracks.length);

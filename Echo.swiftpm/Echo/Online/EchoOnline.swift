@@ -451,17 +451,17 @@ final class EchoOnline {
     }
 
     /// Highest inbox id a notification went out for, so each item is announced once.
-    private var notifiedInbox: Int {
-        get { UserDefaults.standard.integer(forKey: "echoOnline.inboxNotified.\(session?.userID.uuidString ?? "")") }
+    private var notifiedInbox: Int? {
+        get { UserDefaults.standard.object(forKey: "echoOnline.inboxNotified.\(session?.userID.uuidString ?? "")") as? Int }
         set { UserDefaults.standard.set(newValue, forKey: "echoOnline.inboxNotified.\(session?.userID.uuidString ?? "")") }
     }
 
     private func notify(_ items: [OnlineInboxItem]) async {
-        guard let newest = items.map(\.id).max() else { return }
-        let baseline = notifiedInbox
-        notifiedInbox = max(baseline, newest)
-        // The first look after signing in only sets where "new" starts.
-        guard baseline > 0 else { return }
+        let newest = items.map(\.id).max() ?? 0
+        // The first look after signing in only sets where "new" starts (also with an empty inbox,
+        // or the very first item would never be announced).
+        guard let baseline = notifiedInbox else { notifiedInbox = newest; return }
+        if newest > baseline { notifiedInbox = newest }
         let fresh = items.filter { !$0.seen && $0.id > baseline }.sorted { $0.id < $1.id }
         guard !fresh.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
