@@ -685,8 +685,9 @@ jobs:
                   echo "Watch bundle ID: $BUNDLE_ID -> $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")"
                   ;;
               esac
-              /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionAttributes:WKAppBundleIdentifier" "$PLIST" >/dev/null 2>&1 && \
+              if /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionAttributes:WKAppBundleIdentifier" "$PLIST" >/dev/null 2>&1; then
                 /usr/libexec/PlistBuddy -c "Set :NSExtension:NSExtensionAttributes:WKAppBundleIdentifier $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$WATCH_APP/Info.plist")" "$PLIST"
+              fi
             done
             echo "Watch companion bundle ID: $(/usr/libexec/PlistBuddy -c 'Print :WKCompanionAppBundleIdentifier' "$WATCH_APP/Info.plist")"
           fi

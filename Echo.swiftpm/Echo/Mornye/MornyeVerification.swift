@@ -242,7 +242,16 @@ final class MornyeVerification {
         alert.addAction(verify)
         alert.preferredAction = verify
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        host.present(alert, animated: true)
+        let shown = PresentationFlag()
+        host.present(alert, animated: true) { shown.done = true }
+        // UIKit drops a presentation without a word when the screen under it
+        // is still moving. Mornye would then wait for an answer that never
+        // comes (a download stuck at 5 %), so ask again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak alert] in
+            guard let self, !shown.done, self.showing == id, alert?.presentingViewController == nil else { return }
+            self.showing = nil
+            self.showNext()
+        }
     }
 
     /// Shows the panel, then lets Mornye open the page over it: the page
@@ -272,8 +281,23 @@ final class MornyeVerification {
         }
         panel = controller
         panelModel = model
+        let shown = PresentationFlag()
         host.present(controller, animated: true) { [weak self] in
+            shown.done = true
             self?.answer(id, true)
+        }
+        // When UIKit dropped the panel, try again; Mornye still gets its answer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak controller, weak model] in
+            guard let self, !shown.done, controller?.presentingViewController == nil else { return }
+            if let model, self.panelModel === model {
+                self.panel = nil
+                self.panelModel = nil
+            }
+            if attempt < 6 {
+                self.begin(id, name: name, attempt: attempt + 1)
+            } else {
+                self.answer(id, true)
+            }
         }
     }
 
@@ -325,7 +349,9 @@ final class MornyeVerification {
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         let window = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
         var top = window?.rootViewController
-        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+        while let presented = top?.presentedViewController {
+            // A screen still closing: presenting now would be dropped. Wait.
+            if presented.isBeingDismissed { return nil }
             top = presented
         }
         if top is UIAlertController || top?.isBeingPresented == true || top?.isBeingDismissed == true {
@@ -333,6 +359,13 @@ final class MornyeVerification {
         }
         return top
     }
+}
+
+
+/// Set once UIKit really showed a presented screen.
+@MainActor
+private final class PresentationFlag {
+    var done = false
 }
 
 

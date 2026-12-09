@@ -217,6 +217,9 @@ struct FetchCompletionView: View {
         case (.catalogAlbum(let album), .album(let title, let artist)):
             OnlineAlbumDetailView(album: album, showsFavoriteAction: false,
                                   destinationAlbum: LibraryAlbumDestination(name: title, artist: artist))
+        case (.mornye(let item), .album(let title, let artist)) where item.kind == .album:
+            // Mornye albums complete the library album too, as the other sources do.
+            MornyeCollectionView(item: item, destinationAlbum: LibraryAlbumDestination(name: title, artist: artist))
         default:
             FetchResultDestination(result: result)
         }
