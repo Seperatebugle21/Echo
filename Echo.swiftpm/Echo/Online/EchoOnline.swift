@@ -37,6 +37,8 @@ final class EchoOnline {
 
     var isSignedIn: Bool { session != nil }
     var isHost: Bool { room != nil && room?.host == session?.userID }
+    /// The host, or everyone when the host allows listeners to play, pause and skip.
+    var canControlRoom: Bool { isHost || room?.membersControl == true }
     var incomingRequests: [OnlineFriendRequest] { requests.filter(\.incoming) }
     var unseenInbox: Int { inbox.filter { !$0.seen }.count }
     /// Friend requests and unseen inbox items, for the badge on Home.
@@ -49,6 +51,17 @@ final class EchoOnline {
     @ObservationIgnored private var lastSync = Date.distantPast
     @ObservationIgnored private var syncing = false
     @ObservationIgnored private var lastHostPush = Date.distantPast
+    /// Listener: the host's song is being fetched to play here without downloading it to the library.
+    private(set) var roomStreaming = false
+    /// Host: why the song could not be put online for listeners.
+    private(set) var roomStreamError: String?
+    @ObservationIgnored private var roomUploads: [UUID: (stream: String, cover: String?)] = [:]
+    @ObservationIgnored private var roomUploading: Set<UUID> = []
+    @ObservationIgnored private var roomUploadFailed: Set<UUID> = []
+    @ObservationIgnored private var roomFiles: [String] = []
+    @ObservationIgnored private var lastCommand = -1
+    @ObservationIgnored private var streamTask: Task<Void, Never>?
+    @ObservationIgnored private var streamingURL: String?
 
     private init() {
         session = OnlineKeychain.load()
@@ -272,6 +285,52 @@ final class EchoOnline {
         try OnlineJSON.decoder.decode(T.self, from: try await send("/rest/v1/\(path)"))
     }
 
+    // MARK: Files (Supabase Storage: photos, covers and the room's song)
+
+    static func publicURL(_ path: String) -> String { EchoOnlineConfig.url + "/storage/v1/object/public/echo/" + path }
+
+    /// Puts a file in this account's folder and returns its public link.
+    @discardableResult
+    func upload(_ name: String, data: Data? = nil, file: URL? = nil, contentType: String) async throws -> String {
+        guard let current = session else { throw OnlineError.signedOut }
+        if current.expiresAt < Date().addingTimeInterval(120) { try await refreshSession() }
+        guard let me = session?.userID, let token = session?.accessToken else { throw OnlineError.signedOut }
+        let path = me.uuidString.lowercased() + "/" + name
+        guard EchoOnlineConfig.isConfigured, let url = URL(string: EchoOnlineConfig.url + "/storage/v1/object/echo/" + path) else {
+            throw OnlineError.notConfigured
+        }
+        var request = URLRequest(url: url, timeoutInterval: 600)
+        request.httpMethod = "POST"
+        request.setValue(EchoOnlineConfig.key, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue("true", forHTTPHeaderField: "x-upsert")
+        request.setValue("3600", forHTTPHeaderField: "cache-control")
+        let body: Data
+        let response: URLResponse
+        if let file {
+            (body, response) = try await URLSession.shared.upload(for: request, fromFile: file)
+        } else {
+            (body, response) = try await URLSession.shared.upload(for: request, from: data ?? Data())
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw OnlineError.server(Self.message(body, status: status)) }
+        return Self.publicURL(path)
+    }
+
+    /// Removes files from this account's folder.
+    func removeFiles(_ names: [String]) async {
+        guard let me = session?.userID, !names.isEmpty else { return }
+        let prefixes = names.map { me.uuidString.lowercased() + "/" + $0 }
+        _ = try? await send("/storage/v1/object/echo", method: "DELETE", body: ["prefixes": prefixes])
+    }
+
+    private func fetchData(_ link: String) async -> Data? {
+        guard let url = URL(string: link), let result = try? await URLSession.shared.data(from: url),
+              (result.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return result.0
+    }
+
     // MARK: Loading
 
     func refresh() async {
@@ -357,9 +416,11 @@ final class EchoOnline {
 
     // MARK: Profile
 
-    func updateProfile(displayName: String? = nil, bio: String? = nil, color: Int? = nil, shareActivity: Bool? = nil, pinned: [OnlineTrack]? = nil) async {
+    func updateProfile(displayName: String? = nil, bio: String? = nil, color: Int? = nil, shareActivity: Bool? = nil, pinned: [OnlineTrack]? = nil,
+                       avatarURL: String?? = nil) async {
         guard let id = session?.userID else { return }
         var patch: [String: Any] = [:]
+        if let avatarURL { patch["avatar_url"] = avatarURL.map { $0 as Any } ?? NSNull() }
         if let displayName { patch["display_name"] = String(displayName.prefix(40)) }
         if let bio { patch["bio"] = String(bio.prefix(160)) }
         if let color { patch["avatar_color"] = color }
@@ -369,6 +430,19 @@ final class EchoOnline {
             let data = try await send("profiles?id=eq.\(id.uuidString.lowercased())".restPath, method: "PATCH", body: patch, prefer: "return=representation")
             me = (try? OnlineJSON.decoder.decode([OnlineProfile].self, from: data))?.first ?? me
         } catch { lastError = error.localizedDescription }
+    }
+
+    /// A new profile photo (a square JPEG), or nil to remove it.
+    func setAvatar(_ jpeg: Data?) async {
+        do {
+            if let jpeg {
+                let url = try await upload("avatar.jpg", data: jpeg, contentType: "image/jpeg")
+                await updateProfile(avatarURL: .some(url + "?v=\(Int(Date().timeIntervalSince1970))"))
+            } else {
+                await removeFiles(["avatar.jpg"])
+                await updateProfile(avatarURL: .some(nil))
+            }
+        } catch { lastError = Self.describe(error) }
     }
 
     func pin(_ song: Song) async {
@@ -614,6 +688,7 @@ final class EchoOnline {
                 if let i = library.playlists.firstIndex(where: { $0.id == playlist.id }) { library.playlists[i] = playlist }
             }
             synced[key] = songIDs.map(\.uuidString)
+            await syncCover(shared)
         }
         // A playlist that is no longer shared with this account stays as an ordinary playlist.
         let current = Set(sharedPlaylists.map(\.id))
@@ -624,6 +699,83 @@ final class EchoOnline {
             }
         }
         syncedSongs = synced
+    }
+
+    /// The owner's cover goes up when it changes in the library; members take the owner's cover.
+    private func syncCover(_ shared: OnlineSharedPlaylist) async {
+        let library = MusicLibraryManager.shared
+        let key = shared.id.uuidString
+        guard let local = library.playlists.first(where: { $0.onlineID == shared.id }) else { return }
+        if shared.owner == session?.userID {
+            let hash = local.imageData.map(OnlineImages.hash) ?? ""
+            if hash != (coverUploaded[key] ?? "") { await setSharedCover(local.imageData, for: shared.id, updateLibrary: false) }
+        } else if let link = shared.coverUrl, coverApplied[key] != link, let data = await fetchData(link),
+                  let i = library.playlists.firstIndex(where: { $0.onlineID == shared.id }) {
+            library.playlists[i].imageData = data
+            coverApplied[key] = link
+        }
+    }
+
+    private var coverUploaded: [String: String] {
+        get { (UserDefaults.standard.dictionary(forKey: "echoOnline.coverUploaded") as? [String: String]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "echoOnline.coverUploaded") }
+    }
+
+    private var coverApplied: [String: String] {
+        get { (UserDefaults.standard.dictionary(forKey: "echoOnline.coverApplied") as? [String: String]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "echoOnline.coverApplied") }
+    }
+
+    /// The owner sets (or with nil removes) the cover everyone sees.
+    @discardableResult
+    func setSharedCover(_ image: Data?, for id: UUID, updateLibrary: Bool = true) async -> Bool {
+        let key = id.uuidString
+        let name = "playlist-\(key.lowercased()).jpg"
+        do {
+            var value: Any = NSNull()
+            if let image, let jpeg = OnlineImages.square(image, side: OnlineImages.coverSide) {
+                let link = try await upload(name, data: jpeg, contentType: "image/jpeg") + "?v=\(Int(Date().timeIntervalSince1970))"
+                value = link
+                coverApplied[key] = link
+            } else {
+                await removeFiles([name])
+            }
+            try await send("/rest/v1/shared_playlists?id=eq.\(key.lowercased())", method: "PATCH", body: ["cover_url": value], prefer: "return=minimal")
+            coverUploaded[key] = image.map(OnlineImages.hash) ?? ""
+            if updateLibrary {
+                let library = MusicLibraryManager.shared
+                if let i = library.playlists.firstIndex(where: { $0.onlineID == id }) { library.playlists[i].imageData = image }
+            }
+            sharedPlaylists = (try? await rpc("echo_shared_playlists")) ?? sharedPlaylists
+            return true
+        } catch {
+            lastError = Self.describe(error)
+            return false
+        }
+    }
+
+    /// The owner renames the playlist or changes its description, for everyone.
+    func updateShared(_ id: UUID, name: String, description: String) async -> Bool {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return false }
+        do {
+            try await send("/rest/v1/shared_playlists?id=eq.\(id.uuidString.lowercased())", method: "PATCH",
+                           body: ["name": String(title.prefix(100)), "description": String(description.prefix(300))], prefer: "return=minimal")
+            let library = MusicLibraryManager.shared
+            if let i = library.playlists.firstIndex(where: { $0.onlineID == id }) { library.playlists[i].name = String(title.prefix(100)) }
+            sharedPlaylists = (try? await rpc("echo_shared_playlists")) ?? sharedPlaylists
+            return true
+        } catch {
+            lastError = Self.describe(error)
+            return false
+        }
+    }
+
+    /// The owner takes someone out of the playlist.
+    func removeMember(_ user: UUID, from playlist: UUID) async {
+        try? await send("/rest/v1/shared_playlist_members?playlist_id=eq.\(playlist.uuidString.lowercased())&user_id=eq.\(user.uuidString.lowercased())",
+                        method: "DELETE", prefer: "return=minimal")
+        sharedPlaylists = (try? await rpc("echo_shared_playlists")) ?? sharedPlaylists
     }
 
     /// Set once the list came from the server, so an empty list is real.
@@ -669,6 +821,8 @@ final class EchoOnline {
             var synced = syncedSongs
             synced[id.uuidString] = songs.map(\.id.uuidString)
             syncedSongs = synced
+            // The cover goes along (a failed upload does not stop the sharing).
+            if let image = playlist.imageData { await setSharedCover(image, for: id, updateLibrary: false) }
             sharedPlaylists = (try? await rpc("echo_shared_playlists")) ?? sharedPlaylists
             return sharedPlaylists.first { $0.id == id }
         } catch {
@@ -743,6 +897,9 @@ final class EchoOnline {
 
     private func enterRoom(_ id: UUID) {
         roomLoop?.cancel()
+        lastCommand = -1
+        roomStreamError = nil
+        OnlineAudioExport.clearCache(keeping: AudioPlayerManager.shared.currentSong.flatMap { MusicLibraryManager.shared.getURL(for: $0) })
         roomLoop = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -757,6 +914,11 @@ final class EchoOnline {
         guard let room, let me = session?.userID else { leaveRoomLocally(); return }
         if room.host == me {
             try? await send("/rest/v1/rooms?id=eq.\(room.id.uuidString.lowercased())", method: "PATCH", body: ["active": false], prefer: "return=minimal")
+            // The songs put online for listeners are removed with the room.
+            await removeFiles(roomFiles)
+            roomFiles = []
+            roomUploads = [:]
+            roomUploadFailed = []
         } else {
             try? await send("/rest/v1/room_members?room_id=eq.\(room.id.uuidString.lowercased())&user_id=eq.\(me.uuidString.lowercased())", method: "DELETE", prefer: "return=minimal")
         }
@@ -766,8 +928,52 @@ final class EchoOnline {
 
     private func leaveRoomLocally() {
         roomLoop?.cancel(); roomLoop = nil
+        streamTask?.cancel(); streamTask = nil
+        streamingURL = nil
+        roomStreaming = false
         room = nil
         roomMissingTrack = nil
+    }
+
+    /// The host lets everyone in the room play, pause, skip and seek.
+    func setMembersControl(_ on: Bool) async {
+        guard let room, isHost else { return }
+        try? await send("/rest/v1/rooms?id=eq.\(room.id.uuidString.lowercased())", method: "PATCH", body: ["members_control": on], prefer: "return=minimal")
+        await pollRoom(room.id)
+    }
+
+    /// Play, pause, next, previous or seek: on the host's Echo, or asked of it by a listener.
+    func roomControl(_ action: String, value: Double? = nil) async {
+        guard let room else { return }
+        if isHost {
+            apply(OnlineRoomState.Command(id: 0, action: action, value: value))
+            lastHostPush = .distantPast
+            return
+        }
+        var params: [String: Any] = ["room": room.id.uuidString.lowercased(), "action": action]
+        if let value { params["value"] = value }
+        let accepted: Bool? = try? await rpc("echo_room_command", params)
+        if accepted != true { lastError = OL("online_room_no_control") }
+    }
+
+    private func apply(_ command: OnlineRoomState.Command) {
+        let player = AudioPlayerManager.shared
+        switch command.action {
+        case "play": if !player.isPlaying, player.currentSong != nil { player.togglePlayPause() }
+        case "pause": if player.isPlaying { player.togglePlayPause() }
+        case "next": player.next()
+        case "previous": player.previous()
+        case "seek": if let value = command.value { player.seek(to: max(0, value)) }
+        default: break
+        }
+    }
+
+    /// The host plays a playlist for the room; listeners follow every song.
+    func playPlaylistInRoom(_ playlist: Playlist, shuffled: Bool = false) {
+        var songs = MusicLibraryManager.shared.songs(in: playlist).filter { $0.podcastEpisodeID == nil }
+        if shuffled { songs.shuffle() }
+        guard let first = songs.first else { return }
+        playInRoom(first, queue: songs)
     }
 
     func sendMessage(_ text: String) async {
@@ -803,11 +1009,33 @@ final class EchoOnline {
     /// The host's player is the room: song, play/pause and position go up when they change.
     private func pushHostState(_ state: OnlineRoomState) async {
         let player = AudioPlayerManager.shared
+        // Listeners' requests (when the host allows them), each carried out once.
+        if let commands = state.commands {
+            if lastCommand < 0 {
+                lastCommand = commands.map(\.id).max() ?? 0
+            } else {
+                let fresh = commands.filter { $0.id > lastCommand }
+                for command in fresh { apply(command); lastCommand = command.id }
+                if !fresh.isEmpty { try? await Task.sleep(for: .milliseconds(400)) }
+            }
+        }
         let song = player.currentSong.flatMap { $0.podcastEpisodeID == nil ? $0 : nil }
-        let track = song.map { OnlineTrack($0, duration: player.duration) }
+        var track = song.map { OnlineTrack($0, duration: player.duration) }
+        if let song {
+            // Listeners without the song stream the host's copy; the next one is put online ahead.
+            if let uploaded = roomUploads[song.id] {
+                track?.streamURL = uploaded.stream
+                track?.coverURL = uploaded.cover
+            } else {
+                prepareRoomStream(song)
+            }
+            let next = player.currentIndex + 1
+            if player.queue.indices.contains(next) { prepareRoomStream(player.queue[next]) }
+        }
         let serverNow = Date().addingTimeInterval(clockOffset)
         let drift = abs(state.livePosition(serverNow: serverNow) - player.currentTime)
-        let changed = track?.key != state.track?.key || player.isPlaying != state.playing || drift > 3
+        let changed = track?.key != state.track?.key || track?.streamURL != state.track?.streamURL
+            || player.isPlaying != state.playing || drift > 3
         guard changed || Date().timeIntervalSince(lastHostPush) > 20 else { return }
         lastHostPush = Date()
         var body: [String: Any] = ["playing": player.isPlaying && song != nil, "position": player.currentTime, "updated_at": OnlineJSON.string(serverNow)]
@@ -825,6 +1053,35 @@ final class EchoOnline {
         try? await send("/rest/v1/rooms?id=eq.\(state.id.uuidString.lowercased())", method: "PATCH", body: body, prefer: "return=minimal")
     }
 
+    /// Puts a song online for the room: lossless and other formats as AAC 256 kbps, with its cover.
+    private func prepareRoomStream(_ song: Song) {
+        guard song.podcastEpisodeID == nil, roomUploads[song.id] == nil, !roomUploading.contains(song.id), !roomUploadFailed.contains(song.id),
+              let source = MusicLibraryManager.shared.getURL(for: song), FileManager.default.fileExists(atPath: source.path) else { return }
+        roomUploading.insert(song.id)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.roomUploading.remove(song.id) }
+            let prepared = await OnlineAudioExport.prepare(source)
+            defer { if prepared.temporary { try? FileManager.default.removeItem(at: prepared.url) } }
+            let base = "room/" + song.id.uuidString.lowercased()
+            do {
+                let stream = try await self.upload(base + "." + prepared.ext, file: prepared.url, contentType: prepared.mime)
+                self.roomFiles.append(base + "." + prepared.ext)
+                var cover: String?
+                if let art = song.coverData ?? song.imageData, let jpeg = OnlineImages.square(art, side: 300) {
+                    cover = try? await self.upload(base + ".jpg", data: jpeg, contentType: "image/jpeg")
+                    if cover != nil { self.roomFiles.append(base + ".jpg") }
+                }
+                self.roomUploads[song.id] = (stream, cover)
+                self.roomStreamError = nil
+                self.lastHostPush = .distantPast
+            } catch {
+                self.roomUploadFailed.insert(song.id)
+                self.roomStreamError = Self.describe(error)
+            }
+        }
+    }
+
     /// A listener plays the host's song from their own library, at the host's position.
     private func follow(_ state: OnlineRoomState) {
         let player = AudioPlayerManager.shared
@@ -835,10 +1092,17 @@ final class EchoOnline {
         }
         let library = MusicLibraryManager.shared
         guard let song = library.songs.first(where: { $0.podcastEpisodeID == nil && $0.onlineKey == track.key }) else {
+            if let stream = track.streamURL {
+                followStream(track, stream: stream, state: state)
+                return
+            }
             roomMissingTrack = track
             if player.isPlaying { player.togglePlayPause() }
             return
         }
+        streamTask?.cancel(); streamTask = nil
+        streamingURL = nil
+        roomStreaming = false
         roomMissingTrack = nil
         let target = state.livePosition(serverNow: Date().addingTimeInterval(clockOffset))
         if player.currentSong?.id != song.id {
@@ -852,6 +1116,41 @@ final class EchoOnline {
         }
         if state.playing != player.isPlaying { player.togglePlayPause() }
         if state.playing, abs(player.currentTime - target) > 3 { player.seek(to: target) }
+    }
+
+    /// Without the song in the library: the host's copy is fetched into the cache and played from there.
+    private func followStream(_ track: OnlineTrack, stream: String, state: OnlineRoomState) {
+        let player = AudioPlayerManager.shared
+        let id = OnlineAudioExport.songID(stream)
+        roomMissingTrack = nil
+        if player.currentSong?.id == id {
+            let target = state.livePosition(serverNow: Date().addingTimeInterval(clockOffset))
+            if state.playing != player.isPlaying { player.togglePlayPause() }
+            if state.playing, abs(player.currentTime - target) > 3 { player.seek(to: target) }
+            return
+        }
+        guard streamingURL != stream else { return }
+        streamingURL = stream
+        roomStreaming = true
+        // The previous song stops while the next one loads.
+        if player.isPlaying { player.togglePlayPause() }
+        streamTask?.cancel()
+        streamTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { if self.streamingURL == stream { self.roomStreaming = false } }
+            guard let file = try? await OnlineAudioExport.cached(stream) else {
+                if self.streamingURL == stream { self.streamingURL = nil; self.roomMissingTrack = track }
+                return
+            }
+            guard !Task.isCancelled, let room = self.room, room.track?.streamURL == stream else { return }
+            var song = Song(id: id, title: track.title, artist: track.artist, fileName: file.lastPathComponent, album: track.album)
+            if song.coverData == nil, let cover = track.coverURL, let data = await self.fetchData(cover) { song.coverData = data }
+            player.play(song: song, url: file, queue: [])
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let latest = self.room, latest.track?.streamURL == stream else { return }
+            player.seek(to: latest.livePosition(serverNow: Date().addingTimeInterval(self.clockOffset)) + 0.6)
+            if !latest.playing, player.isPlaying { player.togglePlayPause() }
+        }
     }
 
     // MARK: Downloads for songs a friend has and this library does not

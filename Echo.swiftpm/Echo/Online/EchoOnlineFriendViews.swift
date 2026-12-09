@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 // ============================================================
@@ -19,7 +20,7 @@ struct OnlineFriendView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                OnlineProfileHeader(name: live.name, username: live.username, bio: live.bio, color: live.avatarColor, online: live.isOnline)
+                OnlineProfileHeader(name: live.name, username: live.username, bio: live.bio, color: live.avatarColor, avatarURL: live.avatarUrl, online: live.isOnline)
                 if let track = live.track {
                     VStack(alignment: .leading, spacing: 10) {
                         HomeSectionTitle(title: live.isListening ? "online_listening_now" : "online_last_played").padding(.horizontal, 20)
@@ -61,11 +62,12 @@ struct OnlineProfileHeader: View {
     let username: String
     let bio: String
     let color: Int
+    var avatarURL: String? = nil
     var online = false
 
     var body: some View {
         VStack(spacing: 10) {
-            OnlineAvatar(name: name, color: color, size: 96, online: online)
+            OnlineAvatar(name: name, color: color, url: avatarURL, size: 96, online: online)
                 .shadow(color: OnlinePalette.color(color).opacity(0.45), radius: 18, y: 8)
             Text(name).font(.title.weight(.bold))
             Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
@@ -297,7 +299,7 @@ struct OnlineAddFriendView: View {
             if let me = online.me {
                 Section {
                     HStack(spacing: 12) {
-                        OnlineAvatar(name: me.name, color: me.avatarColor, size: 40)
+                        OnlineAvatar(name: me.name, color: me.avatarColor, url: me.avatarUrl, size: 40)
                         VStack(alignment: .leading) {
                             Text("online_your_username").font(.caption).foregroundStyle(.secondary)
                             Text("@\(me.username)").font(.headline)
@@ -314,7 +316,7 @@ struct OnlineAddFriendView: View {
                 Section("online_requests") {
                     ForEach(incoming) { request in
                         HStack(spacing: 12) {
-                            OnlineAvatar(name: request.name, color: request.avatarColor, size: 40)
+                            OnlineAvatar(name: request.name, color: request.avatarColor, url: request.avatarUrl, size: 40)
                             VStack(alignment: .leading) {
                                 Text(request.name).font(.body.weight(.semibold))
                                 Text("@\(request.username)").font(.caption).foregroundStyle(.secondary)
@@ -333,7 +335,7 @@ struct OnlineAddFriendView: View {
                     if searching && results.isEmpty { ProgressView() }
                     ForEach(results) { user in
                         HStack(spacing: 12) {
-                            OnlineAvatar(name: user.name, color: user.avatarColor, size: 40)
+                            OnlineAvatar(name: user.name, color: user.avatarColor, url: user.avatarUrl, size: 40)
                             VStack(alignment: .leading) {
                                 Text(user.name).font(.body.weight(.semibold))
                                 Text("@\(user.username)").font(.caption).foregroundStyle(.secondary)
@@ -349,7 +351,7 @@ struct OnlineAddFriendView: View {
                 Section("online_sent_requests") {
                     ForEach(outgoing) { request in
                         HStack(spacing: 12) {
-                            OnlineAvatar(name: request.name, color: request.avatarColor, size: 36)
+                            OnlineAvatar(name: request.name, color: request.avatarColor, url: request.avatarUrl, size: 36)
                             Text(request.name)
                             Spacer()
                             Button("action_cancel") { Task { await online.respond(to: request.id, accept: false) } }.font(.caption)
@@ -406,12 +408,28 @@ struct OnlineProfileEditor: View {
     @State private var pickPinned = false
     @State private var confirmSignOut = false
     @State private var choices: MornyeDownloadRequest?
+    @State private var photo: PhotosPickerItem?
+    @State private var uploadingPhoto = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 if let me = online.me {
-                    OnlineProfileHeader(name: name.isEmpty ? me.username : name, username: me.username, bio: bio, color: color)
+                    OnlineProfileHeader(name: name.isEmpty ? me.username : name, username: me.username, bio: bio, color: color, avatarURL: me.avatarUrl)
+                        .overlay(alignment: .top) { if uploadingPhoto { ProgressView().padding(.top, 46) } }
+                    HStack(spacing: 10) {
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            Label(me.avatarUrl == nil ? "online_photo_add" : "online_photo_change", systemImage: "camera.fill")
+                        }
+                        if me.avatarUrl != nil {
+                            Button(role: .destructive) {
+                                Task { uploadingPhoto = true; await online.setAvatar(nil); uploadingPhoto = false }
+                            } label: { Label("online_photo_remove", systemImage: "trash") }
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(uploadingPhoto)
+                    .frame(maxWidth: .infinity)
                 }
                 VStack(spacing: 0) {
                     HStack {
@@ -492,6 +510,18 @@ struct OnlineProfileEditor: View {
         .onDisappear { save() }
         .onChange(of: color) { _, _ in save() }
         .onChange(of: share) { _, _ in save() }
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                uploadingPhoto = true
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let jpeg = OnlineImages.square(data, side: OnlineImages.avatarSide) {
+                    await online.setAvatar(jpeg)
+                }
+                photo = nil
+                uploadingPhoto = false
+            }
+        }
         .sheet(isPresented: $pickPinned) { OnlineSongPicker(title: "online_pin_song") { song in Task { await online.pin(song) } } }
         .sheet(item: $choices) { MornyeDownloadSheet(request: $0) }
         .confirmationDialog(Text("online_sign_out"), isPresented: $confirmSignOut) {

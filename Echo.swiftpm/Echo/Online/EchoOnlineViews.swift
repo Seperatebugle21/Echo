@@ -22,6 +22,8 @@ enum OnlinePalette {
 struct OnlineAvatar: View {
     let name: String
     let color: Int
+    /// The profile photo; the initial on the colour shows until it has loaded, or without one.
+    var url: String? = nil
     var size: CGFloat = 44
     var online = false
 
@@ -32,6 +34,15 @@ struct OnlineAvatar: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(LinearGradient(colors: [tint, tint.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .circle)
+            .overlay {
+                if let url, let link = URL(string: url) {
+                    AsyncImage(url: link, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() } else { Color.clear }
+                    }
+                    .frame(width: size, height: size)
+                    .clipShape(.circle)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if online {
                     Circle().fill(.green).frame(width: size * 0.28, height: size * 0.28)
@@ -533,7 +544,7 @@ struct OnlineHubView: View {
             .buttonStyle(HomePressStyle())
             .accessibilityLabel("online_add_friend")
             NavigationLink { OnlineProfileEditor() } label: {
-                OnlineAvatar(name: online.me?.name ?? "?", color: online.me?.avatarColor ?? 0, size: 44)
+                OnlineAvatar(name: online.me?.name ?? "?", color: online.me?.avatarColor ?? 0, url: online.me?.avatarUrl, size: 44)
             }
             .buttonStyle(HomePressStyle())
             .accessibilityLabel("online_profile")
@@ -610,7 +621,7 @@ struct OnlineHubView: View {
                 OnlineTrackCover(track: friend.track, cornerRadius: 16, tint: OnlinePalette.color(friend.avatarColor))
                     .frame(width: 150, height: 150)
                     .opacity(friend.track == nil ? 0.45 : 1)
-                OnlineAvatar(name: friend.name, color: friend.avatarColor, size: 34, online: friend.isOnline)
+                OnlineAvatar(name: friend.name, color: friend.avatarColor, url: friend.avatarUrl, size: 34, online: friend.isOnline)
                     .padding(8)
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -721,11 +732,11 @@ struct OnlineHubView: View {
         let songs = local.map { library.songs(in: $0) } ?? []
         return VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottomTrailing) {
-                OnlineCollage(songs: Array(songs.prefix(4)), tint: OnlinePalette.color(shared.members.first?.avatarColor ?? 3))
+                OnlineSharedCover(shared: shared, songs: songs)
                     .frame(width: 150, height: 150)
                 HStack(spacing: -8) {
                     ForEach(shared.members.prefix(3)) { member in
-                        OnlineAvatar(name: member.name, color: member.avatarColor, size: 24)
+                        OnlineAvatar(name: member.name, color: member.avatarColor, url: member.avatarUrl, size: 24)
                             .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5) }
                     }
                 }
@@ -869,7 +880,7 @@ struct OnlineFriendRow: View {
     let friend: OnlineFriend
     var body: some View {
         HStack(spacing: 14) {
-            OnlineAvatar(name: friend.name, color: friend.avatarColor, size: 44, online: friend.isOnline)
+            OnlineAvatar(name: friend.name, color: friend.avatarColor, url: friend.avatarUrl, size: 44, online: friend.isOnline)
             VStack(alignment: .leading, spacing: 2) {
                 Text(friend.name).font(.body.weight(.semibold)).lineLimit(1)
                 if let track = friend.track, friend.isListening {
@@ -920,7 +931,7 @@ struct OnlineLeaderboardRow: View {
             Text("\(rank)").font(.title3.weight(.heavy).monospacedDigit())
                 .foregroundStyle(rank == 1 ? Color.yellow : rank == 2 ? Color.gray : rank == 3 ? Color.orange : Color.secondary)
                 .frame(width: 30)
-            OnlineAvatar(name: entry.name, color: entry.avatarColor, size: 40)
+            OnlineAvatar(name: entry.name, color: entry.avatarColor, url: entry.avatarUrl, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.me ? OL("online_you", entry.name) : entry.name).font(.body.weight(entry.me ? .bold : .semibold)).lineLimit(1)
                 if let artist = entry.topArtist { Text(artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -982,7 +993,7 @@ struct OnlineLeaderboardView: View {
     private func step(_ entry: OnlineLeaderboardEntry, rank: Int, height: CGFloat) -> some View {
         VStack(spacing: 6) {
             if rank == 1 { Image(systemName: "crown.fill").foregroundStyle(.yellow) }
-            OnlineAvatar(name: entry.name, color: entry.avatarColor, size: rank == 1 ? 64 : 52)
+            OnlineAvatar(name: entry.name, color: entry.avatarColor, url: entry.avatarUrl, size: rank == 1 ? 64 : 52)
             Text(entry.name).font(.caption.weight(.semibold)).lineLimit(1)
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(OnlinePalette.color(entry.avatarColor).gradient)

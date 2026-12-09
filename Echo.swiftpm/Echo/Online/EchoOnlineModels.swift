@@ -37,9 +37,12 @@ struct OnlineTrack: Codable, Hashable, Sendable {
     var album: String?
     var duration: Double?
     var youtubeID: String?
+    /// In a live room: where listeners without the song stream it, and its cover.
+    var streamURL: String?
+    var coverURL: String?
 
     enum CodingKeys: String, CodingKey {
-        case title = "t", artist = "a", album = "l", duration = "d", youtubeID = "y"
+        case title = "t", artist = "a", album = "l", duration = "d", youtubeID = "y", streamURL = "u", coverURL = "c"
     }
 
     init(title: String, artist: String, album: String? = nil, duration: Double? = nil, youtubeID: String? = nil) {
@@ -57,6 +60,7 @@ struct OnlineTrack: Codable, Hashable, Sendable {
     var key: String { EchoTaste.key(title) + "|" + EchoTaste.key(artist) }
 
     var artworkURL: URL? {
+        if let coverURL, let url = URL(string: coverURL) { return url }
         guard let youtubeID, !youtubeID.isEmpty else { return nil }
         return URL(string: "https://i.ytimg.com/vi/\(youtubeID)/hqdefault.jpg")
     }
@@ -66,6 +70,8 @@ struct OnlineTrack: Codable, Hashable, Sendable {
         if let album { value["l"] = album }
         if let duration, duration.isFinite, duration > 0 { value["d"] = Int(duration.rounded()) }
         if let youtubeID { value["y"] = youtubeID }
+        if let streamURL { value["u"] = streamURL }
+        if let coverURL { value["c"] = coverURL }
         return value
     }
 }
@@ -95,6 +101,7 @@ struct OnlineProfile: Codable, Identifiable, Hashable, Sendable {
     var displayName: String
     var bio: String
     var avatarColor: Int
+    var avatarUrl: String?
     var pinned: [OnlineTrack]
     var shareActivity: Bool?
 
@@ -107,6 +114,7 @@ struct OnlineFriend: Decodable, Identifiable, Hashable, Sendable {
     var displayName: String
     var bio: String
     var avatarColor: Int
+    var avatarUrl: String?
     var pinned: [OnlineTrack]
     var lastSeen: Date?
     var track: OnlineTrack?
@@ -124,6 +132,7 @@ struct OnlineFriendRequest: Decodable, Identifiable, Hashable, Sendable {
     var username: String
     var displayName: String
     var avatarColor: Int
+    var avatarUrl: String?
     var incoming: Bool
     var name: String { displayName.isEmpty ? username : displayName }
 }
@@ -133,6 +142,7 @@ struct OnlineUserResult: Decodable, Identifiable, Hashable, Sendable {
     var username: String
     var displayName: String
     var avatarColor: Int
+    var avatarUrl: String?
     /// none, sent, received or friend.
     var status: String
     var name: String { displayName.isEmpty ? username : displayName }
@@ -143,6 +153,7 @@ struct OnlineLeaderboardEntry: Decodable, Identifiable, Hashable, Sendable {
     var username: String
     var displayName: String
     var avatarColor: Int
+    var avatarUrl: String?
     var listens: Int
     var seconds: Int
     var topArtist: String?
@@ -181,6 +192,7 @@ struct OnlineMember: Decodable, Identifiable, Hashable, Sendable {
     var username: String
     var displayName: String?
     var avatarColor: Int
+    var avatarUrl: String?
     var host: Bool?
     var name: String { (displayName ?? "").isEmpty ? username : displayName! }
 }
@@ -195,6 +207,7 @@ struct OnlineSharedPlaylist: Decodable, Identifiable, Hashable, Sendable {
     var updatedAt: Date?
     var tracks: Int
     var members: [OnlineMember]
+    var coverUrl: String?
 }
 
 struct OnlineSharedTrack: Decodable, Identifiable, Hashable, Sendable {
@@ -217,6 +230,7 @@ struct OnlineLiveRoom: Decodable, Identifiable, Hashable, Sendable {
     var host: UUID
     var hostName: String
     var avatarColor: Int
+    var avatarUrl: String?
     var track: OnlineTrack?
     var playing: Bool
     var listeners: Int
@@ -239,6 +253,7 @@ struct OnlineRoomState: Decodable, Sendable {
         var userId: UUID
         var name: String
         var avatarColor: Int
+        var avatarUrl: String?
     }
     let id: UUID
     var host: UUID
@@ -253,6 +268,16 @@ struct OnlineRoomState: Decodable, Sendable {
     var now: Date
     var members: [OnlineMember]
     var messages: [Message]
+    /// Listeners may play, pause, skip and seek.
+    var membersControl: Bool?
+    /// Requests from listeners (only the host receives them).
+    var commands: [Command]?
+
+    struct Command: Decodable, Hashable, Sendable {
+        let id: Int
+        var action: String
+        var value: Double?
+    }
 
     /// Where the host is in the song right now, on the server's clock.
     func livePosition(serverNow: Date) -> Double {
@@ -267,6 +292,7 @@ struct OnlineInboxItem: Decodable, Identifiable, Hashable, Sendable {
     var sender: UUID
     var senderName: String
     var avatarColor: Int
+    var avatarUrl: String?
     var kind: String
     var title: String
     var subtitle: String?

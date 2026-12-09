@@ -49,7 +49,7 @@ struct OnlineInboxRow: View {
             OnlineTrackCover(track: item.tracks.first, cornerRadius: item.kind == "artist" ? 26 : 9, tint: OnlinePalette.color(item.avatarColor))
                 .frame(width: 52, height: 52)
                 .overlay(alignment: .bottomTrailing) {
-                    OnlineAvatar(name: item.senderName, color: item.avatarColor, size: 22)
+                    OnlineAvatar(name: item.senderName, color: item.avatarColor, url: item.avatarUrl, size: 22)
                         .overlay { Circle().strokeBorder(Color(.systemBackground), lineWidth: 1.5) }
                         .offset(x: 5, y: 5)
                 }
@@ -94,7 +94,7 @@ struct OnlineInboxItemView: View {
                     Text(item.title).font(.title2.weight(.bold)).multilineTextAlignment(.center)
                     if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
                     HStack(spacing: 8) {
-                        OnlineAvatar(name: item.senderName, color: item.avatarColor, size: 26)
+                        OnlineAvatar(name: item.senderName, color: item.avatarColor, url: item.avatarUrl, size: 26)
                         Text(OL("online_inbox_from", item.senderName)).font(.subheadline)
                         Text("·").foregroundStyle(.tertiary)
                         Text(relative(item.createdAt)).font(.subheadline).foregroundStyle(.secondary)
@@ -281,7 +281,7 @@ struct OnlineSendSheet: View {
                         if selected.contains(friend.id) { selected.remove(friend.id) } else { selected.insert(friend.id) }
                     } label: {
                         HStack(spacing: 12) {
-                            OnlineAvatar(name: friend.name, color: friend.avatarColor, size: 38, online: friend.isOnline)
+                            OnlineAvatar(name: friend.name, color: friend.avatarColor, url: friend.avatarUrl, size: 38, online: friend.isOnline)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(friend.name).foregroundStyle(.primary)
                                 Text("@\(friend.username)").font(.caption).foregroundStyle(.secondary)
