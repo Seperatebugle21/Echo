@@ -524,7 +524,7 @@ final class EchoOnline {
                     let start = (rows.last?.position ?? Date().timeIntervalSince1970) + 1
                     let body = fresh.enumerated().map { offset, song -> [String: Any] in
                         var row: [String: Any] = ["playlist_id": key.lowercased(), "title": song.title, "artist": song.artist, "position": start + Double(offset)]
-                        if let album = song.album { row["album"] = album }
+                        row["album"] = song.album.map { $0 as Any } ?? NSNull()
                         return row
                     }
                     try? await send("/rest/v1/shared_playlist_tracks", method: "POST", body: body, prefer: "return=minimal")
@@ -581,10 +581,17 @@ final class EchoOnline {
                 let base = Date().timeIntervalSince1970
                 let body = songs.enumerated().map { offset, song -> [String: Any] in
                     var value: [String: Any] = ["playlist_id": idText, "title": song.title, "artist": song.artist, "position": base + Double(offset)]
-                    if let album = song.album { value["album"] = album }
+                    // Every row needs the same keys ("All object keys must match").
+                    value["album"] = song.album.map { $0 as Any } ?? NSNull()
                     return value
                 }
-                try await send("/rest/v1/shared_playlist_tracks", method: "POST", body: body, prefer: "return=minimal")
+                do {
+                    try await send("/rest/v1/shared_playlist_tracks", method: "POST", body: body, prefer: "return=minimal")
+                } catch {
+                    // No playlist with only a title: take it away again.
+                    try? await send("/rest/v1/shared_playlists?id=eq.\(idText)", method: "DELETE", prefer: "return=minimal")
+                    throw error
+                }
             }
             if asCopy || playlist.smartDefinition != nil {
                 var copy = library.createPlaylist(name: playlist.displayName(), imageData: playlist.imageData)

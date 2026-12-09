@@ -439,9 +439,14 @@ export const useOnline = create<OnlineState>((set, get) => {
         if (!row) return null;
         if (songs.length) {
           const base = Date.now() / 1000;
+          // Every row needs the same keys ("All object keys must match").
           await net.rest('shared_playlist_tracks', {
             method: 'POST', prefer: 'return=minimal',
-            body: songs.map((s, i) => ({ playlist_id: row.id, title: s.title, artist: s.artist, position: base + i, ...(s.album ? { album: s.album } : {}) })),
+            body: songs.map((s, i) => ({ playlist_id: row.id, title: s.title, artist: s.artist, position: base + i, album: s.album ?? null })),
+          }).catch(async (e) => {
+            // No playlist with only a title: take it away again.
+            await net.rest(`shared_playlists?id=eq.${lower(row.id)}`, { method: 'DELETE', prefer: 'return=minimal' }).catch(() => {});
+            throw e;
           });
         }
         if (asCopy || playlist.smart) {
@@ -516,7 +521,7 @@ export const useOnline = create<OnlineState>((set, get) => {
               const startAt = (rows[rows.length - 1]?.position ?? Date.now() / 1000) + 1;
               await net.rest('shared_playlist_tracks', {
                 method: 'POST', prefer: 'return=minimal',
-                body: fresh.map((s, i) => ({ playlist_id: lower(shared.id), title: s.title, artist: s.artist, position: startAt + i, ...(s.album ? { album: s.album } : {}) })),
+                body: fresh.map((s, i) => ({ playlist_id: lower(shared.id), title: s.title, artist: s.artist, position: startAt + i, album: s.album ?? null })),
               }).catch(() => {});
             }
             const removedKeys = new Set(removed.map(keyOf));
