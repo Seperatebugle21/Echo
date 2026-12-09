@@ -111,7 +111,6 @@ class AudioPlayerManager:
     private var playbackRequest = UUID()
     private var localIntent = PlaybackIntent()
     var playbackGeneration: UUID { playbackRequest }
-    private(set) var intelligenceTransportRevision: UInt64 = 0
     private var transitionTask: Task<Void, Never>?
     private var transitionStarts: [UUID: Song] = [:]
     private typealias PreparedTransition = (token: UUID, song: Song, index: Int?, automatic: Bool)
@@ -147,12 +146,7 @@ class AudioPlayerManager:
     private var podcastResumeAfterInterruption = false
     var podcastSpeed: Float = 1
     var isPodcast: Bool { currentSong?.podcastEpisodeID != nil }
-    /// Actual engine state, not the user's pending play intention.
-    var intelligencePlaybackConfirmed: Bool {
-        if let podcastPlayer { return podcastPlayer.timeControlStatus == .playing }
-        return localPlaybackState == .playing || localPlaybackState == .transitioning
-    }
-    private var intelligenceFlowCandidates: Set<UUID>?
+    private var flowCandidates: Set<UUID>?
 
 
 
@@ -1378,25 +1372,6 @@ class AudioPlayerManager:
 
 
     // ========================================================
-    /// Atomically replace upcoming songs and cancel any preloaded transition.
-    /// Keep the playing occurrence, history and shuffle's original queue consistent.
-    func replaceIntelligenceUpcoming(_ songs: [Song]) {
-        cancelUpcomingTransition()
-        let prefix: [Song]
-        if let currentSong, queue.indices.contains(currentIndex), queue[currentIndex].id == currentSong.id {
-            prefix = Array(queue.prefix(currentIndex + 1))
-        } else { prefix = currentSong.map { [$0] } ?? []; currentIndex = currentSong == nil ? -1 : 0 }
-        queue = prefix + songs
-        originalQueue = queue
-        autoNextQueue.removeAll()
-        flowSongIDs.removeAll()
-    }
-
-    func setIntelligenceDucking(_ enabled: Bool) {
-        player?.setIntelligenceGain(enabled ? 0.25 : 1)
-        podcastPlayer?.volume = enabled ? 0.25 : 1
-    }
-
     // MARK: - Auto Next
     // ========================================================
 
@@ -1423,7 +1398,6 @@ class AudioPlayerManager:
 
     func setPlaybackDesired(_ playing: Bool) {
         if playing && expireSleepTimerIfNeeded() { return }
-        intelligenceTransportRevision &+= 1
         if isPreviewing {
             stopTransitionPreview(resume: false)
         }
@@ -1776,7 +1750,7 @@ extension AudioPlayerManager {
         let library = MusicLibraryManager.shared
         let available = library.songs.filter { (allowedSongIDs?.contains($0.id) ?? true) && $0.podcastEpisodeID == nil && getURL(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } == true }
         guard !available.isEmpty else { return }
-        intelligenceFlowCandidates = allowedSongIDs
+        flowCandidates = allowedSongIDs
         flowRefillTask?.cancel(); flowRefillTask = nil
         flowGeneration = UUID(); flowActive = true; flowSeed &+= 1; flowFailedIDs.removeAll()
         repeatMode = .off
@@ -1793,7 +1767,7 @@ extension AudioPlayerManager {
         requestFlowRefill()
     }
     func stopEchoFlow() {
-        intelligenceFlowCandidates = nil
+        flowCandidates = nil
         flowActive = false; flowGeneration = UUID(); flowRefillTask?.cancel(); flowRefillTask = nil
         // Current playback and every queued item (including manual edits) remain intact.
     }
@@ -1816,7 +1790,7 @@ extension AudioPlayerManager {
             guard let self else { return }
             defer { if self.flowGeneration == generation { self.flowRefillTask = nil } }
             let library = MusicLibraryManager.shared
-            let songs = library.songs.filter { self.intelligenceFlowCandidates?.contains($0.id) ?? true }
+            let songs = library.songs.filter { self.flowCandidates?.contains($0.id) ?? true }
             let favorites = library.favoriteSongIDs
             let seed = self.flowSeed; self.flowSeed &+= 1
             let current = self.currentSong, mode = self.flowMode

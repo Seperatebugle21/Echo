@@ -5,7 +5,6 @@ struct HomeView: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeConfiguration.storageKey) private var storedLayout = ""
-    @AppStorage(AISettingsStore.enabledKey) private var intelligenceEnabled = false
     @State private var picks: [Song] = []
     @State private var recent: [Song] = []
     @State private var added: [Song] = []
@@ -170,9 +169,6 @@ struct HomeView: View {
             Spacer(minLength: 4)
             HomeHeaderMotion(scroll: scroll, anchor: .trailing) {
                 HStack(spacing: 8) {
-                    if intelligenceEnabled {
-                        headerButton("sparkles", label: "ai_title") { AppRouter.shared.showIntelligence = true }
-                    }
                     headerButton("magnifyingglass", label: "tab_search") { showSearch = true }
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
@@ -187,7 +183,7 @@ struct HomeView: View {
                 .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
                 .contentShape(.circle)
         }.buttonStyle(HomePressStyle()).accessibilityLabel(label)
-            .accessibilityIdentifier(symbol == "sparkles" ? "home-intelligence" : symbol == "gearshape" ? "home-settings" : "home-search")
+            .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : "home-search")
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {
