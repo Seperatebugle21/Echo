@@ -131,6 +131,12 @@ export const api = {
     pending: () => invoke<string | null>('share:pending'),
     send: (text: string) => invoke<void>('share:send', text),
   },
+  online: {
+    /** Signs in with Google or Apple in a window; resolves with the address it came back to. */
+    oauth: (url: string, callback: string) => invoke<string | null>('online:oauth', url, callback),
+    /** A sign-in answer the app was opened with (Android). */
+    pending: () => invoke<string | null>('online:pending'),
+  },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: {
     find: (q: { title: string; artist: string; album?: string; duration?: number }) => invoke<LyricsResult | null>('lyrics:find', q),

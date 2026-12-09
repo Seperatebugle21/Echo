@@ -18,8 +18,9 @@ import { SettingsView } from './Settings';
 import { SearchView } from './Search';
 import { Intelligence } from './Intelligence';
 import { ShareReceiveSheet, ShareSheet } from './Share';
+import { PhoneSignInSheet, SendToFriendsSheet, SharePlaylistSheet } from './Online';
 
-export function SheetFrame({ children, title, onDone, doneLabel, leading, medium, wide, closeOnly }: { children: ReactNode; title?: string; onDone?: () => void | Promise<void> | boolean; doneLabel?: string; leading?: ReactNode; medium?: boolean; wide?: boolean; closeOnly?: boolean }) {
+export function SheetFrame({ children, title, onDone, doneLabel, leading, medium, wide, closeOnly }: { children: ReactNode; title?: string; onDone?: () => void | Promise<void | boolean> | boolean; doneLabel?: string; leading?: ReactNode; medium?: boolean; wide?: boolean; closeOnly?: boolean }) {
   const [closing, setClosing] = useState(false);
   const close = () => { setClosing(true); window.setTimeout(() => useUI.getState().closeSheet(), 300); };
   useEffect(() => {
@@ -472,6 +473,9 @@ function SheetContent({ sheet }: { sheet: Sheet }) {
     case 'intelligence': return <SheetFrame wide><Intelligence /></SheetFrame>;
     case 'share': return <ShareSheet subject={sheet.subject} />;
     case 'shareReceive': return <ShareReceiveSheet payload={sheet.payload} />;
+    case 'onlineSend': return <SendToFriendsSheet subject={sheet.subject} />;
+    case 'onlineSharePlaylist': return <SharePlaylistSheet playlistId={sheet.playlistId} />;
+    case 'onlinePhone': return <PhoneSignInSheet />;
     default: return null;
   }
 }

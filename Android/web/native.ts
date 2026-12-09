@@ -48,6 +48,7 @@ export interface EchoNativePlugin {
   shareReceive(o: { url: string; id: string; baseName: string }): Promise<{ file: string }>;
   shareScan(): Promise<{ value?: string }>;
   sharePending(): Promise<{ url?: string }>;
+  onlinePending(): Promise<{ url?: string }>;
   shareText(o: { text: string }): Promise<void>;
   clipboardRead(): Promise<{ text?: string }>;
   clipboardWrite(o: { text: string }): Promise<void>;
@@ -58,6 +59,7 @@ export interface EchoNativePlugin {
   addListener(event: 'backButton', fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: 'shareSent', fn: (e: { count: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'shareLink', fn: (e: { url: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'authCallback', fn: (e: { url: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'shareProgress', fn: (e: { id: string; fraction: number }) => void): Promise<PluginListenerHandle>;
 }
 

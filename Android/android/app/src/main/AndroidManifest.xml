@@ -46,6 +46,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="echo" android:host="share" />
             </intent-filter>
+
+            <!-- echo://auth-callback#access_token=… after Google/Apple sign-in (Echo Online). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="echo" android:host="auth-callback" />
+            </intent-filter>
         </activity>
 
         <meta-data

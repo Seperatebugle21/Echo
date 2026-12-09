@@ -18,6 +18,8 @@ export interface Playlist {
   pinned?: boolean;
   /** Original positions of a transferred playlist, so downloads land in order. */
   order?: Record<string, number>;
+  /** The Echo Online shared playlist this one is linked to. */
+  onlineId?: string;
 }
 export interface FavoriteAlbum { name: string; artist: string; addedAt: number }
 

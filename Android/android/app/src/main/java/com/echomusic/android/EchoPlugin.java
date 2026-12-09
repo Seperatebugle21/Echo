@@ -134,6 +134,14 @@ public class EchoPlugin extends Plugin {
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
+        String auth = authLink(intent);
+        if (auth != null) {
+            pendingAuthLink = auth;
+            JSObject a = new JSObject();
+            a.put("url", auth);
+            notifyListeners("authCallback", a);
+            return;
+        }
         String link = shareLink(intent);
         if (link == null) return;
         JSObject data = new JSObject();
@@ -147,6 +155,30 @@ public class EchoPlugin extends Plugin {
         Uri uri = intent.getData();
         if (!"echo".equalsIgnoreCase(uri.getScheme()) || !"share".equalsIgnoreCase(uri.getHost())) return null;
         return uri.toString();
+    }
+
+    // MARK: Echo Online (Google/Apple sign-in returns to echo://auth-callback#access_token=…)
+
+    private static volatile String pendingAuthLink;
+
+    static String authLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri uri = intent.getData();
+        if (!"echo".equalsIgnoreCase(uri.getScheme()) || !"auth-callback".equalsIgnoreCase(uri.getHost())) return null;
+        return uri.toString();
+    }
+
+    @PluginMethod
+    public void onlinePending(PluginCall call) {
+        String link = pendingAuthLink;
+        if (link == null && getActivity() != null) {
+            link = authLink(getActivity().getIntent());
+            if (link != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        }
+        pendingAuthLink = null;
+        JSObject r = new JSObject();
+        if (link != null) r.put("url", link);
+        call.resolve(r);
     }
 
     @PluginMethod

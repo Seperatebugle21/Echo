@@ -11,6 +11,7 @@ import { api, fileURL, on, pathForFile, isElectron } from './lib/bridge';
 import { analyze } from './audio/loudness';
 import { wireLink } from './lib/link';
 import { installShareInbox } from './lib/share';
+import { useOnline } from './store/online';
 import { TabBar } from './components/TabBar';
 import { MiniPlayer } from './components/MiniPlayer';
 import { MenuLayer } from './components/controls';
@@ -149,6 +150,7 @@ export function App() {
       setReady(true);
       // Echo's QR codes open the app with an echo://share link (Android).
       installShareInbox((payload) => useUI.getState().openSheet({ kind: 'shareReceive', payload }));
+      useOnline.getState().init();
       const info = await api.app.info().catch(() => null);
       if (info?.restored) toast(t('backup_restored_banner'), 'checkmark.circle.fill');
     })();

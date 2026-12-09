@@ -13,7 +13,10 @@ export type Route =
   | { name: 'podcast'; show: PodcastShow }
   | { name: 'fetchQueue' }
   | { name: 'settings'; page: SettingsPage }
-  | { name: 'tab'; tab: AppTab };
+  | { name: 'tab'; tab: AppTab }
+  | { name: 'online' } | { name: 'onlineFriend'; id: string } | { name: 'onlineInbox' } | { name: 'onlineInboxItem'; id: number }
+  | { name: 'onlineRoom' } | { name: 'onlineShared'; id: string } | { name: 'onlineProfile' } | { name: 'onlineAdd' }
+  | { name: 'onlineLeaderboard' } | { name: 'onlineDiscovery' };
 
 export type SettingsPage = 'root' | 'link' | 'audio' | 'equalizer' | 'customization' | 'appearance' | 'homeLayout' | 'tabBar' | 'lyrics' | 'backup' | 'developer' | 'ai' | 'storage';
 
@@ -33,7 +36,10 @@ export type Sheet =
   | { kind: 'albumMissing'; albumId: string }
   | { kind: 'intelligence' }
   | { kind: 'share'; subject: ShareSubject }
-  | { kind: 'shareReceive'; payload?: SharePayload };
+  | { kind: 'shareReceive'; payload?: SharePayload }
+  | { kind: 'onlineSend'; subject: ShareSubject }
+  | { kind: 'onlineSharePlaylist'; playlistId: string }
+  | { kind: 'onlinePhone' };
 
 export interface Confirm { title: string; message?: string; confirm: string; destructive?: boolean; cancel?: string; resolve: (ok: boolean) => void }
 export interface Toast { id: number; text: string; icon?: string }

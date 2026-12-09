@@ -120,6 +120,8 @@ const handlers: Record<string, Handler> = {
   'share:receive': async (url: string, id: string, baseName: string) => (await Native.shareReceive({ url, id, baseName })).file,
   'share:scan': async () => (await Native.shareScan()).value ?? null,
   'share:pending': async () => (await Native.sharePending()).url ?? null,
+  'online:pending': async () => (await Native.onlinePending()).url ?? null,
+  'online:oauth': async () => null,
   'share:send': (text: string) => Native.shareText({ text }),
   'clipboard:read': async () => (await Native.clipboardRead()).text ?? '',
   'clipboard:write': (text: string) => Native.clipboardWrite({ text }),
@@ -184,6 +186,7 @@ export async function installBridge(): Promise<void> {
   void Native.addListener('backupProgress', (e) => send('backup:progress', e.fraction));
   void Native.addListener('shareSent', (e) => send('share:sent', e.count));
   void Native.addListener('shareLink', (e) => send('share:link', e.url));
+  void Native.addListener('authCallback', (e) => send('online:auth', e.url));
   void Native.addListener('shareProgress', (e) => send('share:progress', e.id, e.fraction));
   (window as any).echo = androidBridge;
   window.addEventListener('error', (e) => log('error', e.message, e.filename, e.lineno));

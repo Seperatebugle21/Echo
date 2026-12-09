@@ -188,6 +188,35 @@ function updateThumbar(): void {
 
 // MARK: IPC
 
+function onlineOAuth(url: string, callback: string): Promise<string | null> {
+  if (!/^https:\/\//.test(url)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    const auth = new BrowserWindow({
+      width: 480, height: 720, parent: win ?? undefined, modal: false, autoHideMenuBar: true, title: 'Echo Online',
+      webPreferences: { partition: 'persist:echo-online-auth', sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    const finish = (value: string | null) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+      if (!auth.isDestroyed()) auth.close();
+    };
+    const check = (event: { preventDefault(): void }, target: string) => {
+      if (target.startsWith(callback)) { event.preventDefault(); finish(target); }
+    };
+    auth.webContents.on('will-redirect', (event, target) => check(event, target));
+    auth.webContents.on('will-navigate', (event, target) => check(event, target));
+    auth.webContents.setWindowOpenHandler(({ url: target }) => {
+      if (target.startsWith(callback)) finish(target);
+      else if (/^https:\/\//.test(target)) auth.loadURL(target);
+      return { action: 'deny' };
+    });
+    auth.on('closed', () => finish(null));
+    auth.loadURL(url).catch(() => undefined);
+  });
+}
+
 function handle(channel: string, fn: (...args: any[]) => unknown): void {
   ipcMain.handle(channel, async (_event, ...args) => {
     try { return { ok: true, value: await fn(...args) }; }
@@ -362,6 +391,9 @@ function registerIPC(): void {
   handle('share:stop', () => undefined);
   handle('share:get', () => null);
   handle('share:pending', () => null);
+  // Echo Online: Google/Apple sign-in in a small window that catches the echo://auth-callback redirect.
+  handle('online:oauth', (url: string, callback: string) => onlineOAuth(url, callback));
+  handle('online:pending', () => null);
   handle('link:status', () => link.status());
   handle('link:set-enabled', async (on: boolean) => { link.setEnabled(on); return link.status(); });
   handle('link:renew', async () => { link.renewCode(); return link.status(); });

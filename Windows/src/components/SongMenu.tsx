@@ -6,6 +6,14 @@ import { albumKey, fold, songArtists, useLibrary } from '../store/library';
 import { confirm, toast, useUI } from '../store/ui';
 import { api, isAndroid } from '../lib/bridge';
 import { t } from '../i18n';
+import { useOnline } from '../store/online';
+import type { ShareSubject } from '../lib/share';
+
+/** "Send to friends" (Echo Online), when signed in. */
+export function onlineItems(subject: ShareSubject): MenuItem[] {
+  if (!useOnline.getState().session) return [];
+  return [{ label: t('online_send_to_friends'), icon: 'paperplane', action: () => useUI.getState().openSheet({ kind: 'onlineSend', subject }) }];
+}
 
 interface Options { context?: Song[]; playlistId?: string; playlistIndex?: number; minimize?: boolean; queueIndex?: number }
 
@@ -33,6 +41,7 @@ export function songMenuItems(song: Song, options: Options = {}): MenuItem[] {
     items.push(
       { label: t('action_edit_info'), icon: 'pencil', action: () => ui.openSheet({ kind: 'editSong', song }) },
       { label: t('share_title'), icon: 'square.and.arrow.up', action: () => ui.openSheet({ kind: 'share', subject: { kind: 'song', song } }) },
+      ...onlineItems({ kind: 'song', song }),
     );
     if (!isAndroid) items.push({ label: t('win_show_in_explorer'), icon: 'folder', action: () => void api.library.reveal(song.file) });
   }
