@@ -184,7 +184,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   libraryArtistPictures: json['libraryArtistPictures'] as bool? ?? false,
   librarySongTap:
       json['librarySongTap'] as String? ?? AppSettings.librarySongTapDetails,
-  askQualityBeforeDownload: json['askQualityBeforeDownload'] as bool? ?? true,
+  askQualityBeforeDownload: json['askQualityBeforeDownload'] as bool? ?? false,
   enableLogging: json['enableLogging'] as bool? ?? false,
   useExtensionProviders: json['useExtensionProviders'] as bool? ?? true,
   downloadFallbackExtensionIds:

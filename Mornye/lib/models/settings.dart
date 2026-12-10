@@ -794,7 +794,7 @@ class AppSettings {
     this.swipeToQueue = true,
     this.libraryArtistPictures = false,
     this.librarySongTap = AppSettings.librarySongTapDetails,
-    this.askQualityBeforeDownload = true,
+    this.askQualityBeforeDownload = false,
     this.enableLogging = false,
     this.useExtensionProviders = true,
     this.downloadFallbackExtensionIds,

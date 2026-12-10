@@ -19,6 +19,9 @@ struct MornyeOptionsView: View {
     @State private var catalogQuery = ""
     @State private var confirmRemoval: MornyeRepository?
 
+    /// The repository offered for adding with one tap.
+    static let suggestedRepository = "https://raw.githubusercontent.com/zarzet/SpotiFLAC-Extension/main/registry.json"
+
     var body: some View {
 
         let overview = downloader.overview
@@ -158,6 +161,40 @@ struct MornyeOptionsView: View {
                     }
                     Button("fetchqueueview_remove", systemImage: "trash", role: .destructive) {
                         confirmRemoval = repository
+                    }
+                }
+            }
+
+            if !overview.repositories.contains(where: { Self.sameURL($0.url, Self.suggestedRepository) }) {
+                HStack(spacing: 12) {
+                    Image(systemName: "shippingbox")
+                        .foregroundStyle(.teal)
+                        .frame(width: 32, height: 32)
+                        .background(Color.teal.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "SpotiFLAC Extension")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Text("mornye_suggested_repository")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if busy.contains(Self.suggestedRepository) {
+                        ProgressView()
+                    } else {
+                        Button("mornye_add") {
+                            Task { await run(Self.suggestedRepository) { await addRepository(Self.suggestedRepository) } }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                    }
+                }
+                .contextMenu {
+                    Button("mornye_copy_link", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = Self.suggestedRepository
                     }
                 }
             }
@@ -312,8 +349,8 @@ struct MornyeOptionsView: View {
 
     // MARK: Actions
 
-    private func addRepository() async {
-        let url = newRepository.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func addRepository(_ link: String? = nil) async {
+        let url = (link ?? newRepository).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty, !addingRepository else { return }
         addingRepository = true
         defer { addingRepository = false }
@@ -322,11 +359,20 @@ struct MornyeOptionsView: View {
                 error = problem
             } else {
                 error = nil
-                newRepository = ""
+                if link == nil { newRepository = "" }
             }
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    private static func sameURL(_ a: String, _ b: String) -> Bool {
+        func key(_ s: String) -> String {
+            s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                .replacingOccurrences(of: "http://", with: "https://")
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
+        return key(a) == key(b)
     }
 
     private func updateAll(_ overview: MornyeOverview) async {

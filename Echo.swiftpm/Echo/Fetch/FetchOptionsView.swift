@@ -29,6 +29,7 @@ struct FetchOptionsView: View {
         List {
             searchSection
             downloaderSection
+            if MornyePresenter.isIncluded { defaultDownloadSection }
             downloadsSection
             YTDLPUpdateSection(manager: ytdlp)
             spotifySection
@@ -134,6 +135,76 @@ struct FetchOptionsView: View {
         case .ytdlp:
             return EchoLocalization.string("fetchview_method_ytdlp_description")
         }
+    }
+
+    // MARK: Default download
+
+    /// Always download with the chosen source and format, without asking which
+    /// source to use for every download (asking is off unless you turn it on).
+    private var defaultDownloadSection: some View {
+        let overview = downloader.overview
+        let services = overview?.downloadServices ?? []
+        let alwaysDefault = !(overview?.asksQuality ?? false)
+        let service = services.first { $0.id == overview?.downloadService } ?? services.first
+        return Section {
+            Toggle(isOn: Binding(
+                get: { alwaysDefault },
+                set: { on in
+                    Task {
+                        try? await downloader.setAskQuality(!on)
+                        if on, let service { useAsDownloader(service.id) }
+                    }
+                }
+            )) {
+                FetchOptionLabel("fetch_always_default", detail: "fetch_always_default_detail",
+                                 systemImage: "checkmark.seal.fill", tint: .green)
+            }
+            .disabled(overview == nil)
+
+            if alwaysDefault, overview != nil {
+                if services.isEmpty {
+                    LabeledContent {
+                        Text("mornye_none").foregroundStyle(.secondary)
+                    } label: {
+                        FetchOptionLabel("fetch_default_download_source", systemImage: "shippingbox.fill", tint: .indigo)
+                    }
+                } else {
+                    Picker(selection: Binding(
+                        get: { service?.id ?? "" },
+                        // Also makes this source Fetch's downloader, which tells Mornye.
+                        set: { id in useAsDownloader(id) }
+                    )) {
+                        ForEach(services) { Text(verbatim: $0.name).tag($0.id) }
+                    } label: {
+                        FetchOptionLabel("fetch_default_download_source", systemImage: "shippingbox.fill", tint: .indigo)
+                    }
+                    .pickerStyle(.menu)
+
+                    if let qualities = service?.qualities, !qualities.isEmpty {
+                        Picker(selection: Binding(
+                            get: { qualities.contains { $0.id == overview?.defaultQuality } ? overview?.defaultQuality ?? "" : qualities[0].id },
+                            set: { id in Task { try? await downloader.setDefaultQuality(id) } }
+                        )) {
+                            ForEach(qualities) { Text(verbatim: $0.title).tag($0.id) }
+                        } label: {
+                            FetchOptionLabel("fetch_default_download_format", systemImage: "slider.horizontal.3", tint: .orange)
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+            }
+        } header: {
+            Text("fetch_default_download")
+        } footer: {
+            Text(LocalizedStringKey(alwaysDefault ? "fetch_default_download_footer" : "fetch_default_download_ask_footer"))
+        }
+        .animation(.snappy(duration: 0.25), value: alwaysDefault)
+    }
+
+    /// Fetch downloads through this Mornye source from now on.
+    private func useAsDownloader(_ id: String) {
+        FetchDownloader.current = .mornye(id)
+        mornyeService = UserDefaults.standard.string(forKey: FetchDownloader.mornyeKey) ?? ""
     }
 
     // MARK: Downloads
@@ -244,15 +315,6 @@ struct FetchOptionsView: View {
 
     private var mornyeSection: some View {
         Section {
-            Toggle(isOn: Binding(
-                get: { downloader.overview?.asksQuality ?? true },
-                set: { enabled in Task { try? await downloader.setAskQuality(enabled) } }
-            )) {
-                FetchOptionLabel("mornye_ask_each_time", detail: "mornye_ask_each_time_detail",
-                                 systemImage: "questionmark.bubble", tint: .pink)
-            }
-            .disabled(downloader.overview == nil)
-
             NavigationLink {
                 MornyeOptionsView()
             } label: {

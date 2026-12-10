@@ -219,6 +219,11 @@ class EchoDownloaderBridge {
               .read(settingsProvider.notifier)
               .setDefaultService(_string(args, 'id'));
           return true;
+        case 'setDefaultQuality':
+          _container
+              .read(settingsProvider.notifier)
+              .setAudioQuality(_string(args, 'quality'));
+          return true;
         case 'extensionSettings':
           return await _extensionSettings(_string(args, 'id'));
         case 'saveExtensionSettings':
