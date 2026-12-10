@@ -40,7 +40,7 @@ struct HomeSectionLink<Destination: View>: View {
             HStack {
                 HomeSectionTitle(title: title)
                 Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Text("fetch_view_all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
             }.frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(HomePressStyle()).padding(.horizontal, 20)
     }

@@ -3,11 +3,11 @@ import Observation
 
 /// A station on Home: a mix made from the library for today. Stations change
 /// every day; one added to the library becomes a playlist that stays as it is.
-struct EchoStation: Identifiable, Hashable, Sendable {
-    enum Kind: String, Sendable {
+struct EchoStation: Identifiable, Hashable, Sendable, Codable {
+    enum Kind: String, Sendable, Codable {
         case artistMix, artistRadio, heavyRotation, genre, favorites, discovery, decade, throwback, chill, energy
     }
-    enum CoverStyle: Hashable, Sendable {
+    enum CoverStyle: Hashable, Sendable, Codable {
         /// Four covers of songs in the station.
         case grid
         /// A colored card with the station's name.
@@ -34,7 +34,27 @@ final class EchoStations {
     @ObservationIgnored private var preparedFor: (day: Int, count: Int)?
     @ObservationIgnored private var generation = 0
 
-    private init() {}
+    /// Today's stations from an earlier launch, so Home shows them at once.
+    private struct Saved: Codable, Sendable {
+        var day: Int
+        var count: Int
+        var stations: [EchoStation]
+    }
+
+    private static var file: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("EchoStations.json")
+    }
+
+    private init() {
+        if let data = try? Data(contentsOf: Self.file),
+           let saved = try? JSONDecoder().decode(Saved.self, from: data),
+           saved.day == Self.day(), !saved.stations.isEmpty {
+            stations = saved.stations
+            preparedFor = (saved.day, saved.count)
+        }
+    }
 
     static func day(_ date: Date = Date()) -> Int {
         Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970 / 86400)
@@ -43,6 +63,8 @@ final class EchoStations {
     /// Builds today's stations once per day, or again when the library changed a lot.
     func prepare(songs: [Song]) async {
         let day = Self.day()
+        // Home asks before its songs are known; keep what is there until they are.
+        guard !songs.isEmpty else { return }
         if let preparedFor, preparedFor.day == day, abs(preparedFor.count - songs.count) < 10, !stations.isEmpty { return }
         generation += 1
         let token = generation
@@ -54,6 +76,11 @@ final class EchoStations {
         guard token == generation else { return }
         stations = built
         preparedFor = (day, songs.count)
+        let saved = Saved(day: day, count: songs.count, stations: built)
+        let file = Self.file
+        Task.detached(priority: .background) {
+            if let data = try? JSONEncoder().encode(saved) { try? data.write(to: file, options: .atomic) }
+        }
     }
 
     func songs(in station: EchoStation) -> [Song] {

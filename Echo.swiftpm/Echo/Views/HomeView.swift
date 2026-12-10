@@ -5,6 +5,7 @@ struct HomeView: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeConfiguration.storageKey) private var storedLayout = ""
+    @AppStorage(HomeFilter.storageKey) private var filterRaw = HomeFilter.all.rawValue
     @State private var picks: [Song] = []
     @State private var recent: [Song] = []
     @State private var added: [Song] = []
@@ -30,12 +31,16 @@ struct HomeView: View {
             GeometryReader { geometry in
                 let layout = HomeCardLayout(width: geometry.size.width)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
-                        header.echoReveal(0)
-                        ForEach(Array(HomeConfiguration.decode(storedLayout).sections.enumerated()), id: \.element.id) { index, section in
+                    VStack(alignment: .leading, spacing: 30) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            header
+                            HomeFilterBar(selection: filter)
+                        }.echoReveal(0)
+                        ForEach(Array(visibleSections.enumerated()), id: \.element.id) { index, section in
                             homeSection(section, layout: layout)
                                 .echoReveal(index + 1)
                                 .echoScrollSection()
+                                .transition(.opacity.combined(with: .offset(y: 16)))
                         }
                     }
                     // The compact bar below adds 44 points on top; this keeps the header where it was.
@@ -91,6 +96,15 @@ struct HomeView: View {
         }
     }
 
+    private var filter: Binding<HomeFilter> {
+        Binding(get: { HomeFilter(rawValue: filterRaw) ?? .all }, set: { filterRaw = $0.rawValue })
+    }
+
+    private var visibleSections: [HomeSection] {
+        let current = HomeFilter(rawValue: filterRaw) ?? .all
+        return HomeConfiguration.decode(storedLayout).sections.filter { current.includes($0) }
+    }
+
     @ViewBuilder
     private func homeSection(_ section: HomeSection, layout: HomeCardLayout) -> some View {
         switch section {
@@ -118,11 +132,16 @@ struct HomeView: View {
             if !artistIDs.isEmpty { artistSection(width: layout.song) }
         case .recentlyAdded:
             if !added.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
+                let newest = Array(added.prefix(4))
+                VStack(alignment: .leading, spacing: 6) {
                     HomeSectionLink(title: "homeview_recent_added") { RecentAddedView() }
-                    songRail(Array(added.prefix(12)), width: layout.song)
+                    HomeSongList(songs: newest, detail: { song in
+                        song.dateAdded.formatted(Date.RelativeFormatStyle(presentation: .named, unitsStyle: .abbreviated, locale: EchoLanguage.current.locale))
+                    }, play: { play($0, Array(added.prefix(50))) }, options: showOptions)
                 }
             }
+        case .topWeek:
+            HomeTopWeekSection(play: play, options: showOptions)
         case .discovery:
             HomeDiscoverySection(recommendations: podcastRecommendations.shows, playSong: play, width: layout.discovery)
         case .albums: HomeLocalAlbumSection(coverWidth: layout.song, zoom: zoom)
@@ -160,14 +179,21 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             // The title grows from the left edge and the buttons from the right edge,
             // so pulling Home down never pushes anything off screen.
             HomeHeaderMotion(scroll: scroll, anchor: .leading) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("homeview_title").font(.largeTitle.weight(.heavy))
-                    Text("home_tagline").font(.system(size: 9, weight: .medium)).tracking(3)
-                        .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                TimelineView(.everyMinute) { context in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: HomeGreeting.dateLine(for: context.date))
+                            .font(.caption.weight(.semibold)).tracking(1.6)
+                            .foregroundStyle(.secondary).lineLimit(1)
+                        Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
+                            .font(.largeTitle.weight(.heavy))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .contentTransition(.opacity)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
             }
             Spacer(minLength: 4)
@@ -176,19 +202,20 @@ struct HomeView: View {
                     headerButton("person.2", label: "online_title") { showOnline = true }
                         .overlay(alignment: .topTrailing) {
                             if EchoOnline.shared.badgeCount > 0 {
-                                Circle().fill(.red).frame(width: 10, height: 10).offset(x: -4, y: 4).allowsHitTesting(false)
+                                Circle().fill(.red).frame(width: 10, height: 10).offset(x: -3, y: 3).allowsHitTesting(false)
                             }
                         }
                     headerButton("magnifyingglass", label: "tab_search") { showSearch = true }
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
             }
+            .padding(.top, 4)
         }.padding(.horizontal, 20)
     }
 
     private func headerButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.title3.weight(.medium)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 40, height: 40)
                 .background(.thinMaterial, in: .circle)
                 .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
                 .contentShape(.circle)
@@ -197,38 +224,38 @@ struct HomeView: View {
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeSectionTitle(title: "home_quick_access").padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    NavigationLink { FavoritesView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-fav", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "libraryview_favorites", symbol: "heart.fill", count: favorites.count,
-                                            playlists: false, song: favorites.first, width: layout.access, accent: true)
-                            .echoZoomSource("home-fav", in: zoom)
-                    }
-                    NavigationLink { RecentPlayedView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-recent", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "home_recent", symbol: "clock", count: recent.count,
-                                            playlists: false, song: recent.first, width: layout.access)
-                            .echoZoomSource("home-recent", in: zoom)
-                    }
-                    NavigationLink { SongsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-songs", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "tab_songs", symbol: "music.note", count: localSongs.count,
-                                            playlists: false, song: added.first, width: layout.access)
-                            .echoZoomSource("home-songs", in: zoom)
-                    }
-                    NavigationLink { PlaylistsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-playlists", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "libraryview_playlists", symbol: "music.note.list", count: library.playlists.count,
-                                            playlists: true, song: playlistArtworkSong, width: layout.access)
-                            .echoZoomSource("home-playlists", in: zoom)
-                    }
-                }.buttonStyle(HomePressStyle())
-                    .scrollTargetLayout()
-                    .padding(.vertical, 8)
-            }.scrollIndicators(.hidden)
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-                .scrollClipDisabled()
-                .scrollTargetBehavior(.viewAligned)
+        let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+        let playlists = library.playlists.filter { !$0.songIDs.isEmpty }.prefix(2)
+        return LazyVGrid(columns: columns, spacing: 8) {
+            NavigationLink { FavoritesView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-fav", in: zoom) } label: {
+                HomeShortcutTile(title: Text("libraryview_favorites"), symbol: "heart.fill", song: nil, accent: true)
+                    .echoZoomSource("home-fav", in: zoom)
+            }
+            NavigationLink { RecentPlayedView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-recent", in: zoom) } label: {
+                HomeShortcutTile(title: Text("home_recent"), symbol: "clock", song: recent.first)
+                    .echoZoomSource("home-recent", in: zoom)
+            }
+            NavigationLink { SongsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-songs", in: zoom) } label: {
+                HomeShortcutTile(title: Text("tab_songs"), symbol: "music.note", song: added.first)
+                    .echoZoomSource("home-songs", in: zoom)
+            }
+            NavigationLink { PlaylistsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-playlists", in: zoom) } label: {
+                HomeShortcutTile(title: Text("libraryview_playlists"), symbol: "music.note.list", song: playlistArtworkSong)
+                    .echoZoomSource("home-playlists", in: zoom)
+            }
+            ForEach(Array(playlists)) { playlist in
+                NavigationLink {
+                    PlaylistDetailView(playlist: playlist).toolbarVisibility(.visible, for: .navigationBar)
+                        .echoZoomDestination("home-playlist-\(playlist.id)", in: zoom)
+                } label: {
+                    HomeShortcutTile(title: Text(verbatim: playlist.displayName()), symbol: "music.note.list",
+                                     song: library.songs(in: playlist).first)
+                        .echoZoomSource("home-playlist-\(playlist.id)", in: zoom)
+                }
+            }
         }
+        .buttonStyle(HomePressStyle())
+        .padding(.horizontal, 20)
     }
 
     private var playlistArtworkSong: Song? {
@@ -237,10 +264,12 @@ struct HomeView: View {
     }
 
     private func songRail(_ songs: [Song], width: CGFloat) -> some View {
-        HomeSongRail(songs: songs, width: width, play: { play($0, songs) }, options: {
-            optionsFeedback += 1
-            selectedSong = $0
-        })
+        HomeSongRail(songs: songs, width: width, play: { play($0, songs) }, options: showOptions)
+    }
+
+    private func showOptions(_ song: Song) {
+        optionsFeedback += 1
+        selectedSong = song
     }
 
     private func artistSection(width: CGFloat) -> some View {

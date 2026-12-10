@@ -6,7 +6,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
     case discovery, albums, favorites, podcasts, onlineAlbums
     case hiddenGems, revisitAlbums, listeningWeek, vibe, surprise, flow, timeMachine, upNext
     case playlists, favoriteAlbums
-    case recommended, rediscover, stations
+    case recommended, rediscover, stations, topWeek
 
     var id: String { rawValue }
     var detailKey: String { "home_section_detail_" + rawValue }
@@ -37,6 +37,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .recommended: "home_recommended"
         case .rediscover: "home_rediscover"
         case .stations: "home_stations"
+        case .topWeek: "home_top_week"
         }
     }
 
@@ -64,6 +65,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .recommended: "wand.and.stars"
         case .rediscover: "arrow.counterclockwise"
         case .stations: "antenna.radiowaves.left.and.right"
+        case .topWeek: "chart.line.uptrend.xyaxis"
         }
     }
 }
@@ -72,7 +74,7 @@ struct HomeConfiguration: Equatable {
     static let storageKey = "homeConfiguration.v1"
     static let minimumSections = 2
     static let defaults = Self(sections: [
-        .nowPlaying, .quickAccess, .quickPicks, .recommended, .stations, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
+        .nowPlaying, .quickAccess, .topWeek, .quickPicks, .recommended, .stations, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
         .discovery, .albums, .favorites, .podcasts, .onlineAlbums, .hiddenGems, .rediscover, .revisitAlbums,
         .listeningWeek, .vibe, .surprise, .flow, .timeMachine, .upNext
     ])
@@ -90,7 +92,7 @@ struct HomeConfiguration: Equatable {
     /// Sections added in an update show up once in a Home that was already
     /// arranged, next to the section they belong with. Removing them later sticks.
     static let introduced: [(section: HomeSection, after: HomeSection)] = [
-        (.recommended, .quickPicks), (.stations, .recommended), (.rediscover, .hiddenGems)
+        (.recommended, .quickPicks), (.stations, .recommended), (.rediscover, .hiddenGems), (.topWeek, .quickAccess)
     ]
     static let introducedKey = "homeConfiguration.introduced"
 
@@ -129,5 +131,30 @@ struct HomeConfiguration: Equatable {
     mutating func reorder(_ sections: [HomeSection]) {
         guard sections.count == self.sections.count, Set(sections) == Set(self.sections) else { return }
         self.sections = sections
+    }
+}
+
+/// The chips at the top of Home: everything, or only one kind of section.
+enum HomeFilter: String, CaseIterable, Identifiable {
+    case all, mixes, music, podcasts
+
+    static let storageKey = "home.filter"
+    var id: String { rawValue }
+    var titleKey: String { "home_filter_" + rawValue }
+
+    func includes(_ section: HomeSection) -> Bool {
+        switch section {
+        // What plays and the shortcuts are always there.
+        case .nowPlaying, .quickAccess: return true
+        default: break
+        }
+        switch self {
+        case .all: return true
+        case .podcasts: return section == .podcasts
+        case .mixes:
+            return [.forYou, .recommended, .stations, .rediscover, .vibe, .surprise, .flow, .hiddenGems, .quickPicks].contains(section)
+        case .music:
+            return section != .podcasts
+        }
     }
 }
