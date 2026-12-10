@@ -43,12 +43,14 @@
 .mini-progress { position: absolute; left: 22px; right: 22px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--accent); transform-origin: left; opacity: 0.7; z-index: 4 !important; transition: transform 0.25s linear; }
 
 /* MARK: Now Playing */
-.np { position: fixed; inset: 0; z-index: 50; color: #fff; overflow: hidden; transition: clip-path 0.55s var(--smooth); will-change: clip-path; }
-.np.closing { transition: clip-path 0.45s var(--smooth); }
-.np.open { transition: none; }
-.np-content { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: calc(var(--safe-top) - 10px); transition: transform 0.55s var(--smooth), opacity 0.4s ease; }
-.np:not(.expanded) .np-content { transform: translateY(36px) scale(0.96); opacity: 0; }
-.np.closing .np-content { transition-duration: 0.35s, 0.25s; }
+/* The surface is moved and scaled by motion.ts; .np-inner is scaled back. */
+.np { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 50; color: #fff; overflow: hidden; transform-origin: 0 0; contain: layout style; }
+.np-inner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+.np-bg { position: absolute; inset: 0; }
+.np-content { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: calc(var(--safe-top) - 10px); transform-origin: 50% 0; touch-action: none; }
+.np-panel, .np-side { touch-action: pan-y; }
+.np[data-fly="1"] .np-cover { visibility: hidden; }
+.np.asleep .drift { animation-play-state: paused; }
 .backdrop { position: absolute; inset: 0; background: #141414; overflow: hidden; }
 .backdrop-set { position: absolute; inset: 0; }
 .backdrop .drift { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 140vmax; object-fit: cover; filter: blur(70px) saturate(1.5); transform: translate(-50%, -50%); opacity: 0.9; }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Song } from '../../../shared/types';
 import { usePlayer, usePlaybackTime } from '../../store/player';
 import { fold, songArtists, useLibrary } from '../../store/library';
@@ -13,9 +13,13 @@ import { Slider, openMenu } from '../../components/controls';
 import { songMenuItems } from '../../components/SongMenu';
 import { LyricsPanel, ensureLyrics } from './LyricsPanel';
 import { QueuePanel } from './QueuePanel';
+import { PlayerMotion, dragVelocity, playerMotion } from './motion';
 
-// Now Playing. Opens out of the mini player: the glass surface grows to fill the
-// window while the cover flies from the capsule to its place, like on iOS.
+const hiddenStyle = { visibility: 'hidden' } as const;
+
+// Now Playing. Opens out of the mini player: the surface grows to fill the window
+// while the cover flies from the capsule to its place, like on iOS (see motion.ts).
+// It stays mounted while there is a song, so opening only has to move layers.
 
 function coverSrc(song: Song | null, large = true): string | undefined {
   if (!song) return undefined;
@@ -186,66 +190,40 @@ export function NowPlaying() {
   const favorites = useLibrary((l) => l.favorites);
   const base = queue[index] ?? null;
   const song = useLibrary((l) => (base ? l.byId.get(base.id) : undefined)) ?? base;
-  const [phase, setPhase] = useState<'closed' | 'opening' | 'open' | 'closing'>('closed');
-  const [origin, setOrigin] = useState<DOMRect | null>(null);
-  const [coverOrigin, setCoverOrigin] = useState<DOMRect | null>(null);
+  const [shown, setShown] = useState(false);
   const [wide, setWide] = useState(window.innerWidth >= 980);
   const idle = false;
-  const surface = useRef<HTMLDivElement>(null);
-  const bigCover = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const bgRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const flyer = useRef<HTMLImageElement>(null);
   const [swipe, setSwipe] = useState(0);
-  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; axis?: 'x' | 'y'; cover: boolean; samples: { y: number; t: number }[] } | null>(null);
+  const dragged = useRef(false);
   const podcast = !!song?.podcastEpisodeID;
+  const src = coverSrc(song);
+  const sideBySide = wide && !!panel;
+  const compactHeader = !!panel && !sideBySide;
+  const live = useRef({ reduceMotion, fly: false, coverScale: 1 });
+  live.current = { reduceMotion, fly: !!src && !compactHeader && !fullCover, coverScale: playing || preparing ? 1 : 0.86 };
+  const shownRef = useRef(false);
+  const motion = useMemo(() => new PlayerMotion(
+    () => ({ root: rootRef.current, inner: innerRef.current, bg: bgRef.current, content: contentRef.current, flyer: flyer.current }),
+    () => live.current,
+    (on) => { if (shownRef.current !== on) { shownRef.current = on; setShown(on); } },
+  ), []);
+  useEffect(() => { playerMotion.current = motion; return () => { if (playerMotion.current === motion) playerMotion.current = null; }; }, [motion]);
 
   useEffect(() => { const r = () => setWide(window.innerWidth >= 980); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r); }, []);
 
   // Open and close with the expansion from the mini player.
-  useEffect(() => {
-    if (visible && (phase === 'closed' || phase === 'closing')) {
-      const mini = document.querySelector('[data-mini-player]') as HTMLElement | null;
-      setOrigin(mini?.getBoundingClientRect() ?? null);
-      setCoverOrigin((mini?.querySelector('.mini-page:not([style]) .mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
-      setPhase('opening');
-      const id = window.setTimeout(() => setPhase('open'), reduceMotion ? 10 : 560);
-      return () => window.clearTimeout(id);
-    }
-    if (!visible && (phase === 'open' || phase === 'opening')) {
-      const mini = document.querySelector('[data-mini-player]') as HTMLElement | null;
-      if (mini) setOrigin(mini.getBoundingClientRect());
-      setCoverOrigin((mini?.querySelector('.mini-page:not([style]) .mini-cover') as HTMLElement | null)?.getBoundingClientRect() ?? null);
-      setPhase('closing');
-      const id = window.setTimeout(() => setPhase('closed'), reduceMotion ? 10 : 460);
-      return () => window.clearTimeout(id);
-    }
-  }, [visible]);
-
-  const [expanded, setExpanded] = useState(false);
   useLayoutEffect(() => {
-    if (phase === 'opening') { setExpanded(false); requestAnimationFrame(() => requestAnimationFrame(() => setExpanded(true))); }
-    if (phase === 'closing') setExpanded(false);
-    if (phase === 'open') setExpanded(true);
-  }, [phase]);
-
-  // The flying cover.
-  useLayoutEffect(() => {
-    const img = flyer.current, target = bigCover.current;
-    if (!img || !target || !coverOrigin || (phase !== 'opening' && phase !== 'closing')) return;
-    const to = target.getBoundingClientRect();
-    if (!to.width) return;
-    const from = coverOrigin;
-    const toTransform = `translate(${to.left}px, ${to.top}px) scale(${to.width / 100})`;
-    const fromTransform = `translate(${from.left}px, ${from.top}px) scale(${from.width / 100})`;
-    img.style.transition = 'none';
-    img.style.transform = phase === 'opening' ? fromTransform : toTransform;
-    img.style.borderRadius = phase === 'opening' ? '18px' : `${(22 / to.width) * 100}px`;
-    img.getBoundingClientRect();
-    img.style.transition = `transform ${phase === 'opening' ? 0.54 : 0.44}s var(--smooth), border-radius 0.5s var(--smooth)`;
-    requestAnimationFrame(() => {
-      img.style.transform = phase === 'opening' ? toTransform : fromTransform;
-      img.style.borderRadius = phase === 'opening' ? `${(22 / to.width) * 100}px` : '18px';
-    });
-  }, [phase, coverOrigin]);
+    if (!song) return;
+    if (visible && motion.target !== 1) motion.animateTo(1);
+    else if (!visible && motion.target !== 0) motion.animateTo(0);
+  }, [visible, !!song]);
+  useEffect(() => { if (!song) { motion.reset(); shownRef.current = false; setShown(false); } }, [!!song]);
 
   // On Windows the controls stay visible while the lyrics are open (no idle hiding).
   useEffect(() => { if (song && panel === 'lyrics') void ensureLyrics(song); }, [song?.id, panel]);
@@ -253,19 +231,12 @@ export function NowPlaying() {
   // The Windows caption buttons stay white over the dark player in every theme.
   useEffect(() => { void api.app.titleBar(visible || document.documentElement.dataset.scheme === 'dark' ? '#ffffff' : '#000000'); }, [visible]);
 
-  if (phase === 'closed' || !song) return null;
+  if (!song) return null;
+
 
   const close = () => useUI.getState().closeNowPlaying();
   const p = usePlayer.getState();
   const favorite = favorites.includes(song.id);
-  const src = coverSrc(song);
-  const sideBySide = wide && !!panel;
-  const compactHeader = !!panel && !sideBySide;
-  const W = window.innerWidth, H = window.innerHeight;
-  const clip = !expanded && origin
-    ? `inset(${origin.top}px ${W - origin.right}px ${H - origin.bottom}px ${origin.left}px round 26px)`
-    : 'inset(0px 0px 0px 0px round 0px)';
-  const flying = (phase === 'opening' || phase === 'closing') && !!coverOrigin && !!src && !compactHeader && !fullCover;
   const scale = playing || preparing ? 1 : 0.86;
   const next = queue[index + 1], prev = queue[index - 1];
   const togglePanel = (target: 'lyrics' | 'queue') => useUI.getState().setPanel(panel === target ? null : target);
@@ -276,14 +247,57 @@ export function NowPlaying() {
     else { close(); useUI.getState().push({ name: 'artist', id: fold(names[0] ?? song.artist) }); }
   };
 
+  // Drag down to close (following the finger), sideways over the cover to skip.
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragged.current = false;
+    if (e.button !== 0 || !visible) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button:not(.np-handle), input, textarea, [role="slider"], .np-panel, .np-side, .np-error')) return;
+    drag.current = { x: e.clientX, y: e.clientY, cover: !!target.closest('.np-cover-area'), samples: [{ y: e.clientY, t: e.timeStamp }] };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = drag.current;
+    if (!s) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.axis) {
+      if (Math.hypot(dx, dy) < 8) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if ((s.axis === 'y' && dy < 0) || (s.axis === 'x' && !s.cover) || (s.axis === 'y' && !motion.beginClose())) { drag.current = null; return; }
+      dragged.current = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    }
+    if (s.axis === 'x') setSwipe((dx < 0 ? !!next : !!prev) ? dx : (24 * dx) / (Math.abs(dx) + 80));
+    else {
+      s.samples.push({ y: e.clientY, t: e.timeStamp });
+      if (s.samples.length > 8) s.samples.shift();
+      motion.move(dy);
+    }
+  };
+  const onPointerUp = (e: React.PointerEvent, cancelled = false) => {
+    const s = drag.current;
+    drag.current = null;
+    if (!s?.axis) return;
+    if (s.axis === 'y') { s.samples.push({ y: e.clientY, t: e.timeStamp }); motion.end(cancelled ? -1000 : dragVelocity(s.samples)); return; }
+    const dx = e.clientX - s.x;
+    setSwipe(0);
+    if (cancelled) return;
+    if (dx < -100 && next) p.next();
+    else if (dx > 100 && prev) p.previous();
+  };
+  const canFly = !!src && !compactHeader && !fullCover;
+
   return (
-    <div className={`np ${phase} ${expanded ? 'expanded' : ''} ${idle ? 'idle' : ''} ${sideBySide ? 'side' : ''} ${fullCover ? 'full-cover' : ''}`}
-      style={{ clipPath: clip, WebkitClipPath: clip }} ref={surface}
+    <>
+    <div className={`np ${shown ? '' : 'asleep'} ${idle ? 'idle' : ''} ${sideBySide ? 'side' : ''} ${fullCover ? 'full-cover' : ''}`}
+      style={hiddenStyle} ref={rootRef} aria-hidden={!visible}
       onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
-      <LivingBackdrop src={coverSrc(song, false)} animated={!reduceMotion} />
-      {fullCover && src && !compactHeader && <div className="np-full-cover" style={{ backgroundImage: `url("${src}")` }} />}
-      <div className="np-content">
-        <button className="np-handle" aria-label={t('action_close')} onClick={close}><span /></button>
+      <div className="np-inner" ref={innerRef}>
+      <div className="np-bg" ref={bgRef}>
+        <LivingBackdrop src={coverSrc(song, false)} animated={!reduceMotion} />
+        {fullCover && src && !compactHeader && <div className="np-full-cover" style={{ backgroundImage: `url("${src}")` }} />}
+      </div>
+      <div className="np-content" ref={contentRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(e) => onPointerUp(e)} onPointerCancel={(e) => onPointerUp(e, true)}>
+        <button className="np-handle" aria-label={t('action_close')} onClick={() => { if (!dragged.current) close(); }}><span /></button>
         <div className="np-columns">
           <div className="np-main">
             {compactHeader ? (
@@ -297,20 +311,9 @@ export function NowPlaying() {
                 <button className="np-icon" aria-label={t('home_song_options')} onClick={(e) => openMenu(e, songMenuItems(song))}><Icon name="ellipsis" size={22} /></button>
               </div>
             ) : (
-              <div className="np-cover-area"
-                onPointerDown={(e) => { if (e.button === 0) { swipeStart.current = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } }}
-                onPointerMove={(e) => { const s = swipeStart.current; if (s) { const dx = e.clientX - s.x; setSwipe((dx < 0 ? !!next : !!prev) ? dx : (24 * dx) / (Math.abs(dx) + 80)); } }}
-                onPointerUp={(e) => {
-                  const s = swipeStart.current; swipeStart.current = null;
-                  if (!s) return;
-                  const dx = e.clientX - s.x, dy = e.clientY - s.y;
-                  setSwipe(0);
-                  if (dy > 90 && Math.abs(dy) > Math.abs(dx)) close();
-                  else if (dx < -100 && next) p.next();
-                  else if (dx > 100 && prev) p.previous();
-                }}>
+              <div className="np-cover-area">
                 {!fullCover && (
-                  <div key={song.id} ref={bigCover} className={`np-cover dir-${direction}`} style={{ transform: `translateX(${swipe}px) scale(${scale})`, visibility: flying ? 'hidden' : 'visible', transition: swipeStart.current ? 'none' : undefined }}>
+                  <div key={song.id} className={`np-cover dir-${direction}`} style={{ transform: `translateX(${swipe}px) scale(${scale})`, transition: drag.current?.axis === 'x' ? 'none' : undefined }}>
                     <Artwork song={song} url={(song as any).remoteArtwork} size="100%" radius={22} large />
                   </div>
                 )}
@@ -375,7 +378,9 @@ export function NowPlaying() {
           )}
         </div>
       </div>
-      {flying && <img ref={flyer} src={src} className="np-flyer" alt="" />}
+      </div>
     </div>
+    {canFly && <img ref={flyer} src={src} className="np-flyer" alt="" style={hiddenStyle} />}
+    </>
   );
 }

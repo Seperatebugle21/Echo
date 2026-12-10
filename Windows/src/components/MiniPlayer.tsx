@@ -10,6 +10,7 @@ import { useLibrary } from '../store/library';
 import { useUI } from '../store/ui';
 import { t } from '../i18n';
 import { showSongMenu } from './SongMenu';
+import { dragVelocity, playerMotion } from '../views/nowplaying/motion';
 
 // Echo's mini player: a Liquid Glass capsule above the tab bar. Swipe the song
 // sideways to skip, drag it up (or click) to open Now Playing, and minimize it to
@@ -39,7 +40,7 @@ export function MiniPlayer() {
   const current = queue[index];
   const [dx, setDx] = useState(0);
   const [settling, setSettling] = useState(false);
-  const start = useRef<{ x: number; y: number; axis?: 'x' | 'y'; t: number } | null>(null);
+  const start = useRef<{ x: number; y: number; axis?: 'x' | 'y'; t: number; opening?: boolean; samples: { y: number; t: number }[] } | null>(null);
   const width = useRef(300);
   if (!current) return null;
   const previous = index > 0 ? queue[index - 1] : null;
@@ -72,7 +73,7 @@ export function MiniPlayer() {
         onContextMenu={(e) => showSongMenu(e, current, { minimize: true })}
         onPointerDown={(e) => {
           if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
-          start.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+          start.current = { x: e.clientX, y: e.clientY, t: performance.now(), samples: [{ y: e.clientY, t: e.timeStamp }] };
           width.current = (e.currentTarget as HTMLElement).querySelector('.mini-track')?.clientWidth ?? 300;
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
@@ -85,13 +86,24 @@ export function MiniPlayer() {
             const has = mx < 0 ? next : previous;
             setDx(has ? mx : (24 * mx) / (Math.abs(mx) + 80));
           }
-          if (s.axis === 'y' && my < -40) { start.current = null; open(); }
+          if (s.axis === 'y') {
+            // Now Playing follows the finger up, as on iOS.
+            if (!s.opening) {
+              if (my >= 0) return;
+              if (playerMotion.current?.beginOpen()) s.opening = true;
+              else { start.current = null; open(); return; }
+            }
+            s.samples.push({ y: e.clientY, t: e.timeStamp });
+            if (s.samples.length > 8) s.samples.shift();
+            playerMotion.current?.move(my);
+          }
         }}
         onPointerUp={(e) => {
           const s = start.current;
           start.current = null;
           if (!s) return;
           if (!s.axis) { open(); return; }
+          if (s.opening) { s.samples.push({ y: e.clientY, t: e.timeStamp }); playerMotion.current?.end(dragVelocity(s.samples)); return; }
           if (s.axis === 'x') {
             const mx = e.clientX - s.x;
             const v = mx / Math.max(1, performance.now() - s.t);
@@ -99,6 +111,12 @@ export function MiniPlayer() {
             if ((dir === 1 && next) || (dir === -1 && previous)) finish(dir);
             else setDx(0);
           }
+        }}
+        onPointerCancel={() => {
+          const s = start.current;
+          start.current = null;
+          if (s?.opening) playerMotion.current?.end(1000);
+          else setDx(0);
         }}>
         <MiniProgress />
         <div className="mini-track">
