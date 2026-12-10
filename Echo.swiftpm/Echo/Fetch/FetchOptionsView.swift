@@ -16,6 +16,9 @@ struct FetchOptionsView: View {
     @State private var sourceStore = SourceRepositoryStore.shared
     @AppStorage(FetchSearchSource.defaultKey) private var defaultSource = ""
     @AppStorage(FetchDownloader.mornyeKey) private var mornyeService = ""
+    @AppStorage(FetchManager.parallelDownloadsKey)
+    private var parallelDownloads: Int = FetchManager.defaultParallelDownloads
+    @State private var ytdlp = YTDLPUpdateManager.shared
 
     @State private var usage: ApifyUsageInfo?
     @State private var usageLoading = false
@@ -26,6 +29,8 @@ struct FetchOptionsView: View {
         List {
             searchSection
             downloaderSection
+            downloadsSection
+            YTDLPUpdateSection(manager: ytdlp)
             spotifySection
             savingSection
             if MornyePresenter.isIncluded { mornyeSection }
@@ -36,6 +41,7 @@ struct FetchOptionsView: View {
         .navigationTitle("fetch_options")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: downloaderKey) { await loadUsage() }
+        .task { await ytdlp.refreshIfNeeded() }
         .task {
             if MornyePresenter.isIncluded, downloader.overview == nil { try? await downloader.loadOverview() }
         }
@@ -127,6 +133,34 @@ struct FetchOptionsView: View {
             return String(format: EchoLocalization.string("fetch_downloader_mornye_footer"), FetchDownloader.mornye(id).name)
         case .ytdlp:
             return EchoLocalization.string("fetchview_method_ytdlp_description")
+        }
+    }
+
+    // MARK: Downloads
+
+    private var downloadsSection: some View {
+        Section {
+            Stepper(value: $parallelDownloads, in: 1...10) {
+                HStack {
+                    FetchOptionLabel("developerview_parallel_downloads", systemImage: "square.stack.3d.down.right", tint: .blue)
+                    Spacer()
+                    Text(parallelDownloads, format: .number)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(parallelDownloads)))
+                }
+            }
+            if parallelDownloads != FetchManager.defaultParallelDownloads {
+                Button("developerview_reset_default") {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        parallelDownloads = FetchManager.defaultParallelDownloads
+                    }
+                }
+            }
+        } header: {
+            Text("fetchview_downloads")
+        } footer: {
+            Text("developerview_parallel_downloads_detail")
         }
     }
 

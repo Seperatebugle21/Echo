@@ -77,14 +77,14 @@ struct MiniPlayer: View {
                 .accessibilityAction { openPlayer() }
                 .accessibilityLabel("\(current.title), \(current.artist)")
                 .accessibilityIdentifier("mini-player-open")
-                .accessibilityHint("Open Now Playing")
-                .accessibilityAction(named: Text("Next song")) { audioPlayer.next() }
-                .accessibilityAction(named: Text("Previous song")) {
+                .accessibilityHint(Text("miniplayer_open_now_playing"))
+                .accessibilityAction(named: Text("widget_a11y_next")) { audioPlayer.next() }
+                .accessibilityAction(named: Text("widget_a11y_previous")) {
                     if let song = audioPlayer.miniPlayerPreviousSong {
                         audioPlayer.playMiniPlayerPrevious(song)
                     }
                 }
-                .accessibilityAction(named: Text("Minimize player")) { onMinimize() }
+                .accessibilityAction(named: Text("miniplayer_minimize")) { onMinimize() }
 
                 AirPlayButton()
                     .frame(width: 30, height: 44)

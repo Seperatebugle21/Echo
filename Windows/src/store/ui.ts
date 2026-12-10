@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { OnlineAlbum, OnlineArtist, PodcastShow, Song, TrackCollection } from '../../shared/types';
 import type { AppTab, HomeSection } from './settings';
+import type { SharePayload, ShareSubject } from '../lib/share';
 
 export type Route =
   | { name: 'songs' } | { name: 'albums' } | { name: 'artists' } | { name: 'playlists' } | { name: 'favorites' } | { name: 'favoriteAlbums' }
@@ -12,7 +13,10 @@ export type Route =
   | { name: 'podcast'; show: PodcastShow }
   | { name: 'fetchQueue' }
   | { name: 'settings'; page: SettingsPage }
-  | { name: 'tab'; tab: AppTab };
+  | { name: 'tab'; tab: AppTab }
+  | { name: 'online' } | { name: 'onlineFriend'; id: string } | { name: 'onlineInbox' } | { name: 'onlineInboxItem'; id: number }
+  | { name: 'onlineRoom' } | { name: 'onlineShared'; id: string } | { name: 'onlineProfile' } | { name: 'onlineAdd' }
+  | { name: 'onlineLeaderboard' } | { name: 'onlineDiscovery' };
 
 export type SettingsPage = 'root' | 'link' | 'linkDevice' | 'linkBrowse' | 'audio' | 'equalizer' | 'customization' | 'appearance' | 'homeLayout' | 'tabBar' | 'lyrics' | 'backup' | 'developer' | 'ai' | 'storage';
 
@@ -30,7 +34,12 @@ export type Sheet =
   | { kind: 'lyricsSource'; song: Song }
   | { kind: 'transcript'; episodeId: string }
   | { kind: 'albumMissing'; albumId: string }
-  | { kind: 'intelligence' };
+  | { kind: 'intelligence' }
+  | { kind: 'share'; subject: ShareSubject }
+  | { kind: 'shareReceive'; payload?: SharePayload }
+  | { kind: 'onlineSend'; subject: ShareSubject }
+  | { kind: 'onlineSharePlaylist'; playlistId: string }
+  | { kind: 'onlinePhone' };
 
 export interface Confirm { title: string; message?: string; confirm: string; destructive?: boolean; cancel?: string; resolve: (ok: boolean) => void }
 export interface Toast { id: number; text: string; icon?: string }

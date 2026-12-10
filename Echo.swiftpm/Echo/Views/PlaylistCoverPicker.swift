@@ -18,10 +18,25 @@ enum PlaylistCovers {
 
 actor CoverThumbnailCache {
     static let shared = CoverThumbnailCache()
-    private var images: [String: UIImage] = [:]
+    /// Covers already decoded, readable while drawing so a page shows them in its first frame.
+    nonisolated static let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 96
+        return cache
+    }()
+
+    nonisolated static func key(data: Data?, builtin: String?, pixels: Int) -> NSString {
+        "\(builtin ?? "custom")|\(data?.count ?? 0)|\(data?.hashValue ?? 0)|\(pixels)" as NSString
+    }
+
+    /// The cover when it was decoded before; nil when it still needs `image`.
+    nonisolated static func cached(data: Data?, builtin: String?, pixels: Int) -> UIImage? {
+        memory.object(forKey: key(data: data, builtin: builtin, pixels: pixels))
+    }
+
     func image(data: Data?, builtin: String?, pixels: Int) -> UIImage? {
-        let key = "\(builtin ?? "custom")|\(data?.hashValue ?? 0)|\(pixels)"
-        if let image = images[key] { return image }
+        let key = Self.key(data: data, builtin: builtin, pixels: pixels)
+        if let image = Self.memory.object(forKey: key) { return image }
         let source: CGImageSource?
         if let builtin, let url = PlaylistCovers.url(builtin) { source = CGImageSourceCreateWithURL(url as CFURL, nil) }
         else if builtin == nil, let data { source = CGImageSourceCreateWithData(data as CFData, nil) }
@@ -31,8 +46,8 @@ actor CoverThumbnailCache {
             kCGImageSourceThumbnailMaxPixelSize: pixels, kCGImageSourceShouldCacheImmediately: true
         ] as CFDictionary) else { return nil }
         let image = UIImage(cgImage: cg)
-        if images.count >= 96 { images.removeAll(keepingCapacity: true) }
-        images[key] = image; return image
+        Self.memory.setObject(image, forKey: key)
+        return image
     }
 }
 
@@ -46,8 +61,11 @@ struct PlaylistCoverArtwork: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.thinMaterial)
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
-            else { Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary) }
+            if let image = image ?? CoverThumbnailCache.cached(data: data, builtin: builtin, pixels: pixels) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
+            }
         }
         .clipped()
         .task(id: Source(data: data, builtin: builtin, pixels: pixels)) {

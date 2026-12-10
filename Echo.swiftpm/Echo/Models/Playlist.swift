@@ -11,6 +11,8 @@ struct Playlist: Identifiable, Codable {
     var builtinCoverID: String? = nil
     var automaticNameKey: String? = nil
     var smartOverrides: [UUID: SmartSongOverride]? = nil
+    /// The Echo Online shared playlist this playlist follows.
+    var onlineID: UUID? = nil
 
     func displayName(language: String? = nil) -> String {
         guard let automaticNameKey else { return name }

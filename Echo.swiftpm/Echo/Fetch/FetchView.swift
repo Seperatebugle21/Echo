@@ -36,6 +36,12 @@ struct FetchView: View {
     @State private var fetchNavigationID = UUID()
     @State private var showDownloadsSheet = false
 
+    /// The short notice that a newer yt-dlp is available, once per launch of Echo.
+    @State private var ytdlp = YTDLPUpdateManager.shared
+    @State private var showYTDLPToast = false
+    @State private var showOptionsFromToast = false
+    @State private var isVisible = false
+
     private var sources: [FetchSearchSource] {
         // Read so the row follows connections and added sources.
         _ = spotify.isConnected
@@ -68,6 +74,15 @@ struct FetchView: View {
                 searchWhileTyping(value)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        EchoShareReceiveView()
+                    } label: {
+                        Label("share_receive_title", systemImage: "qrcode.viewfinder")
+                    }
+                    .tint(.primary)
+                    .accessibilityIdentifier("fetch-take-over")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         FetchOptionsView()
@@ -80,9 +95,15 @@ struct FetchView: View {
             }
             .mornyeDownloadPrompt()
             .echoBackground()
+            .overlay(alignment: .top) {
+                if showYTDLPToast { ytdlpToast.transition(.move(edge: .top).combined(with: .opacity)) }
+            }
+            .navigationDestination(isPresented: $showOptionsFromToast) { FetchOptionsView() }
         }
         .id(fetchNavigationID)
         .onAppear(perform: chooseSource)
+        .onAppear { isVisible = true; announceYTDLPUpdateOnce() }
+        .onDisappear { isVisible = false; showYTDLPToast = false }
         .onChange(of: defaultSourceKey) { source = .preferred }
         .onChange(of: sources) { source = .preferred }
         .onReceive(NotificationCenter.default.publisher(for: .echoOpenFetchDownloads)) { _ in
@@ -132,6 +153,53 @@ struct FetchView: View {
     }
 
 
+    // MARK: - yt-dlp update notice
+
+    private var ytdlpToast: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) { showYTDLPToast = false }
+            showOptionsFromToast = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: showYTDLPToast)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("fetch_ytdlp_update_toast").font(.subheadline.weight(.semibold))
+                    if let latest = ytdlp.latestVersion {
+                        Text("fetch_ytdlp_update_toast_detail \(latest)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Looks for a yt-dlp update the first time Fetch opens after Echo starts,
+    /// and shows the notice for a few seconds while Fetch is still on screen.
+    private func announceYTDLPUpdateOnce() {
+        guard !YTDLPUpdateManager.checkedThisLaunch else { return }
+        YTDLPUpdateManager.checkedThisLaunch = true
+        Task {
+            await ytdlp.refreshIfNeeded()
+            guard ytdlp.installedUpdateAvailable, isVisible else { return }
+            withAnimation(.spring(duration: 0.4, bounce: 0.25)) { showYTDLPToast = true }
+            UIAccessibility.post(notification: .announcement,
+                                 argument: EchoLocalization.string("fetch_ytdlp_update_toast"))
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation(.snappy(duration: 0.3)) { showYTDLPToast = false }
+        }
+    }
+
     // MARK: - Home
 
     private var home: some View {
@@ -159,6 +227,9 @@ struct FetchView: View {
                     FetchExploreFeed(provider: exploreProvider)
                         .echoReveal(4)
                 }
+
+                FetchSuggestionSection()
+                    .echoReveal(5)
 
                 FetchSpotifyShelf()
                     .echoReveal(5)
@@ -318,6 +389,7 @@ struct FetchView: View {
                         FetchItemRow(item: item)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
+                            .modifier(FetchDownloadedSongActions(item: item))
                         if item.id != recentItems.last?.id {
                             Divider().padding(.leading, 84)
                         }

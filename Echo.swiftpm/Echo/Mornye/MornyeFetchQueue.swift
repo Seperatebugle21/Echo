@@ -78,18 +78,59 @@ enum MornyeFetchQueue {
         }
     }
 
+    // MARK: Albums in the library
+
+    /// The library songs these tracks already are.
+    private static func existingSongIDs(_ tracks: [MornyeItem]) -> [UUID] {
+        var seen: Set<UUID> = []
+        return tracks.compactMap {
+            MusicLibraryManager.shared.songMatching(title: $0.title, artist: $0.artist)?.id
+        }.filter { seen.insert($0).inserted }
+    }
+
+    /// How many songs Echo already has that are not in `album` yet.
+    static func existingCount(_ tracks: [MornyeItem], toAddTo album: LibraryAlbumDestination) -> Int {
+        var snapshot = MusicLibraryManager.shared.songs
+        return LibraryAlbums.add(existingSongIDs(tracks), to: album, songs: &snapshot)
+    }
+
+    /// Puts the songs Echo already has in `album`, without downloading them again.
+    @discardableResult
+    static func addExisting(_ tracks: [MornyeItem], to album: LibraryAlbumDestination) -> Int {
+        MusicLibraryManager.shared.addSongs(existingSongIDs(tracks), toAlbum: album)
+    }
+
+    /// Whether downloading would still put something in `album`: songs Echo
+    /// lacks, songs it has outside the album, or queued songs headed elsewhere.
+    static func needsAlbumAssignment(_ tracks: [MornyeItem], to album: LibraryAlbumDestination) -> Bool {
+        if tracks.contains(where: needsDownload) || existingCount(tracks, toAddTo: album) > 0 { return true }
+        return tracks.contains { track in
+            guard let item = queueItem(for: track), item.queueState == .pending else { return false }
+            return !item.destinationAlbums.contains { $0.identity == album.identity }
+        }
+    }
+
+    /// The song also joins `album` once its download finishes.
+    private static func attach(_ album: LibraryAlbumDestination, to item: FetchItem) {
+        guard !item.destinationAlbums.contains(where: { $0.identity == album.identity }) else { return }
+        item.destinationAlbums = LibraryAlbumDestination.unique(item.destinationAlbums + [album])
+        FetchDownloadEngine.shared.updateAlbumDestinations(for: item)
+    }
+
     /// Queues one song; a failed earlier attempt is tried again.
     @discardableResult
     static func download(
         _ track: MornyeItem,
         choice: MornyeDownloadChoice = .defaults,
         group: FetchGroup? = nil,
-        playlist: (UUID, Int)? = nil
+        playlist: (UUID, Int)? = nil,
+        album: LibraryAlbumDestination? = nil
     ) -> Bool {
         guard let json = track.track else { return false }
         if let failed = queueItem(for: track), failed.queueState == .failed {
             if let songID = FetchReplacement.songID { failed.replacesSongID = songID }
             if let playlist { failed.destinationPlaylistPositions[playlist.0] = playlist.1 }
+            if let album { attach(album, to: failed) }
             if failed.group == nil { failed.group = group }
             choice.apply(to: failed)
             FetchManager.shared.retry(failed)
@@ -106,6 +147,7 @@ enum MornyeFetchQueue {
         )
         item.mornyeTrack = json
         item.mornyeKey = track.key
+        if let album { item.destinationAlbums = [album] }
         item.group = group
         choice.apply(to: item)
         FetchManager.shared.addPreparedItem(item)
@@ -125,6 +167,7 @@ enum MornyeFetchQueue {
         kind: FetchGroup.Kind,
         key: String,
         asPlaylist: Bool,
+        destinationAlbum: LibraryAlbumDestination? = nil,
         choice: MornyeDownloadChoice = .defaults
     ) async -> Int {
         var playlistID: UUID?
@@ -149,8 +192,15 @@ enum MornyeFetchQueue {
                 MusicLibraryManager.shared.addSong(song, toPlaylistID: playlistID, at: position)
                 continue
             }
-            guard needsDownload(track) else { continue }
-            if download(track, choice: choice, group: group, playlist: playlistID.map { ($0, position) }) { queued += 1 }
+            guard needsDownload(track) else {
+                // Already on its way: it joins the album when it lands.
+                if let destinationAlbum, let item = queueItem(for: track), item.queueState == .pending {
+                    attach(destinationAlbum, to: item)
+                }
+                continue
+            }
+            if download(track, choice: choice, group: group, playlist: playlistID.map { ($0, position) },
+                        album: destinationAlbum) { queued += 1 }
         }
         return queued
     }

@@ -258,6 +258,7 @@ private struct HomeMixCollectionView: View {
             ForEach(songs) { song in
                 HStack {
                     Button { play(song) } label: { LibrarySongRow(song: song) }.buttonStyle(.plain)
+                        .songLongPressOptions(song)
                     Button { selectedSong = song } label: {
                         Image(systemName: "ellipsis").frame(width: 44, height: 44)
                     }.buttonStyle(.plain).accessibilityLabel("home_song_options")

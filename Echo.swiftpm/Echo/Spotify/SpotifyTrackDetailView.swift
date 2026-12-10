@@ -301,7 +301,7 @@ struct SpotifyTrackDetailView: View {
         ) {
             startYTDLPDownload(showStatus: false)
             // After the choices have closed.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showDownloadStatus = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showDownloadStatus = true }
         }
     }
 

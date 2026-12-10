@@ -5,6 +5,11 @@ import Observation
 final class HomeSmartSectionsModel {
     static let shared = HomeSmartSectionsModel()
     private(set) var gems: [Song] = []
+    /// Library songs the taste model rates highest right now.
+    private(set) var recommended: [Song] = []
+    /// Songs you liked that haven't played in a while.
+    private(set) var rediscover: [Song] = []
+    @ObservationIgnored private var tasteGeneration = 0
     private(set) var albums: [AlbumGroup] = []
     private(set) var periods: [HistoricalMusicPeriod] = []
     private(set) var vibes: [MusicVibe: [Song]] = [:]
@@ -29,11 +34,13 @@ final class HomeSmartSectionsModel {
         let result = await Task.detached(priority: .utility) {
             let local = songs.filter { $0.podcastEpisodeID == nil && FileManager.default.fileExists(atPath: documents.appendingPathComponent($0.fileName).path) }
             let signature = local.map { [$0.id.uuidString, $0.title, $0.artist, $0.album ?? "", $0.genre ?? "", String($0.releaseYear ?? 0), $0.fileName].joined(separator: "\u{1F}") } + favorites.map(\.uuidString).sorted()
-            let filtered = SmartMusicSelection(songs: local, favorites: selection.favorites, learning: selection.learning, now: selection.now, seed: selection.seed)
+            let filtered = SmartMusicSelection(songs: local, favorites: selection.favorites, learning: selection.learning, now: selection.now, seed: selection.seed, taste: selection.taste, blocked: selection.blocked)
             return (local, signature, filtered)
         }.value
         guard !Task.isCancelled, token == generation else { return }
         available = result.0
+        await applyTaste(result.2)
+        guard !Task.isCancelled, token == generation else { return }
         let changed = fingerprint != result.1
         if !changed {
             let indexed = Dictionary(uniqueKeysWithValues: result.0.map { ($0.id, $0) })
@@ -64,6 +71,22 @@ final class HomeSmartSectionsModel {
             defaults.set(day, forKey: "EchoRevisitAlbumDayV1"); defaults.set(albums.map(\.id), forKey: "EchoRevisitAlbumIDsV1")
             defaults.set(fingerprint, forKey: "EchoRevisitAlbumLibraryV1")
         }
+    }
+    /// Recomputes the taste rows from the current library without waiting for a library change.
+    func updateTaste(library: MusicLibraryManager) async {
+        guard !available.isEmpty else { return }
+        let ids = Set(available.map(\.id))
+        let songs = library.songs.filter { ids.contains($0.id) }
+        await applyTaste(RecommendationManager.shared.selectionSnapshot(songs: songs, favorites: library.favoriteSongIDs, seed: seed))
+    }
+    private func applyTaste(_ selection: SmartMusicSelection) async {
+        tasteGeneration += 1; let token = tasteGeneration
+        let rows = await Task.detached(priority: .utility) {
+            (selection.forYou(limit: 16), selection.rediscover(limit: 16))
+        }.value
+        guard token == tasteGeneration else { return }
+        if recommended.map(\.id) != rows.0.map(\.id) { recommended = rows.0 }
+        if rediscover.map(\.id) != rows.1.map(\.id) { rediscover = rows.1 }
     }
     func updateListening() async {
         listeningGeneration += 1; let token = listeningGeneration

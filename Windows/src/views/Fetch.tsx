@@ -11,7 +11,7 @@ import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, ProgressRing, SearchField, Segmented, Spinner } from '../components/controls';
 import { Rail } from '../components/Cards';
 import { CollectionPage } from '../components/CollectionPage';
-import { api, isAndroid } from '../lib/bridge';
+import { api, isAndroid, readClipboard, remoteURL } from '../lib/bridge';
 import { time, relativeDate } from '../lib/format';
 
 const errorText = (e: unknown) => {
@@ -71,7 +71,7 @@ export function OnlineCollectionView({ collection, kind, url }: { collection: Tr
   const isPlaylist = kind === 'playlist' || kind === 'spotify' && collection.kind === 'playlist';
   return (
     <CollectionPage title={collection.title || t('catalog_playlist')} kind={t(isPlaylist ? 'collection_kind_playlist' : collection.kind === 'track' ? 'fetchurlviews_song' : 'collection_kind_album')} songs={[]} search={false}
-      artworkURL={collection.artwork ? 'echo://remote/?u=' + encodeURIComponent(collection.artwork) : undefined}
+      artworkURL={collection.artwork ? remoteURL(collection.artwork) : undefined}
       artwork={<Artwork url={collection.artwork} size="100%" radius={18} />}
       subtitle={collection.artist}
       meta={`${t('catalog_tracks_count', collection.tracks.length)}${collection.skipped ? ' · ' + t('catalog_skipped_tracks', collection.skipped) : ''}${url?.includes('spotify') ? ' · Spotify' : ' · YouTube Music'}`}
@@ -142,7 +142,7 @@ export function OnlineArtistView({ artist }: { artist: OnlineArtist }) {
   );
   return (
     <CollectionPage title={data.artist.name || artist.name} kind={t('collection_kind_artist')} songs={[]} search={false} round
-      artworkURL={data.artist.artwork ? 'echo://remote/?u=' + encodeURIComponent(data.artist.artwork) : undefined}
+      artworkURL={data.artist.artwork ? remoteURL(data.artist.artwork) : undefined}
       artwork={<Artwork url={data.artist.artwork} size="100%" round symbol="person.fill" />}
       meta="YouTube Music" playLabel={t('fetchurlviews_download')} onPlay={() => void useFetch.getState().download(data.topSongs)}
       actions={<DownloadAll tracks={data.topSongs} />}>
@@ -297,7 +297,10 @@ export function FetchView() {
   useEffect(() => { if (query.trim()) void search(); }, [provider]);
 
   return (
-    <Page title={t('fetchview_title')} trailing={<GlassIconButton icon="arrow.down.circle" label={t('fetchview_downloads')} onClick={() => ui.push({ name: 'fetchQueue' })} />}>
+    <Page title={t('fetchview_title')} trailing={<div className="row gap8">
+      <GlassIconButton icon="qrcode.viewfinder" label={t('share_receive_title')} onClick={() => ui.openSheet({ kind: 'shareReceive' })} />
+      <GlassIconButton icon="arrow.down.circle" label={t('fetchview_downloads')} onClick={() => ui.push({ name: 'fetchQueue' })} />
+    </div>}>
       <div className="page-pad fetch-grid">
         <div className="col">
           <Group title={t('fetchurlviews_url')} footer={t('win_fetch_url_footer')}>
@@ -305,12 +308,16 @@ export function FetchView() {
               <Icon name="link" size={18} className="secondary" />
               <input className="field" style={{ background: 'transparent', padding: 0, height: 44 }} placeholder={t('fetchurlviews_spotify_or_youtube_music_url')} value={url} spellCheck={false}
                 onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void resolve(); }} />
-              <button className="btn btn-small" onClick={async () => { const text = await navigator.clipboard.readText().catch(() => ''); if (text) { setUrl(text); void resolve(text); } }}>{t('fetchurlviews_paste_url')}</button>
+              <button className="btn btn-small" onClick={async () => { const text = (await readClipboard()).trim(); if (text) { setUrl(text); void resolve(text); } }}>{t('fetchurlviews_paste_url')}</button>
               <button className="btn btn-small btn-accent" disabled={!url.trim() || resolving} onClick={() => void resolve()}>{resolving ? <Spinner size={16} /> : <Icon name="chevron.right" size={16} />}</button>
             </div>
           </Group>
 
           <FetchDownloadsGroup />
+
+          <Group footer={t('share_receive_intro')}>
+            <Cell icon="qrcode.viewfinder" color="#bf5af2" title={t('share_receive_title')} chevron onClick={() => ui.openSheet({ kind: 'shareReceive' })} />
+          </Group>
 
           <Group title={t('fetchview_output')} footer={t('fetchview_output_footer')}>
             <Cell icon="waveform" color="#ff375f" title={t('fetchview_audio_quality')}>

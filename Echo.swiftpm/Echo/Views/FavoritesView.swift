@@ -167,6 +167,7 @@ struct FavoritesView: View {
                             audioPlayer.fillAutoNext(from: library.songs)
                         }
                     }
+                    .songLongPressOptions(song, enabled: editMode == .inactive)
                     .swipeActions(edge: .trailing) {
                         Button {
                             library.toggleFavorite(song)

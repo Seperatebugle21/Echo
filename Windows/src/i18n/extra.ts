@@ -25,7 +25,7 @@ export const extra: Record<string, Record<string, string>> = {
     win_added_to: 'Added to %@', win_already_in: 'Already in %@', win_yes: 'Yes', win_no: 'No', win_choose_image: 'Choose image', win_description: 'Description',
     win_cover: 'Cover', win_cover_auto: 'Automatic', win_track_number: 'Track', win_drop_hint: 'Tip: drag music files or folders onto the Echo window to import them.',
     win_imported: '%@ songs imported', win_duplicates: '%@ songs were already in your library', win_import_failed: '%@ files could not be imported',
-    win_clear: 'Clear', win_now_playing_title: 'Now Playing',
+    win_clear: 'Clear', win_now_playing_title: 'Now Playing', win_copied: 'Copied',
     win_link_title: "Connect phone",
     win_link_subtitle: "Transfer music and control Echo from your iPhone",
     win_link_intro_title: "Your phone and your PC, together",
@@ -65,6 +65,7 @@ export const extra: Record<string, Record<string, string>> = {
     win_link_playlist: "Playlist “%@” received",
   },
   nl: {
+    win_copied: 'Gekopieerd',
     play_action: 'Speel af', pause_action: 'Pauze', next_track_action: 'Volgende', previous_track_action: 'Vorige', repeat_action: 'Herhaal', queue_action: 'Wachtrij',
     tab_search: 'Zoek', action_back: 'Terug', playlist_add_songs: 'Voeg nummers toe', playlist_empty: 'Deze afspeellijst is leeg',
     sleep_timer_finished: 'Slaaptimer: afspelen gepauzeerd',

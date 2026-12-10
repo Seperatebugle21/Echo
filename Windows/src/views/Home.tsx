@@ -7,6 +7,7 @@ import { useSettings, type HomeSection } from '../store/settings';
 import { useUI } from '../store/ui';
 import { usePodcasts } from '../store/podcasts';
 import { Page, GlassIconButton } from '../components/Page';
+import { OnlineHomeButton } from './Online';
 import { Artwork, Mosaic, PlaylistArtwork } from '../components/Artwork';
 import { ArtworkSurface, CoverTile, Rail, SectionTitle, SongRail } from '../components/Cards';
 import { Icon } from '../components/Icon';
@@ -529,6 +530,7 @@ export function HomeView() {
           <span className="grow" />
           <div className="row gap8">
             {intelligence && <GlassIconButton icon="sparkles" label={t('ai_title')} onClick={() => ui.openSheet({ kind: 'intelligence' })} />}
+            <OnlineHomeButton />
             <GlassIconButton icon="magnifyingglass" label={t('tab_search')} onClick={() => ui.openSheet({ kind: 'search' })} />
             <GlassIconButton icon="gearshape" label={t('tab_settings')} onClick={() => ui.openSheet({ kind: 'settings' })} />
           </div>

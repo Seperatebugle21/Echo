@@ -39,7 +39,7 @@ struct PodcastsView: View {
                             recommendationsFailed: recommendations.failed,
                             retryRecommendations: { recommendations.retry += 1 }
                         )
-                        .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: recommendations.shows.map(\.id))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: recommendations.shows.map(\.id))
                         .opacity(isOverviewVisible ? 1 : 0)
                         .offset(y: isOverviewVisible ? 0 : 18)
                     } else {
@@ -77,12 +77,12 @@ struct PodcastsView: View {
                     }.tint(.primary)
                 }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.42), value: query.isEmpty)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: query.isEmpty)
             .task(id: "\(searchGeneration):\(query):\(retry)") { await search() }
             .task(id: recommendations.taskID) { await recommendations.load() }
             .task {
                 await Task.yield()
-                withAnimation(reduceMotion ? nil : .smooth(duration: 0.55)) {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.38)) {
                     isOverviewVisible = true
                 }
             }

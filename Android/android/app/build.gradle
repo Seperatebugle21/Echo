@@ -70,6 +70,8 @@ dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"
     implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
     implementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
+    // Echo Share: Google's QR scanner screen (no camera permission needed).
+    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
 }

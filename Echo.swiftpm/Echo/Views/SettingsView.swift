@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(MusicLibraryManager.self) private var library
-    @AppStorage(AISettingsStore.enabledKey) private var intelligenceEnabled = false
     @AppStorage("selectedLanguage") private var selectedLanguage = "en"
 
     @State private var showFirstDeleteAlert = false
@@ -32,16 +31,6 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
                 }
                 personalization
-                Section {
-                    Toggle(isOn: $intelligenceEnabled) {
-                        SettingsRow(title: "ai_title", symbol: "sparkles", color: .orange)
-                    }
-                    .accessibilityIdentifier("settings-intelligence-enabled")
-                    NavigationLink { AISettingsView() } label: {
-                        SettingsRow(title: "ai_settings", symbol: "slider.horizontal.3", color: .orange)
-                    }
-                } header: { Text("settings_experimental") }
-                  footer: { Text("settings_intelligence_detail") }
                 connections
                 Section("settings_section_library") {
                     HStack {
@@ -164,6 +153,9 @@ struct SettingsView: View {
             }
             NavigationLink { AppCustomizationSettingsView() } label: {
                 SettingsRow(title: "settings_app_customization", subtitle: "home_customization_title", symbol: "paintbrush.pointed.fill", color: .purple)
+            }
+            NavigationLink { TasteSettingsView() } label: {
+                SettingsRow(title: "taste_settings_title", subtitle: "taste_settings_subtitle", symbol: "wand.and.stars", color: .indigo)
             }
             Picker(selection: $selectedLanguage) {
                 ForEach(EchoLanguage.allCases) { language in

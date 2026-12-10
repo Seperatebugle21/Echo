@@ -160,12 +160,15 @@
     </array>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Echo connects to Echo for Windows on your network to transfer music and control playback, and Bridge uses it to reach this iPhone's Music library through LocalDevVPN. Mornye uses it to connect to your music servers and network storage, and to cast to speakers and TVs.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Echo scans the QR code of a playlist, song, album or artist someone shares with you.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_remotepairing._tcp</string>
         <string>_mornye._tcp</string>
         <string>_googlecast._tcp</string>
         <string>_fcast._tcp</string>
+        <string>_echoshare._tcp</string>
     </array>
     <key>NSAppTransportSecurity</key>
     <dict>

@@ -6,6 +6,7 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
     case discovery, albums, favorites, podcasts, onlineAlbums
     case hiddenGems, revisitAlbums, listeningWeek, vibe, surprise, flow, timeMachine, upNext
     case playlists, favoriteAlbums
+    case recommended, rediscover, stations
 
     var id: String { rawValue }
     var detailKey: String { "home_section_detail_" + rawValue }
@@ -33,6 +34,9 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .upNext: "smart_up_next"
         case .playlists: "libraryview_playlists"
         case .favoriteAlbums: "library_favorite_albums"
+        case .recommended: "home_recommended"
+        case .rediscover: "home_rediscover"
+        case .stations: "home_stations"
         }
     }
 
@@ -57,6 +61,9 @@ enum HomeSection: String, Codable, CaseIterable, Identifiable {
         case .timeMachine: "clock.arrow.circlepath"
         case .upNext: "list.bullet"
         case .playlists: "music.note.list"
+        case .recommended: "wand.and.stars"
+        case .rediscover: "arrow.counterclockwise"
+        case .stations: "antenna.radiowaves.left.and.right"
         }
     }
 }
@@ -65,8 +72,8 @@ struct HomeConfiguration: Equatable {
     static let storageKey = "homeConfiguration.v1"
     static let minimumSections = 2
     static let defaults = Self(sections: [
-        .nowPlaying, .quickAccess, .quickPicks, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
-        .discovery, .albums, .favorites, .podcasts, .onlineAlbums, .hiddenGems, .revisitAlbums,
+        .nowPlaying, .quickAccess, .quickPicks, .recommended, .stations, .forYou, .recentlyPlayed, .artists, .recentlyAdded,
+        .discovery, .albums, .favorites, .podcasts, .onlineAlbums, .hiddenGems, .rediscover, .revisitAlbums,
         .listeningWeek, .vibe, .surprise, .flow, .timeMachine, .upNext
     ])
     private(set) var sections: [HomeSection]
@@ -78,6 +85,30 @@ struct HomeConfiguration: Equatable {
         let sections = identifiers.compactMap(HomeSection.init(rawValue:)).filter { seen.insert($0).inserted }
         guard sections.count >= minimumSections else { return defaults }
         return Self(sections: sections)
+    }
+
+    /// Sections added in an update show up once in a Home that was already
+    /// arranged, next to the section they belong with. Removing them later sticks.
+    static let introduced: [(section: HomeSection, after: HomeSection)] = [
+        (.recommended, .quickPicks), (.stations, .recommended), (.rediscover, .hiddenGems)
+    ]
+    static let introducedKey = "homeConfiguration.introduced"
+
+    static func migrated(_ stored: String, defaults: UserDefaults = .standard) -> String? {
+        var offered = Set(defaults.stringArray(forKey: introducedKey) ?? [])
+        let pending = introduced.filter { !offered.contains($0.section.rawValue) }
+        guard !pending.isEmpty else { return nil }
+        offered.formUnion(pending.map(\.section.rawValue))
+        defaults.set(Array(offered).sorted(), forKey: introducedKey)
+        guard !stored.isEmpty else { return nil }
+        var configuration = decode(stored)
+        for entry in pending where !configuration.sections.contains(entry.section) {
+            var sections = configuration.sections
+            let index = sections.firstIndex(of: entry.after).map { $0 + 1 } ?? min(3, sections.count)
+            sections.insert(entry.section, at: index)
+            configuration.sections = sections
+        }
+        return configuration.encoded
     }
 
     var encoded: String {

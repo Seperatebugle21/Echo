@@ -50,4 +50,16 @@ final class HomeConfigurationTests: XCTestCase {
         configuration.reorder(Array(repeating: .albums, count: configuration.sections.count))
         XCTAssertEqual(configuration, .defaults)
     }
+
+    func testNewSectionsAreOfferedOnceToArrangedHomes() {
+        let defaults = UserDefaults(suiteName: "HomeConfigurationTests.migration")!
+        defaults.removePersistentDomain(forName: "HomeConfigurationTests.migration")
+        let stored = HomeConfiguration.decode("[\"quickPicks\",\"hiddenGems\",\"albums\"]").encoded
+        let migrated = HomeConfiguration.migrated(stored, defaults: defaults)
+        XCTAssertEqual(HomeConfiguration.decode(migrated ?? "").sections, [.quickPicks, .recommended, .stations, .hiddenGems, .rediscover, .albums])
+        var removed = HomeConfiguration.decode(migrated ?? "")
+        removed.remove(.recommended)
+        XCTAssertNil(HomeConfiguration.migrated(removed.encoded, defaults: defaults))
+        XCTAssertTrue(HomeConfiguration.defaults.sections.contains(.recommended))
+    }
 }

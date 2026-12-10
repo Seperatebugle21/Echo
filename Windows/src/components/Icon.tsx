@@ -41,8 +41,15 @@ const map: Record<string, Entry> = {
   'eye': [L.Eye], 'eye.slash': [L.EyeOff], 'arrow.uturn.backward': [L.Undo2], 'keyboard': [L.Keyboard], 'monitor': [L.Monitor],
   'cpu': [L.Cpu], 'bolt.fill': [L.Zap, true], 'lock.fill': [L.Lock, true], 'key.fill': [L.KeyRound], 'film': [L.Film],
   'rectangle.portrait.and.arrow.right': [L.LogOut], 'calendar': [L.Calendar], 'square.and.pencil': [L.SquarePen],
-  'iphone': [L.Smartphone], 'laptopcomputer.and.iphone': [L.MonitorSmartphone], 'qrcode': [L.QrCode], 'wifi': [L.Wifi],
+  'iphone': [L.Smartphone], 'laptopcomputer.and.iphone': [L.MonitorSmartphone], 'qrcode': [L.QrCode], 'qrcode.viewfinder': [L.ScanQrCode], 'wifi': [L.Wifi],
   'music.mic': [L.MicVocal], 'radio': [L.Radio], 'flame.fill': [L.Flame, true], 'leaf.fill': [L.Leaf, true],
+  // Echo Online
+  'hand.raised.fill': [L.Hand], 'person.2': [L.Users], 'person.badge.plus': [L.UserPlus], 'person.badge.minus': [L.UserMinus], 'tray': [L.Inbox], 'tray.fill': [L.Inbox],
+  'tray.and.arrow.down.fill': [L.InboxIcon], 'paperplane': [L.Send], 'trophy.fill': [L.Trophy, true], 'crown.fill': [L.Crown, true],
+  'pin.fill': [L.Pin, true], 'pin.slash': [L.PinOff], 'number': [L.Hash], 'at': [L.AtSign], 'phone.fill': [L.Phone, true],
+  'envelope.fill': [L.Mail], 'server.rack': [L.Server], 'apple.logo': [L.Apple, true], 'arrow.up.circle.fill': [L.CircleArrowUp, true],
+  'dot.radiowaves.left.and.right': [L.RadioTower], 'clock.fill': [L.Clock, true], 'text.badge.plus': [L.ListPlus], 'play.circle.fill': [L.CirclePlay],
+  'message.fill': [L.MessageCircle, true],
 };
 
 /** SF-style filled circles with a knocked-out glyph (checkmark.circle.fill, ...). */

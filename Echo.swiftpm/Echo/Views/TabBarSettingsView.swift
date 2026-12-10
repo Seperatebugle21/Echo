@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: String, Codable, CaseIterable, Identifiable {
-    case home, library, podcasts, fetch, search, settings, playlists, favorites, songs
+    case home, library, podcasts, fetch, search, settings, playlists, favorites, songs, social
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum AppTab: String, Codable, CaseIterable, Identifiable {
         case .playlists: "contentview_playlists"
         case .favorites: "contentview_favorites"
         case .songs: "contentview_songs"
+        case .social: "contentview_social"
         }
     }
 
@@ -30,6 +31,7 @@ enum AppTab: String, Codable, CaseIterable, Identifiable {
         case .playlists: "music.note.list"
         case .favorites: "heart.fill"
         case .songs: "music.note"
+        case .social: "person.2.fill"
         }
     }
 }

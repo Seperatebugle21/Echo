@@ -14,6 +14,7 @@ import 'package:mornye/providers/preview_player_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/echo_host.dart';
 import 'package:mornye/services/extension_link_resolver.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -252,6 +253,12 @@ class EchoDownloaderBridge {
           return await _openVerification(_string(args, 'extensionId'));
         case 'homeFeed':
           return await _homeFeed(args['provider'] as String?);
+        case 'suggest':
+          return await _suggest(
+            args['seeds'],
+            round: (args['round'] as num?)?.toInt() ?? 0,
+            limit: (args['limit'] as num?)?.toInt() ?? 20,
+          );
         case 'preview':
           return await _preview(_string(args, 'track'));
         case 'collection':
@@ -469,6 +476,57 @@ class EchoDownloaderBridge {
         if (_parse(() => Track.fromBackendMap(entry, source: source))
             case final track?)
           _item(track, provider: source ?? track.source ?? ''),
+    ];
+  }
+
+  /// Songs like Echo's own [seeds] (title, artist, album, duration in
+  /// seconds; most important first), from the source Mornye asks for its
+  /// Home recommendations: related songs where it has them, else songs
+  /// searched by the seeds' artists. Echo's library lives in Echo, so Echo
+  /// sends the songs to start from.
+  Future<List<Map<String, dynamic>>> _suggest(
+    Object? seeds, {
+    required int round,
+    required int limit,
+  }) async {
+    final pool = <Track>[
+      for (final (index, seed) in (seeds is List ? seeds : const []).indexed)
+        if (seed is Map && (seed['title']?.toString().trim() ?? '').isNotEmpty)
+          Track(
+            id: 'echo-seed-$index',
+            name: seed['title'].toString().trim(),
+            artistName: seed['artist']?.toString().trim() ?? '',
+            albumName: seed['album']?.toString().trim() ?? '',
+            duration: (seed['duration'] as num?)?.toInt() ?? 0,
+          ),
+    ];
+    if (pool.isEmpty) return const [];
+    final source = collectionSuggestionSource(
+      _container.read(extensionProvider),
+      collectionSuggestionSeeds(pool, round: round),
+    );
+    if (source == null) return const [];
+    final suggestions = await loadCollectionSuggestions(
+      tracks: pool,
+      source: source,
+      round: round,
+      limit: limit,
+      related: (extensionId, seeds, limit) =>
+          PlatformBridge.getExtensionRelatedTracks(
+            extensionId,
+            seeds,
+            limit: limit,
+          ),
+      search: (extensionId, query) =>
+          PlatformBridge.searchTracksWithMetadataProvider(
+            extensionId,
+            query,
+            limit: 15,
+          ),
+    );
+    return [
+      for (final track in suggestions.tracks)
+        _item(track, provider: track.source ?? source.extensionId),
     ];
   }
 

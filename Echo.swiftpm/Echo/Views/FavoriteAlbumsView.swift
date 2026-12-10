@@ -16,15 +16,31 @@ struct AlbumFavoriteButton: View {
 private struct AlbumFavoriteActions: ViewModifier {
     let album: FavoriteAlbum
     let swipe: Bool
+    @State private var shareSubject: EchoShareSubject?
+
+    @ViewBuilder private var menu: some View {
+        AlbumFavoriteButton(album: album)
+        // Albums in the library can be shared with another Echo.
+        if album.onlineAlbum == nil {
+            Section {
+                EchoShareMenuItems(subject: .album(name: album.title, artist: album.artist)) {
+                    shareSubject = .album(name: album.title, artist: album.artist)
+                }
+            }
+        }
+    }
+
     func body(content: Content) -> some View {
         if swipe {
             content
-                .contextMenu { AlbumFavoriteButton(album: album) }
+                .contextMenu { menu }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     AlbumFavoriteButton(album: album).tint(.pink)
                 }
+                .echoShareQR($shareSubject)
         } else {
-            content.contextMenu { AlbumFavoriteButton(album: album) }
+            content.contextMenu { menu }
+                .echoShareQR($shareSubject)
         }
     }
 }
@@ -46,7 +62,7 @@ struct FavoriteAlbumsView: View {
         List(albums) { album in
             NavigationLink {
                 if let online = album.onlineAlbum { OnlineAlbumDetailView(album: online) }
-                else if let local = album.localAlbum(in: library.songs) { AlbumDetailView(album: local) }
+                else if let local = album.localAlbum(in: library.albumGroups) { AlbumDetailView(album: local) }
                 else { AlbumCompletionView(title: album.title, artist: album.artist) }
             } label: {
                 HStack(spacing: 12) {
@@ -77,7 +93,7 @@ struct FavoriteAlbumArtwork: View {
     let size: CGFloat
     var body: some View {
         Group {
-            if let song = album.localAlbum(in: library.songs)?.songs.first {
+            if let song = album.localAlbum(in: library.albumGroups)?.songs.first {
                 SongArtworkView(song: song, cornerRadius: 14)
             } else { CatalogArtwork(url: album.onlineAlbum?.artworkURL, size: size) }
         }.frame(width: size, height: size)

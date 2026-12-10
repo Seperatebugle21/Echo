@@ -27,7 +27,7 @@ final class RecommendationManager {
     func selectionSnapshot(songs: [Song], favorites: [UUID], seed: UInt64 = 0) -> SmartMusicSelection {
         SmartMusicSelection(songs: songs, favorites: Set(favorites), learning: learningData.mapValues {
             .init(plays: $0.playCount, completions: $0.completionCount, skips: $0.skipCount, lastPlayed: $0.lastStartedAt)
-        }, now: Date(), seed: seed)
+        }, now: Date(), seed: seed, taste: EchoTaste.shared.snapshot(for: songs), blocked: EchoTaste.shared.blocked())
     }
     func historicalPeriods(songIDs: Set<UUID>) -> [HistoricalMusicPeriod] {
         HistoricalMusicPeriod.available(daily: dailyCounts, songIDs: songIDs)
@@ -318,6 +318,7 @@ final class RecommendationManager {
             recordCompletion(
                 for: currentSong.id
             )
+            EchoTaste.shared.record(.completed, song: currentSong)
 
             completionRecordedForObservedSong =
                 true
@@ -384,9 +385,18 @@ final class RecommendationManager {
             saveAndPublish()
         }
 
+        let tasteSong = MusicLibraryManager.shared.song(withID: songID)
+        if pendingEndReason == .skipped, !completionRecordedForObservedSong, let tasteSong {
+            if observedMaximumTime > 0, observedMaximumTime < 30 {
+                EchoTaste.shared.record(.earlySkip, song: tasteSong)
+            } else if observedDuration > 0, accumulator.audibleSeconds < observedDuration * 0.70 {
+                EchoTaste.shared.record(.skip, song: tasteSong)
+            }
+        }
         if pendingEndReason == .completed, !completionRecordedForObservedSong,
            observedDuration > 0, accumulator.audibleSeconds >= observedDuration * 0.70 {
             recordCompletion(for: songID)
+            if let tasteSong { EchoTaste.shared.record(.completed, song: tasteSong) }
         }
         if let event = accumulator.finish(pendingEndReason) { storeListening(event) }
         pendingEndReason = .selected

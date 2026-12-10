@@ -98,12 +98,6 @@ public class EchoPlugin extends Plugin {
         });
     }
 
-    @Override
-    protected void handleOnNewIntent(Intent intent) {
-        super.handleOnNewIntent(intent);
-        openLink(intent);
-    }
-
     /** echo://link?host=…&code=… (the QR code of Echo for Windows) goes to Settings → Connect to PC. */
     private void openLink(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
@@ -144,6 +138,241 @@ public class EchoPlugin extends Plugin {
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
             }
         });
+    }
+
+    // MARK: Echo Share (playlists, songs, albums and artists to another Echo)
+
+    private static volatile String pendingShareLink;
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        openLink(intent);
+        String auth = authLink(intent);
+        if (auth != null) {
+            pendingAuthLink = auth;
+            JSObject a = new JSObject();
+            a.put("url", auth);
+            notifyListeners("authCallback", a);
+            return;
+        }
+        String link = shareLink(intent);
+        if (link == null) return;
+        JSObject data = new JSObject();
+        data.put("url", link);
+        notifyListeners("shareLink", data);
+    }
+
+    /** An echo://share link the app was opened with (the camera app scanned Echo's QR code). */
+    static String shareLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri uri = intent.getData();
+        if (!"echo".equalsIgnoreCase(uri.getScheme()) || !"share".equalsIgnoreCase(uri.getHost())) return null;
+        return uri.toString();
+    }
+
+    // MARK: Echo Online (Google/Apple sign-in returns to echo://auth-callback#access_token=…)
+
+    private static volatile String pendingAuthLink;
+
+    static String authLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri uri = intent.getData();
+        if (!"echo".equalsIgnoreCase(uri.getScheme()) || !"auth-callback".equalsIgnoreCase(uri.getHost())) return null;
+        return uri.toString();
+    }
+
+    @PluginMethod
+    public void onlinePending(PluginCall call) {
+        String link = pendingAuthLink;
+        if (link == null && getActivity() != null) {
+            link = authLink(getActivity().getIntent());
+            if (link != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        }
+        pendingAuthLink = null;
+        JSObject r = new JSObject();
+        if (link != null) r.put("url", link);
+        call.resolve(r);
+    }
+
+    /** A live room's song, ready to go online: as it is, or as AAC 256 kbps when it is lossless. */
+    @PluginMethod
+    public void onlinePrepareAudio(PluginCall call) {
+        String file = call.getString("file");
+        if (file == null) { call.reject("No file"); return; }
+        background(call, () -> {
+            OnlineAudio.Prepared prepared = OnlineAudio.prepare(getContext(), new File(file));
+            JSObject r = new JSObject();
+            r.put("file", prepared.file.getAbsolutePath());
+            r.put("ext", prepared.ext);
+            r.put("mime", prepared.mime);
+            r.put("temporary", prepared.temporary);
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void onlineDiscardAudio(PluginCall call) {
+        String file = call.getString("file");
+        if (file != null) OnlineAudio.discard(getContext(), new File(file));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void sharePending(PluginCall call) {
+        String link = pendingShareLink;
+        if (link == null && getActivity() != null) {
+            link = shareLink(getActivity().getIntent());
+            // The launch intent is handled once.
+            if (link != null) getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+        }
+        pendingShareLink = null;
+        JSObject r = new JSObject();
+        if (link != null) r.put("url", link);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void shareStart(PluginCall call) {
+        background(call, () -> {
+            List<EchoShare.Entry> entries = new ArrayList<>();
+            JSArray files = call.getArray("files", new JSArray());
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject f = files.getJSONObject(i);
+                String ext = f.optString("ext", "");
+                entries.add(new EchoShare.Entry(new File(f.getString("file")), ext, f.has("artwork") ? f.optString("artwork") : null));
+            }
+            Map<String, Object> host = EchoShare.start(getContext(), call.getString("list", "{}"), entries, call.getString("code", "000000"), (count) -> {
+                JSObject p = new JSObject();
+                p.put("count", count);
+                notifyListeners("shareSent", p);
+            });
+            JSObject r = new JSObject();
+            JSArray addresses = new JSArray();
+            for (Object a : (List<?>) host.get("addresses")) addresses.put(String.valueOf(a));
+            r.put("addresses", addresses);
+            r.put("port", host.get("port"));
+            r.put("token", host.get("token"));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void shareStop(PluginCall call) {
+        EchoShare.stop(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void shareFind(PluginCall call) {
+        background(call, () -> {
+            Map<String, Object> host = EchoShare.find(getContext(), call.getString("code", ""), call.getInt("timeout", 8000));
+            JSObject r = new JSObject();
+            if (host != null) {
+                JSObject h = new JSObject();
+                JSArray addresses = new JSArray();
+                for (Object a : (List<?>) host.get("addresses")) addresses.put(String.valueOf(a));
+                h.put("addresses", addresses);
+                h.put("port", host.get("port"));
+                h.put("token", host.get("token"));
+                r.put("host", h);
+            }
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void shareReceive(PluginCall call) {
+        background(call, () -> {
+            String id = call.getString("id", "");
+            File file = EchoShare.receive(call.getString("url"), Dirs.music(getContext()), Dirs.safeName(call.getString("baseName", "Echo"), "Echo"), (fraction) -> {
+                JSObject p = new JSObject();
+                p.put("id", id);
+                p.put("fraction", fraction);
+                notifyListeners("shareProgress", p);
+            });
+            // Tags and the embedded cover are read when the interface imports the file.
+            JSObject r = new JSObject();
+            r.put("file", file.getAbsolutePath());
+            call.resolve(r);
+        });
+    }
+
+    // MARK: Clipboard (the web view's clipboard API often reads nothing on Samsung phones)
+
+    @PluginMethod
+    public void clipboardRead(PluginCall call) {
+        if (getActivity() == null) { call.resolve(new JSObject()); return; }
+        getActivity().runOnUiThread(() -> {
+            JSObject r = new JSObject();
+            try {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                android.content.ClipData clip = clipboard != null ? clipboard.getPrimaryClip() : null;
+                // The primary clip is what was copied last, whatever the keyboard's clipboard history holds.
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        CharSequence text = clip.getItemAt(i).coerceToText(getContext());
+                        if (text != null && text.toString().trim().length() > 0) { r.put("text", text.toString()); break; }
+                    }
+                }
+            } catch (Exception e) {
+                log(getContext(), "clipboardRead failed: " + e);
+            }
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void clipboardWrite(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        String text = call.getString("text", "");
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Echo", text));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+        Intent chooser = Intent.createChooser(send, null);
+        getActivity().runOnUiThread(() -> {
+            try { getActivity().startActivity(chooser); call.resolve(); }
+            catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
+    @PluginMethod
+    public void shareScan(PluginCall call) {
+        if (getActivity() == null) { call.reject("No activity"); return; }
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions options = new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build();
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(getActivity(), options).startScan()
+                .addOnSuccessListener((barcode) -> {
+                    JSObject r = new JSObject();
+                    if (barcode.getRawValue() != null) r.put("value", barcode.getRawValue());
+                    call.resolve(r);
+                })
+                .addOnCanceledListener(() -> call.resolve(new JSObject()))
+                .addOnFailureListener((e) -> {
+                    log(getContext(), "shareScan failed: " + e);
+                    call.reject("share_scan_unavailable");
+                });
+        } catch (Throwable e) {
+            log(getContext(), "shareScan failed: " + e);
+            call.reject("share_scan_unavailable");
+        }
     }
 
     // MARK: Store (small JSON documents)
@@ -626,10 +855,30 @@ public class EchoPlugin extends Plugin {
         if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) { call.resolve(new JSObject()); return; }
         Uri uri = data.getData();
         background(call, () -> {
-            File f = new File(Dirs.tmp(getContext()), "picked-" + System.currentTimeMillis() + ".img");
-            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
+            // Saved as a JPEG: the media server only serves known image types, and photos
+            // can be HEIC, which the web view cannot read.
+            long stamp = System.currentTimeMillis();
+            File raw = new File(Dirs.tmp(getContext()), "picked-" + stamp + ".raw");
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(raw)) {
                 if (in == null) throw new IOException("Cannot open image");
                 pipe(in, out);
+            }
+            File f = new File(Dirs.tmp(getContext()), "picked-" + stamp + ".jpg");
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(raw.getAbsolutePath(), bounds);
+                int sample = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2;
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sample;
+                Bitmap bitmap = BitmapFactory.decodeFile(raw.getAbsolutePath(), options);
+                if (bitmap == null) throw new IOException("Unsupported image");
+                try (OutputStream out = new FileOutputStream(f)) { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out); }
+                bitmap.recycle();
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                raw.delete();
             }
             JSObject r = new JSObject();
             r.put("path", f.getAbsolutePath());

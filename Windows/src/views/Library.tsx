@@ -11,6 +11,8 @@ import { Icon } from '../components/Icon';
 import { SearchField, Empty, openMenu, Segmented } from '../components/controls';
 import { SongList } from '../components/SongList';
 import { CollectionPage } from '../components/CollectionPage';
+import { onlineItems } from '../components/SongMenu';
+import { useOnline } from '../store/online';
 import { artURL, coverURL } from '../lib/bridge';
 import { totalDuration } from '../lib/format';
 import { fuzzyFilter } from '../lib/search';
@@ -169,6 +171,8 @@ export function AlbumsView({ favoritesOnly }: { favoritesOnly?: boolean }) {
                 { label: t('shuffle_action'), icon: 'shuffle', action: () => usePlayer.getState().playSongs(a.songs, 0, { shuffle: true }) },
                 { label: t('action_play_next'), icon: 'text.insert', action: () => usePlayer.getState().playNext(a.songs) },
                 { label: lib.favoriteAlbums.some((f) => albumKey(f.name, f.artist) === a.id) ? t('album_remove_favorite') : t('album_add_favorite'), icon: 'heart', action: () => lib.toggleFavoriteAlbum(a.name, a.artist) },
+                { label: t('share_title'), icon: 'square.and.arrow.up', action: () => useUI.getState().openSheet({ kind: 'share', subject: { kind: 'album', id: a.id } }) },
+                ...onlineItems({ kind: 'album', id: a.id }),
               ])}>
               <Artwork song={a.cover} size="100%" radius={13} shadow symbol="square.stack" />
               <span className="tile-title truncate">{a.name}</span>
@@ -197,6 +201,7 @@ export function AlbumDetail({ id }: { id: string }) {
       meta={[album.year, album.songs[0]?.genre, `${t('libraryview_songs_count', album.songs.length)}, ${totalDuration(total)}`].filter(Boolean).join(' · ')}
       actions={<>
         <button className="btn collection-btn icon" aria-label={favorite ? t('album_remove_favorite') : t('album_add_favorite')} title={favorite ? t('album_remove_favorite') : t('album_add_favorite')} onClick={() => lib.toggleFavoriteAlbum(album.name, album.artist)}><Icon name={favorite ? 'heart.fill' : 'heart'} size={18} /></button>
+        <button className="btn collection-btn icon" aria-label={t('share_title')} title={t('share_title')} onClick={() => useUI.getState().openSheet({ kind: 'share', subject: { kind: 'album', id: album.id } })}><Icon name="square.and.arrow.up" size={18} /></button>
         <button className="btn collection-btn icon" aria-label={t('album_find_missing')} title={t('album_find_missing')} onClick={() => useUI.getState().openSheet({ kind: 'albumMissing', albumId: album.id })}><Icon name="arrow.down.circle" size={18} /></button>
       </>}>
       {(filtered, tint) => <SongList songs={filtered} tint={tint} numbered={numbered} showArt={!numbered} subtitleFor={(s) => s.artist} />}
@@ -242,7 +247,11 @@ export function ArtistDetail({ id }: { id: string }) {
       artworkURL={artist.cover ? artURL(artist.cover.id, artist.cover.artwork, 'small') : undefined}
       artwork={<Artwork song={artist.cover} size="100%" round large symbol="person.fill" />}
       meta={`${t('libraryview_songs_count', artist.songs.length)} · ${t('libraryview_albums_count', albums.length)}`}
-      actions={<button className="btn collection-btn" onClick={() => useUI.getState().push({ name: 'onlineArtist', artist: { provider: 'youtubeMusic', id: '', name: artist.name } })}><Icon name="globe" size={17} />{t('artist_find_online')}</button>}>
+      actions={<>
+        <button className="btn collection-btn" onClick={() => useUI.getState().push({ name: 'onlineArtist', artist: { provider: 'youtubeMusic', id: '', name: artist.name } })}><Icon name="globe" size={17} />{t('artist_find_online')}</button>
+        <button className="btn collection-btn icon" aria-label={t('share_title')} title={t('share_title')} onClick={() => useUI.getState().openSheet({ kind: 'share', subject: { kind: 'artist', id: artist.id } })}><Icon name="square.and.arrow.up" size={18} /></button>
+        {useOnline.getState().session && <button className="btn collection-btn icon" aria-label={t('online_send_to_friends')} title={t('online_send_to_friends')} onClick={() => useUI.getState().openSheet({ kind: 'onlineSend', subject: { kind: 'artist', id: artist.id } })}><Icon name="paperplane" size={18} /></button>}
+      </>}>
       {(filtered, tint) => (
         <>
           {albums.length > 0 && filtered.length === top.length && (
@@ -290,6 +299,7 @@ export function PlaylistsView() {
                 <div style={{ position: 'relative' }}>
                   <PlaylistArtwork cover={p.cover} songs={songs} size="100%" radius={13} />
                   {p.smart && <span className="smart-badge"><Icon name="sparkles" size={13} /></span>}
+                  {p.onlineId && <span className="smart-badge" style={{ left: 'auto', right: 8 }} aria-label={t('online_shared_playlist')}><Icon name="person.2.fill" size={13} /></span>}
                 </div>
                 <span className="tile-title truncate">{p.nameKey ? t(p.nameKey) : p.name}</span>
                 <span className="tile-sub">{t('libraryview_songs_count', songs.length)}</span>
@@ -313,6 +323,13 @@ function playlistMenu(e: React.MouseEvent, p: Playlist, songs: Song[]) {
     { label: t('home_play'), icon: 'play.fill', action: () => usePlayer.getState().playSongs(songs) },
     { label: t('shuffle_action'), icon: 'shuffle', action: () => usePlayer.getState().playSongs(songs, 0, { shuffle: true }) },
     { label: t('action_play_next'), icon: 'text.insert', action: () => usePlayer.getState().playNext(songs) },
+    { separator: true, label: '' },
+    { label: t('share_title'), icon: 'square.and.arrow.up', action: () => ui.openSheet({ kind: 'share', subject: { kind: 'playlist', id: p.id } }) },
+    ...onlineItems({ kind: 'playlist', id: p.id }),
+    { label: t(p.onlineId ? 'online_shared_with_friends' : 'online_share_friends'), icon: 'person.2.fill', action: () => {
+      const shared = p.onlineId && useOnline.getState().sharedPlaylists.some((x) => x.id === p.onlineId);
+      if (shared) ui.push({ name: 'onlineShared', id: p.onlineId! }); else ui.openSheet({ kind: 'onlineSharePlaylist', playlistId: p.id });
+    } },
     { separator: true, label: '' },
     { label: t('action_edit_playlist'), icon: 'pencil', action: () => ui.openSheet({ kind: 'playlistEditor', playlistId: p.id }) },
     { label: t('action_delete_playlist'), icon: 'trash', destructive: true, action: async () => {
@@ -341,6 +358,10 @@ export function PlaylistDetail({ id }: { id: string }) {
       meta={`${t('libraryview_songs_count', songs.length)} · ${totalDuration(total)}${playlist.smart ? ' · ' + t('smart_automatic_detail') : ''}`}
       actions={<>
         {!playlist.smart && <button className="btn collection-btn icon" title={t('playlist_add_songs')} aria-label={t('playlist_add_songs')} onClick={() => ui.openSheet({ kind: 'songPicker', playlistId: id })}><Icon name="plus" size={18} /></button>}
+        <button className="btn collection-btn icon" title={t('share_title')} aria-label={t('share_title')} disabled={!songs.length} onClick={() => ui.openSheet({ kind: 'share', subject: { kind: 'playlist', id } })}><Icon name="square.and.arrow.up" size={18} /></button>
+        {(playlist.onlineId || useOnline.getState().session) && <button className="btn collection-btn icon" title={t(playlist.onlineId ? 'online_shared_with_friends' : 'online_share_friends')} aria-label={t(playlist.onlineId ? 'online_shared_with_friends' : 'online_share_friends')}
+          style={playlist.onlineId ? { color: 'var(--accent)' } : undefined}
+          onClick={() => (playlist.onlineId && useOnline.getState().sharedPlaylists.some((x) => x.id === playlist.onlineId) ? ui.push({ name: 'onlineShared', id: playlist.onlineId }) : ui.openSheet({ kind: 'onlineSharePlaylist', playlistId: id }))}><Icon name="person.2.fill" size={18} /></button>}
         <button className="btn collection-btn icon" title={t('action_edit_playlist')} aria-label={t('action_edit_playlist')} onClick={(e) => playlistMenu(e, playlist, songs)}><Icon name="ellipsis" size={18} /></button>
       </>}>
       {(filtered, tint) => filtered.length

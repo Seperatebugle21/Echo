@@ -157,6 +157,8 @@ struct EchoApp: App {
             .task {
                 EchoShortcuts.updateAppShortcutParameters()
                 PodcastStore.shared.prepare()
+                // Echo Online reports what plays to friends from launch on, when signed in.
+                _ = EchoOnline.shared
                 EchoWidgetSnapshotPublisher.refresh()
 
                 FetchDownloadEngine.shared
@@ -185,6 +187,12 @@ struct EchoApp: App {
             .onOpenURL { url in
 
                 if EchoWidgetDeepLink.handle(url) {
+                    return
+                }
+
+                // Echo Online: a confirmation or sign-in link that returns to echo://auth-callback.
+                if url.scheme?.lowercased() == "echo", url.host?.lowercased() == "auth-callback" {
+                    try? EchoOnline.shared.finishSignIn(callback: url)
                     return
                 }
 

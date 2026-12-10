@@ -5,7 +5,6 @@ struct HomeView: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeConfiguration.storageKey) private var storedLayout = ""
-    @AppStorage(AISettingsStore.enabledKey) private var intelligenceEnabled = false
     @State private var picks: [Song] = []
     @State private var recent: [Song] = []
     @State private var added: [Song] = []
@@ -15,6 +14,7 @@ struct HomeView: View {
     @State private var artistIDs: [String] = []
     @State private var showSettings = false
     @State private var showSearch = false
+    @State private var showOnline = false
     @State private var selectedSong: Song?
     @State private var optionsFeedback = 0
     @State private var podcastRecommendations = PodcastRecommendationsModel()
@@ -61,6 +61,7 @@ struct HomeView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showSearch) { SearchView() }
+            .fullScreenCover(isPresented: $showOnline) { EchoOnlineView() }
             .sheet(item: $selectedSong) { SongOptionsView(song: $0) }
             .sheet(item: Bindable(library).songToAddToPlaylist) { PlaylistPickerView(songs: [$0]) }
             .sheet(isPresented: Bindable(library).showEditSheet) {
@@ -69,6 +70,8 @@ struct HomeView: View {
             .task(id: library.songRevision) { await smartModel.prepare(library: library); await smartModel.updateListening() }
             .task(id: library.favoriteRevision) { await smartModel.prepare(library: library) }
             .task(id: recommendations.revision) { await smartModel.updateListening() }
+            .task(id: recommendations.revision) { await smartModel.updateTaste(library: library) }
+            .onAppear { if let migrated = HomeConfiguration.migrated(storedLayout) { storedLayout = migrated } }
             .onChange(of: player.playbackErrorKey) { if let key = player.playbackErrorKey { smartModel.reportPlaybackError(key) } }
             .alert("smart_playback_error", isPresented: Binding(get: { smartModel.errorKey != nil }, set: { if !$0 { smartModel.dismissError() } })) {
                 Button("action_close") { smartModel.dismissError() }
@@ -170,9 +173,12 @@ struct HomeView: View {
             Spacer(minLength: 4)
             HomeHeaderMotion(scroll: scroll, anchor: .trailing) {
                 HStack(spacing: 8) {
-                    if intelligenceEnabled {
-                        headerButton("sparkles", label: "ai_title") { AppRouter.shared.showIntelligence = true }
-                    }
+                    headerButton("person.2", label: "online_title") { showOnline = true }
+                        .overlay(alignment: .topTrailing) {
+                            if EchoOnline.shared.badgeCount > 0 {
+                                Circle().fill(.red).frame(width: 10, height: 10).offset(x: -4, y: 4).allowsHitTesting(false)
+                            }
+                        }
                     headerButton("magnifyingglass", label: "tab_search") { showSearch = true }
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
@@ -187,7 +193,7 @@ struct HomeView: View {
                 .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
                 .contentShape(.circle)
         }.buttonStyle(HomePressStyle()).accessibilityLabel(label)
-            .accessibilityIdentifier(symbol == "sparkles" ? "home-intelligence" : symbol == "gearshape" ? "home-settings" : "home-search")
+            .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : symbol == "person.2" ? "home-online" : "home-search")
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {

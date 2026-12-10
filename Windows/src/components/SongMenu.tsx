@@ -8,6 +8,14 @@ import { api, isAndroid } from '../lib/bridge';
 import { t } from '../i18n';
 import { onlineDevices } from '../lib/link';
 import { isPaired, upload, useLinkClient } from '../lib/linkClient';
+import { useOnline } from '../store/online';
+import type { ShareSubject } from '../lib/share';
+
+/** "Send to friends" (Echo Online), when signed in. */
+export function onlineItems(subject: ShareSubject): MenuItem[] {
+  if (!useOnline.getState().session) return [];
+  return [{ label: t('online_send_to_friends'), icon: 'paperplane', action: () => useUI.getState().openSheet({ kind: 'onlineSend', subject }) }];
+}
 
 interface Options { context?: Song[]; playlistId?: string; playlistIndex?: number; minimize?: boolean; queueIndex?: number }
 
@@ -34,6 +42,8 @@ export function songMenuItems(song: Song, options: Options = {}): MenuItem[] {
     items.push({ label: t('win_go_to_artist'), icon: 'person.fill', action: () => { ui.closeNowPlaying(); ui.closeAllSheets(); ui.push({ name: 'artist', id: fold(songArtists(song)[0] ?? song.artist) }); } });
     items.push(
       { label: t('action_edit_info'), icon: 'pencil', action: () => ui.openSheet({ kind: 'editSong', song }) },
+      { label: t('share_title'), icon: 'square.and.arrow.up', action: () => ui.openSheet({ kind: 'share', subject: { kind: 'song', song } }) },
+      ...onlineItems({ kind: 'song', song }),
     );
     if (!isAndroid) items.push({ label: t('win_show_in_explorer'), icon: 'folder', action: () => void api.library.reveal(song.file) });
     // Echo Link: straight to a connected phone (Windows) or to the PC (Android).

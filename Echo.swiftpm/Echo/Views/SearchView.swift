@@ -696,6 +696,7 @@ struct SearchView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(HomePressStyle())
+                    .songLongPressOptions(song)
                     .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: 8)))
 
                     if song.id != lastSongID {

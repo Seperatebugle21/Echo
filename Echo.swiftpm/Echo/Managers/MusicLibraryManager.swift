@@ -77,6 +77,30 @@ class MusicLibraryManager {
         return indexedSongs
     }
 
+    /// Albums grouped once per library change. Opening an album from the player or
+    /// from favorites used to regroup the whole library for one lookup.
+    @ObservationIgnored private var albumIndexRevision: UInt64?
+    @ObservationIgnored private var albumIndexGroups: [AlbumGroup] = []
+    @ObservationIgnored private var albumIndexByID: [String: AlbumGroup] = [:]
+
+    var albumGroups: [AlbumGroup] {
+        refreshAlbumIndex()
+        return albumIndexGroups
+    }
+
+    func albumGroup(id: String) -> AlbumGroup? {
+        refreshAlbumIndex()
+        return albumIndexByID[id]
+    }
+
+    private func refreshAlbumIndex() {
+        let revision = songRevision
+        guard albumIndexRevision != revision else { return }
+        albumIndexGroups = LibraryAlbums.groups(from: songs)
+        albumIndexByID = Dictionary(albumIndexGroups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        albumIndexRevision = revision
+    }
+
     private(set) var artistGroups: [ArtistGroup] = []
     private(set) var isLoadingArtists = false
     private(set) var artistGroupsByID: [String: ArtistGroup] = [:]
@@ -496,10 +520,12 @@ class MusicLibraryManager {
             favoriteSongIDs.removeAll {
                 $0 == song.id
             }
+            Task { @MainActor in EchoTaste.shared.record(.unfavorited, song: song) }
             
         } else {
             
             favoriteSongIDs.append(song.id)
+            Task { @MainActor in EchoTaste.shared.record(.favorited, song: song) }
         }
         
         saveFavorites()
@@ -628,6 +654,7 @@ class MusicLibraryManager {
         }
         if !playlists[index].songIDs.contains(song.id) {
             playlists[index].songIDs.append(song.id)
+            Task { @MainActor in EchoTaste.shared.record(.playlistAdd, song: song) }
         }
     }
 
@@ -741,6 +768,7 @@ class MusicLibraryManager {
                 song.id,
                 at: insertionIndex
             )
+        Task { @MainActor in EchoTaste.shared.record(.playlistAdd, song: song) }
     }
 
     func songMatching(title: String, artist: String) -> Song? {

@@ -32,6 +32,11 @@ struct MornyeDownloadRequest: Identifiable {
     let coverURL: URL?
     /// Told how many songs were queued.
     var onQueued: ((Int) -> Void)? = nil
+    /// An album in Echo's library the songs join: the ones Echo already has
+    /// right away, the others once their download finishes.
+    var destinationAlbum: LibraryAlbumDestination? = nil
+    /// Told, before `onQueued`, how many songs Echo already had and added to `destinationAlbum`.
+    var onAddedToAlbum: ((Int) -> Void)? = nil
 
     static func track(_ track: MornyeItem) -> MornyeDownloadRequest {
         MornyeDownloadRequest(
@@ -142,7 +147,8 @@ enum MornyeDownloadStart {
             await FetchDownloadChoice.$current.withValue(choice) { await perform() }
             return count
         case .collection(let tracks, let kind, let key, let asPlaylist):
-            return await MornyeFetchQueue.downloadAll(
+            let added = request.destinationAlbum.map { MornyeFetchQueue.addExisting(tracks, to: $0) } ?? 0
+            let queued = await MornyeFetchQueue.downloadAll(
                 tracks,
                 title: request.title,
                 subtitle: request.subtitle,
@@ -150,8 +156,11 @@ enum MornyeDownloadStart {
                 kind: kind,
                 key: key,
                 asPlaylist: asPlaylist,
+                destinationAlbum: request.destinationAlbum,
                 choice: choice
             )
+            request.onAddedToAlbum?(added)
+            return queued
         }
     }
 }

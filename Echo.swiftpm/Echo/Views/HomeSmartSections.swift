@@ -20,6 +20,9 @@ struct HomeSmartSections: View {
         VStack(alignment: .leading, spacing: 24) {
             switch selectedSection {
             case .hiddenGems: if !model.gems.isEmpty { hiddenGems }
+            case .recommended: if !model.recommended.isEmpty { tasteRail("home_recommended", model.recommended) }
+            case .rediscover: if !model.rediscover.isEmpty { tasteRail("home_rediscover", model.rediscover) }
+            case .stations: HomeStationsSection(width: coverWidth + 24, available: model.available)
             case .revisitAlbums: if !model.albums.isEmpty { revisitingAlbums }
             case .listeningWeek: weeklyMusic
             case .vibe: pickVibe
@@ -39,6 +42,12 @@ struct HomeSmartSections: View {
         VStack(alignment: .leading, spacing: 10) {
             HomeSectionTitle(title: "smart_hidden_gems").padding(.horizontal, 20)
             HomeSongRail(songs: model.gems, width: coverWidth, play: { play($0, model.gems) }, options: { selectedSong = $0 })
+        }
+    }
+    private func tasteRail(_ title: LocalizedStringKey, _ songs: [Song]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HomeSectionTitle(title: title).padding(.horizontal, 20)
+            HomeSongRail(songs: songs, width: coverWidth, play: { play($0, songs) }, options: { selectedSong = $0 })
         }
     }
     private var weeklyMusic: some View {

@@ -101,6 +101,8 @@ final class MornyeEngine {
 
     private func observe() {
         let center = NotificationCenter.default
+        // Verification pages open in Echo's own browser.
+        MornyeVerification.shared.listenForPages()
         observers.append(center.addObserver(forName: Name.present, object: nil, queue: .main) { _ in
             Task { @MainActor in MornyePresenter.shared.isPresented = true }
         })

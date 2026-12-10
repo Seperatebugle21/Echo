@@ -6,15 +6,15 @@ import CoreImage
 /// presses, transitions and scrolling feel like one continuous system.
 enum EchoMotion {
     /// Quick response for presses and small state changes.
-    static let snappy = Animation.spring(response: 0.3, dampingFraction: 0.82)
+    static let snappy = Animation.spring(response: 0.24, dampingFraction: 0.84)
     /// Default for content that moves or changes size.
-    static let fluid = Animation.spring(response: 0.5, dampingFraction: 0.86)
+    static let fluid = Animation.spring(response: 0.36, dampingFraction: 0.88)
     /// A soft overshoot for things that "land", like the cover when playback resumes.
-    static let bouncy = Animation.spring(response: 0.46, dampingFraction: 0.66)
+    static let bouncy = Animation.spring(response: 0.36, dampingFraction: 0.68)
     /// Releases after a press spring back with a little life.
-    static let release = Animation.spring(response: 0.42, dampingFraction: 0.6)
+    static let release = Animation.spring(response: 0.32, dampingFraction: 0.62)
     /// Slow crossfades for backgrounds and colors.
-    static let ambient = Animation.easeInOut(duration: 0.9)
+    static let ambient = Animation.easeInOut(duration: 0.6)
 
     static func motion(_ animation: Animation, reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : animation
@@ -91,12 +91,14 @@ private struct EchoRevealModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 26)
+            .offset(y: shown || reduceMotion ? 0 : 14)
             .onAppear {
                 guard !shown else { return }
-                let delay = Double(min(index, 8)) * 0.055
-                withAnimation(reduceMotion ? .easeOut(duration: 0.2)
-                              : .spring(response: 0.62, dampingFraction: 0.86).delay(delay)) {
+                // Short and barely staggered: content is visible, and so tappable,
+                // almost at once instead of after half a second.
+                let delay = Double(min(index, 6)) * 0.025
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15)
+                              : .spring(response: 0.32, dampingFraction: 0.9).delay(delay)) {
                     shown = true
                 }
             }

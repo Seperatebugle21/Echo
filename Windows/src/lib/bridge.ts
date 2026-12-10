@@ -58,6 +58,20 @@ export const on = bridge.on;
 export const pathForFile = bridge.pathForFile;
 const invoke = bridge.invoke;
 
+/** The clipboard: on Android through the phone itself, where the web view's own API often reads nothing. */
+export async function readClipboard(): Promise<string> {
+  if (isAndroid) {
+    const text = await invoke<string>('clipboard:read').catch(() => '');
+    if (text.trim()) return text;
+  }
+  return navigator.clipboard.readText().catch(() => '');
+}
+
+export async function writeClipboard(text: string): Promise<void> {
+  if (isAndroid && await invoke<void>('clipboard:write', text).then(() => true, () => false)) return;
+  await navigator.clipboard.writeText(text);
+}
+
 export const api = {
   store: {
     load: <T>(key: string) => invoke<T | null>('store:load', key),
@@ -119,6 +133,25 @@ export const api = {
     upload: (url: string, token: string, path: string) => invoke<{ status: number; data: any }>('link-client:upload', url, token, path),
     artworkFile: (id: string) => invoke<string>('link-client:artwork-file', id),
     discard: (path: string) => invoke<void>('link-client:discard', path),
+  },
+  share: {
+    start: (list: string, code: string, files: { file: string; ext: string; artwork?: string }[]) => invoke<{ a: string[]; p: number; k: string } | null>('share:start', list, code, files),
+    stop: () => invoke<void>('share:stop'),
+    find: (code: string) => invoke<{ a: string[]; p: number; k: string } | null>('share:find', code),
+    get: (url: string) => invoke<string | null>('share:get', url),
+    receive: (url: string, id: string, baseName: string) => invoke<string>('share:receive', url, id, baseName),
+    scan: () => invoke<string | null>('share:scan'),
+    pending: () => invoke<string | null>('share:pending'),
+    send: (text: string) => invoke<void>('share:send', text),
+  },
+  online: {
+    /** Signs in with Google or Apple in a window; resolves with the address it came back to. */
+    oauth: (url: string, callback: string) => invoke<string | null>('online:oauth', url, callback),
+    /** A sign-in answer the app was opened with (Android). */
+    pending: () => invoke<string | null>('online:pending'),
+    /** A live room's song ready to go online: as it is, or smaller when it is lossless. */
+    prepareAudio: (file: string) => invoke<{ file: string; ext: string; mime: string; temporary: boolean }>('online:prepare-audio', file),
+    discardAudio: (file: string) => invoke<void>('online:discard-audio', file),
   },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: {

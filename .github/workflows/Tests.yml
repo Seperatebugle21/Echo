@@ -28,7 +28,6 @@ jobs:
           - EchoBridgeTests
           - EchoFetchFormatTests
           - EchoWidgetModelTests
-          - EchoIntelligenceTests
           - EchoAudioEngineTests
         include:
           - job: EchoFeatureTests
@@ -46,8 +45,6 @@ jobs:
             scheme: EchoFetchFormatTests
           - job: EchoWidgetModelTests
             scheme: EchoWidgetModelTests
-          - job: EchoIntelligenceTests
-            scheme: EchoIntelligenceTests
           - job: EchoAudioEngineTests
             scheme: EchoFeatureTests
             extra: -only-testing:EchoFeatureTests/EchoAudioEngineTests

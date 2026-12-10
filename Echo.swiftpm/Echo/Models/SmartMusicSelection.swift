@@ -22,6 +22,10 @@ struct SmartMusicSelection: Sendable {
     let learning: [UUID: Learning]
     let now: Date
     var seed: UInt64 = 0
+    /// Decayed taste per song from EchoTaste (positive = liked lately).
+    var taste: [UUID: Double] = [:]
+    /// Hidden songs and songs resting after repeated quick skips.
+    var blocked: Set<UUID> = []
 
     static func artistKey(_ artist: String) -> String {
         artist.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -52,9 +56,10 @@ struct SmartMusicSelection: Sendable {
     func ranked(limit: Int, discover: Bool, excluding: Set<UUID> = [], anchor: Song? = nil) -> [Song] {
         let artists = affinity
         var scored: [(Song, Double)] = []
-        for song in songs where !excluding.contains(song.id) {
+        for song in songs where !excluding.contains(song.id) && !blocked.contains(song.id) {
             let data = learning[song.id] ?? Learning()
             var score = log1p(max(0, artists[Self.artistKey(song.artist), default: 0])) * 5
+            score += min(12, max(-12, (taste[song.id] ?? 0) * 2.5))
             if discover { score += novelty(song) }
             else {
                 score += min(14, Double(data.plays) + Double(data.completions) * 2)
@@ -70,6 +75,54 @@ struct SmartMusicSelection: Sendable {
         }
         scored.sort { $0.1 == $1.1 ? $0.0.id.uuidString < $1.0.id.uuidString : $0.1 > $1.1 }
         return Self.diverse(scored.map { $0.0 }, limit: limit)
+    }
+    /// "Aanbevolen voor jou": what the taste model likes most lately, not
+    /// played in the last day, max two songs per artist.
+    func forYou(limit: Int) -> [Song] {
+        var scored: [(Song, Double)] = []
+        for song in songs where !blocked.contains(song.id) {
+            let data = learning[song.id] ?? Learning()
+            let liked = self.taste[song.id] ?? 0
+            var score = min(15, max(-15, liked * 3))
+            if favorites.contains(song.id) { score += 2 }
+            score += log1p(Double(data.completions))
+            score -= min(4, Double(data.skips) * 0.5)
+            if let last = data.lastPlayed ?? song.lastPlayed, now.timeIntervalSince(last) < 86400 { score -= 4 }
+            guard score > 0.5 else { continue }
+            scored.append((song, score + tie(song.id) * 2))
+        }
+        scored.sort { $0.1 == $1.1 ? $0.0.id.uuidString < $1.0.id.uuidString : $0.1 > $1.1 }
+        return Self.diverse(scored.map(\.0), limit: limit)
+    }
+
+    /// "Herontdekken": songs you clearly liked that haven't played for a month or more.
+    func rediscover(limit: Int) -> [Song] {
+        var scored: [(Song, Double)] = []
+        for song in songs where !blocked.contains(song.id) {
+            let data = learning[song.id] ?? Learning()
+            guard let last = data.lastPlayed ?? song.lastPlayed else { continue }
+            let days = now.timeIntervalSince(last) / 86400
+            guard days >= 30 else { continue }
+            let liked = favorites.contains(song.id) || data.completions >= 2 || (taste[song.id] ?? 0) > 0.5
+            guard liked, data.skips <= data.completions + 1 else { continue }
+            var score = log1p(Double(data.completions)) * 2 + (favorites.contains(song.id) ? 3 : 0)
+            score += min(4, max(0, (taste[song.id] ?? 0)))
+            score += min(3, days / 60)
+            scored.append((song, score + tie(song.id) * 2))
+        }
+        scored.sort { $0.1 == $1.1 ? $0.0.id.uuidString < $1.0.id.uuidString : $0.1 > $1.1 }
+        return Self.diverse(scored.map(\.0), limit: limit)
+    }
+
+    /// A random draw from a ranked list: higher places are likelier, the
+    /// order is new every time, and no artist appears more than twice.
+    static func sample(_ ranked: [Song], count: Int) -> [Song] {
+        guard count > 0, !ranked.isEmpty else { return [] }
+        let keyed = ranked.enumerated().map { index, song -> (Song, Double) in
+            let weight = 1 / Double(index + 3)
+            return (song, pow(Double.random(in: 0.0001..<1), 1 / weight))
+        }
+        return diverse(keyed.sorted { $0.1 > $1.1 }.map(\.0), limit: count)
     }
     static func diverse(_ ranked: [Song], limit: Int) -> [Song] {
         guard limit > 0 else { return [] }

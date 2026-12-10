@@ -46,6 +46,25 @@ html.android.keyboard-open .tabbar-wrap, html.android.keyboard-open .mini-wrap {
   html.android ::-webkit-scrollbar { width: 0; height: 0; }
 }
 
+/* Fetch always fits the screen: nothing in it may make the page wider than the phone
+   (Samsung's larger display and font sizes did, and pushed buttons off to the right). */
+html.android, html.android body { max-width: 100vw; overflow-x: hidden; }
+html.android .page { overflow-x: hidden; }
+html.android .fetch-grid { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 100%; }
+html.android .fetch-grid > *, html.android .fetch-grid .group-wrap, html.android .fetch-grid .cell { min-width: 0; max-width: 100%; }
+html.android .fetch-grid .search-field { min-width: 0 !important; }
+
+/* Quick access and other artwork cards: the shadow is not cut off by the row, and the
+   scrim's blur (which Android draws with square, flickering edges) is left out. */
+html.android .rail { padding-top: 10px; padding-bottom: 26px; margin-bottom: -12px; }
+html.android .access-card, html.android .mix-card, html.android .discovery-card {
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
+  isolation: isolate;
+  transform: translateZ(0);
+}
+html.android .access-card:active, html.android .mix-card:active, html.android .discovery-card:active { transform: translateZ(0) scale(0.97); }
+html.android .art-surface-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: linear-gradient(to bottom, rgba(0,0,0,0.08), rgba(0,0,0,0.6)); }
+
 /* Narrow phones: rows with a text field or a segmented control get the room they need. */
 html.android .cell > input.field { min-width: 0; flex: 1; }
 @media (max-width: 520px) {

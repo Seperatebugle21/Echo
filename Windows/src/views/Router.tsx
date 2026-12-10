@@ -6,6 +6,7 @@ import { FetchQueueView, FetchView, OnlineAlbumView, OnlineArtistView, OnlineCol
 import { SearchView } from './Search';
 import { PodcastDetail, PodcastsView } from './Podcasts';
 import { SettingsPageView, SettingsView } from './Settings';
+import { OnlineAddFriendView, OnlineDiscoveryView, OnlineFriendView, OnlineInboxItemView, OnlineInboxView, OnlineLeaderboardView, OnlineProfileView, OnlineRoomView, OnlineSharedView, OnlineView } from './Online';
 
 export function TabRoot({ tab }: { tab: AppTab }) {
   switch (tab) {
@@ -18,6 +19,7 @@ export function TabRoot({ tab }: { tab: AppTab }) {
     case 'playlists': return <PlaylistsView />;
     case 'favorites': return <FavoritesView />;
     case 'songs': return <SongsView />;
+    case 'social': return <OnlineView />;
   }
 }
 
@@ -43,5 +45,15 @@ export function RouteView({ route }: { route: Route }) {
     case 'fetchQueue': return <FetchQueueView />;
     case 'settings': return <SettingsPageView page={route.page} />;
     case 'tab': return <TabRoot tab={route.tab} />;
+    case 'online': return <OnlineView back />;
+    case 'onlineFriend': return <OnlineFriendView id={route.id} />;
+    case 'onlineInbox': return <OnlineInboxView />;
+    case 'onlineInboxItem': return <OnlineInboxItemView id={route.id} />;
+    case 'onlineRoom': return <OnlineRoomView />;
+    case 'onlineShared': return <OnlineSharedView id={route.id} />;
+    case 'onlineProfile': return <OnlineProfileView />;
+    case 'onlineAdd': return <OnlineAddFriendView />;
+    case 'onlineLeaderboard': return <OnlineLeaderboardView />;
+    case 'onlineDiscovery': return <OnlineDiscoveryView />;
   }
 }

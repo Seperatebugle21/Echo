@@ -742,6 +742,8 @@ struct MornyeDownloadButton: View {
 struct MornyeCollectionView: View {
 
     let item: MornyeItem
+    /// Set when opened to complete an album in the library: its songs join that album.
+    var destinationAlbum: LibraryAlbumDestination? = nil
 
     @State private var collection: MornyeCollection?
     @State private var loading = false
@@ -756,7 +758,8 @@ struct MornyeCollectionView: View {
                     title: collection.title.isEmpty ? item.title : collection.title,
                     subtitle: collection.subtitle ?? (item.artist.isEmpty ? nil : item.artist),
                     coverURL: collection.coverURL ?? item.coverURL,
-                    tracks: collection.tracks
+                    tracks: collection.tracks,
+                    destinationAlbum: destinationAlbum
                 )
 
                 if !collection.albums.isEmpty {
@@ -863,10 +866,14 @@ struct MornyeTrackList: View {
     let subtitle: String?
     let coverURL: URL?
     let tracks: [MornyeItem]
+    /// An album in the library these songs join, from "Find missing songs".
+    var destinationAlbum: LibraryAlbumDestination? = nil
 
     @State private var manager = FetchManager.shared
+    @State private var library = MusicLibraryManager.shared
     @Environment(\.mornyeAskDownload) private var ask
     @State private var message: String?
+    @State private var addedToAlbum = 0
 
     var body: some View {
         let missing = tracks.filter(MornyeFetchQueue.needsDownload).count
@@ -884,6 +891,10 @@ struct MornyeTrackList: View {
                 message: message
             )
             .fetchHeaderRow()
+
+            if let destinationAlbum, !tracks.isEmpty {
+                albumCompletion(destinationAlbum)
+            }
         }
 
         if !tracks.isEmpty {
@@ -895,7 +906,40 @@ struct MornyeTrackList: View {
         }
     }
 
+    /// The album the songs join, and adding the ones Echo already has.
+    @ViewBuilder
+    private func albumCompletion(_ album: LibraryAlbumDestination) -> some View {
+        let _ = library.songRevision
+        let existing = MornyeFetchQueue.existingCount(tracks, toAddTo: album)
+        Text("album_completion_target \(album.name)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        Text("album_completion_add_hint")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        Button("album_add_existing \(existing)", systemImage: "plus.circle") {
+            let count = MornyeFetchQueue.addExisting(tracks, to: album)
+            withAnimation(.snappy) {
+                message = String(format: String(localized: "album_add_existing_result"), count)
+            }
+        }
+        .disabled(existing == 0)
+    }
+
     private func actions(missing: Int) -> [FetchCollectionAction] {
+        if let destinationAlbum {
+            let _ = library.songRevision
+            var primary = FetchCollectionAction(
+                id: "download",
+                title: EchoLocalization.string("album_download_and_add"),
+                detail: EchoLocalization.string("album_completion_add_hint"),
+                systemImage: "arrow.down",
+                prominent: true,
+                busy: false
+            ) { downloadAll(asPlaylist: false) }
+            primary.disabled = !MornyeFetchQueue.needsAlbumAssignment(tracks, to: destinationAlbum)
+            return [primary]
+        }
         var actions = [FetchCollectionAction.download(count: missing, isAlbum: kind == .album) {
             downloadAll(asPlaylist: false)
         }]
@@ -928,12 +972,18 @@ struct MornyeTrackList: View {
             coverURL: coverURL,
             onQueued: { queued in
                 withAnimation(.snappy) {
-                    message = String(
-                        format: EchoLocalization.string(asPlaylist ? "mornye_playlist_queued" : "mornye_queued"),
-                        queued
-                    )
+                    if destinationAlbum != nil {
+                        message = String(format: String(localized: "album_completion_result"), queued, addedToAlbum, 0)
+                    } else {
+                        message = String(
+                            format: EchoLocalization.string(asPlaylist ? "mornye_playlist_queued" : "mornye_queued"),
+                            queued
+                        )
+                    }
                 }
-            }
+            },
+            destinationAlbum: asPlaylist ? nil : destinationAlbum,
+            onAddedToAlbum: { addedToAlbum = $0 }
         )
         MornyeDownloadStart.start(request, ask: ask)
     }

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { api } from '../lib/bridge';
 
-export type AppTab = 'home' | 'library' | 'podcasts' | 'fetch' | 'search' | 'settings' | 'playlists' | 'favorites' | 'songs';
-export const allTabs: AppTab[] = ['home', 'library', 'podcasts', 'fetch', 'search', 'settings', 'playlists', 'favorites', 'songs'];
+export type AppTab = 'home' | 'library' | 'podcasts' | 'fetch' | 'search' | 'settings' | 'playlists' | 'favorites' | 'songs' | 'social';
+export const allTabs: AppTab[] = ['home', 'library', 'podcasts', 'fetch', 'search', 'settings', 'playlists', 'favorites', 'songs', 'social'];
 
 export type HomeSection =
   | 'nowPlaying' | 'quickAccess' | 'quickPicks' | 'forYou' | 'recentlyPlayed' | 'artists' | 'recentlyAdded'
@@ -152,11 +152,11 @@ export const useSettings = create<SettingsState>((set, get) => ({
 
 export const tabSymbol: Record<AppTab, string> = {
   home: 'house.fill', podcasts: 'dot.radiowaves', library: 'square.stack.fill', fetch: 'arrow.down.circle', search: 'magnifyingglass',
-  settings: 'gearshape.fill', playlists: 'music.note.list', favorites: 'heart.fill', songs: 'music.note',
+  settings: 'gearshape.fill', playlists: 'music.note.list', favorites: 'heart.fill', songs: 'music.note', social: 'person.2.fill',
 };
 export const tabTitle: Record<AppTab, string> = {
   home: 'contentview_home', podcasts: 'podcasts_title', library: 'contentview_library', fetch: 'contentview_fetch', search: 'contentview_search',
-  settings: 'contentview_settings', playlists: 'contentview_playlists', favorites: 'contentview_favorites', songs: 'contentview_songs',
+  settings: 'contentview_settings', playlists: 'contentview_playlists', favorites: 'contentview_favorites', songs: 'contentview_songs', social: 'contentview_social',
 };
 
 export const accentPresets: { id: string; hex: string }[] = [
