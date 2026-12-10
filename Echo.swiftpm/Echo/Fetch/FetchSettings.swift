@@ -66,11 +66,12 @@ final class FetchSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         quality = FetchQuality(rawValue: defaults.integer(forKey: Self.qualityKey)) ?? .kbps320
-        format = FetchFormat.stored(in: defaults)
+        let storedFormat = FetchFormat.stored(in: defaults)
+        format = storedFormat
         bestArtwork = defaults.bool(forKey: Self.bestArtworkKey)
         alwaysDefault = defaults.bool(forKey: Self.alwaysDefaultKey)
         defaultService = defaults.string(forKey: Self.defaultServiceKey) ?? ""
         defaultQuality = defaults.string(forKey: Self.defaultQualityKey) ?? ""
-        defaultFormat = defaults.string(forKey: Self.defaultFormatKey).flatMap(FetchFormat.init(rawValue:)) ?? format
+        defaultFormat = defaults.string(forKey: Self.defaultFormatKey).flatMap(FetchFormat.init(rawValue:)) ?? storedFormat
     }
 }
