@@ -94,7 +94,7 @@ struct HomeNowPlayingCardFace: View {
                 Text(LocalizedStringKey(player.currentSong == nil ? "home_ready_to_play" : "home_now_playing"))
                     .font(.system(size: 9, weight: .semibold)).tracking(2)
                     .contentTransition(.opacity)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(song.title).font(.title3.bold()).lineLimit(2)
                     Text(song.artist).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                 }
@@ -103,9 +103,7 @@ struct HomeNowPlayingCardFace: View {
                     : AnyTransition.asymmetric(
                         insertion: AnyTransition.offset(y: 12).combined(with: AnyTransition.opacity),
                         removal: AnyTransition.offset(y: -12).combined(with: AnyTransition.opacity)))
-                HomePlaybackWave()
-                    .frame(height: 28).padding(.top, 2)
-                HomePlaybackProgress(isActive: player.currentSong != nil)
+                HomePlaybackProgress(isActive: player.currentSong != nil).padding(.top, 10)
             }.frame(maxWidth: .infinity, alignment: .leading)
             ZStack(alignment: .bottomTrailing) {
                 // The record slides out from behind the sleeve and spins while the song plays.
@@ -161,7 +159,7 @@ private struct HomePlaybackProgress: View {
                         Capsule().fill(Color.accentColor)
                             .frame(width: geometry.size.width * (duration > 0 ? min(1, time / duration) : 0))
                     }
-            }.frame(height: 4)
+            }.frame(height: 3)
             Text(verbatim: formatted(duration))
         }.font(.system(size: 10, weight: .medium)).monospacedDigit()
             .accessibilityElement(children: .ignore)
@@ -171,54 +169,6 @@ private struct HomePlaybackProgress: View {
     private func formatted(_ value: Double) -> String {
         let seconds = Int(min(value, Double(Int.max / 2)))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-}
-
-private struct HomePlaybackWave: View {
-    @Environment(AudioPlayerManager.self) private var player
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var visible = false
-    @State private var capturing = false
-
-    private var animated: Bool {
-        visible && player.currentSong != nil && player.isPlaying && !player.isPodcast &&
-            !player.isPreparingAudio && !reduceMotion && scenePhase == .active
-    }
-
-    var body: some View {
-        // Only Canvas redraws at display cadence; the Home layout never receives frame ticks.
-        TimelineView(.animation(minimumInterval: 1.0 / 120.0, paused: !animated)) { _ in
-            Canvas { drawing, size in
-                let frame = player.homeVisualizationFrame()
-                let time = ProcessInfo.processInfo.systemUptime
-                let step = size.width / 32
-                for index in 0..<32 {
-                    let level = animated ? frame.level(at: index, time: time) : 0
-                    let height = 2 + (size.height - 2) * level
-                    let rect = CGRect(x: CGFloat(index) * step, y: (size.height - height) / 2,
-                                      width: max(1, step * 0.48), height: height)
-                    drawing.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.white.opacity(0.8)))
-                }
-            }
-        }
-        .onAppear { visible = true; updateCapture() }
-        .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
-        .onChange(of: animated) { updateCapture() }
-        .onDisappear { visible = false; stopCapture() }
-        .accessibilityHidden(true)
-    }
-
-    private func updateCapture() {
-        if animated && !capturing {
-            capturing = true
-            player.beginHomeVisualization()
-        } else if !animated { stopCapture() }
-    }
-    private func stopCapture() {
-        guard capturing else { return }
-        capturing = false
-        player.endHomeVisualization()
     }
 }
 

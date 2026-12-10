@@ -4,6 +4,7 @@ struct HomeView: View {
     @Environment(MusicLibraryManager.self) private var library
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(HomeConfiguration.storageKey) private var storedLayout = ""
     @AppStorage(AISettingsStore.enabledKey) private var intelligenceEnabled = false
     @State private var picks: [Song] = []
@@ -30,7 +31,7 @@ struct HomeView: View {
             GeometryReader { geometry in
                 let layout = HomeCardLayout(width: geometry.size.width)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
+                    VStack(alignment: .leading, spacing: 30) {
                         header.echoReveal(0)
                         ForEach(Array(HomeConfiguration.decode(storedLayout).sections.enumerated()), id: \.element.id) { index, section in
                             homeSection(section, layout: layout)
@@ -157,72 +158,70 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .bottom, spacing: 8) {
             // The title grows from the left edge and the buttons from the right edge,
             // so pulling Home down never pushes anything off screen.
             HomeHeaderMotion(scroll: scroll, anchor: .leading) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("homeview_title").font(.largeTitle.weight(.heavy))
-                    Text("home_tagline").font(.system(size: 9, weight: .medium)).tracking(3)
-                        .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text("homeview_title").font(.largeTitle.bold())
                 }
             }
             Spacer(minLength: 4)
             HomeHeaderMotion(scroll: scroll, anchor: .trailing) {
-                HStack(spacing: 8) {
+                // One quiet glass capsule instead of three separate bubbles.
+                HStack(spacing: 0) {
                     if intelligenceEnabled {
                         headerButton("sparkles", label: "ai_title") { AppRouter.shared.showIntelligence = true }
                     }
                     headerButton("magnifyingglass", label: "tab_search") { showSearch = true }
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
-            }
+                .padding(.horizontal, 4)
+                .background(.thinMaterial, in: .capsule)
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.06)) }
+            }.padding(.bottom, 4)
         }.padding(.horizontal, 20)
     }
 
     private func headerButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.title3.weight(.medium)).frame(width: 44, height: 44)
-                .background(.thinMaterial, in: .circle)
-                .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
-                .contentShape(.circle)
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 42, height: 42)
+                .contentShape(.rect)
         }.buttonStyle(HomePressStyle()).accessibilityLabel(label)
             .accessibilityIdentifier(symbol == "sparkles" ? "home-intelligence" : symbol == "gearshape" ? "home-settings" : "home-search")
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeSectionTitle(title: "home_quick_access").padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    NavigationLink { FavoritesView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-fav", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "libraryview_favorites", symbol: "heart.fill", count: favorites.count,
-                                            playlists: false, song: favorites.first, width: layout.access, accent: true)
-                            .echoZoomSource("home-fav", in: zoom)
-                    }
-                    NavigationLink { RecentPlayedView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-recent", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "home_recent", symbol: "clock", count: recent.count,
-                                            playlists: false, song: recent.first, width: layout.access)
-                            .echoZoomSource("home-recent", in: zoom)
-                    }
-                    NavigationLink { SongsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-songs", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "tab_songs", symbol: "music.note", count: localSongs.count,
-                                            playlists: false, song: added.first, width: layout.access)
-                            .echoZoomSource("home-songs", in: zoom)
-                    }
-                    NavigationLink { PlaylistsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-playlists", in: zoom) } label: {
-                        HomeQuickAccessCard(title: "libraryview_playlists", symbol: "music.note.list", count: library.playlists.count,
-                                            playlists: true, song: playlistArtworkSong, width: layout.access)
-                            .echoZoomSource("home-playlists", in: zoom)
-                    }
-                }.buttonStyle(HomePressStyle())
-                    .scrollTargetLayout()
-                    .padding(.vertical, 8)
-            }.scrollIndicators(.hidden)
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-                .scrollClipDisabled()
-                .scrollTargetBehavior(.viewAligned)
-        }
+        // A calm 2 × 2 grid of compact tiles; one column for accessibility text sizes.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2)
+        return VStack(alignment: .leading, spacing: 10) {
+            HomeSectionTitle(title: "home_quick_access")
+            LazyVGrid(columns: columns, spacing: 10) {
+                NavigationLink { FavoritesView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-fav", in: zoom) } label: {
+                    HomeQuickAccessCard(title: "libraryview_favorites", symbol: "heart.fill", count: favorites.count,
+                                        playlists: false, song: favorites.first, accent: true)
+                        .echoZoomSource("home-fav", in: zoom)
+                }
+                NavigationLink { RecentPlayedView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-recent", in: zoom) } label: {
+                    HomeQuickAccessCard(title: "home_recent", symbol: "clock", count: recent.count,
+                                        playlists: false, song: recent.first)
+                        .echoZoomSource("home-recent", in: zoom)
+                }
+                NavigationLink { SongsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-songs", in: zoom) } label: {
+                    HomeQuickAccessCard(title: "tab_songs", symbol: "music.note", count: localSongs.count,
+                                        playlists: false, song: added.first)
+                        .echoZoomSource("home-songs", in: zoom)
+                }
+                NavigationLink { PlaylistsView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-playlists", in: zoom) } label: {
+                    HomeQuickAccessCard(title: "libraryview_playlists", symbol: "music.note.list", count: library.playlists.count,
+                                        playlists: true, song: playlistArtworkSong)
+                        .echoZoomSource("home-playlists", in: zoom)
+                }
+            }.buttonStyle(HomePressStyle())
+        }.padding(.horizontal, 20)
     }
 
     private var playlistArtworkSong: Song? {

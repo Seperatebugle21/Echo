@@ -28,7 +28,7 @@ struct HomePressStyle: ButtonStyle {
 struct HomeSectionTitle: View {
     let title: LocalizedStringKey
     var body: some View {
-        Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -40,7 +40,7 @@ struct HomeSectionLink<Destination: View>: View {
             HStack {
                 HomeSectionTitle(title: title)
                 Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }.frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(HomePressStyle()).padding(.horizontal, 20)
     }
@@ -66,33 +66,50 @@ struct HomeArtworkSurface: View {
     }
 }
 
+/// A compact library shortcut: small cover, title and count on frosted glass.
 struct HomeQuickAccessCard: View {
     let title: LocalizedStringKey
     let symbol: String
     let count: Int
     let playlists: Bool
     let song: Song?
-    let width: CGFloat
     var accent = false
-    @ScaledMetric(relativeTo: .caption) private var height: CGFloat = 112
+    @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 52
+    @ScaledMetric(relativeTo: .caption) private var badge: CGFloat = 20
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(accent ? Color.accentColor : .black)
-                .frame(width: 32, height: 32).background(.white.opacity(0.96), in: .circle)
-                .accessibilityHidden(true)
-            Spacer(minLength: 4)
-            Text(title).font(.caption.weight(.bold)).lineLimit(2)
-            Text(verbatim: String(format: EchoLocalization.string(playlists ? "libraryview_playlists_count" : "libraryview_songs_count"), count))
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+        HStack(spacing: 10) {
+            ZStack {
+                Color.accentColor.opacity(0.16)
+                if let song {
+                    SongArtworkView(song: song, cornerRadius: 0).frame(width: side, height: side)
+                } else {
+                    Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Color.accentColor)
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(.rect(cornerRadius: 10))
+            .overlay(alignment: .bottomTrailing) {
+                if song != nil {
+                    Image(systemName: symbol).font(.system(size: badge * 0.5, weight: .bold))
+                        .foregroundStyle(accent ? Color.red : .black)
+                        .frame(width: badge, height: badge).background(.white, in: .circle)
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(verbatim: String(format: EchoLocalization.string(playlists ? "libraryview_playlists_count" : "libraryview_songs_count"), count))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
-        .padding(9).frame(width: width, height: height, alignment: .leading)
-        .background { HomeArtworkSurface(song: song, accent: accent) }
-        .clipShape(.rect(cornerRadius: 15))
-        .contentShape(.rect(cornerRadius: 15))
-        .homeCoverShadow()
+        .padding(7).padding(.trailing, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.thinMaterial, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.06)) }
+        .contentShape(.rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 }
@@ -133,7 +150,7 @@ private struct HomeSongTile: View {
     var body: some View {
         Button(action: launch) {
             VStack(alignment: .leading, spacing: 5) {
-                SongArtworkView(song: song, cornerRadius: 13).frame(width: width, height: width)
+                SongArtworkView(song: song, cornerRadius: 10).frame(width: width, height: width)
                     .homeCoverShadow()
                     .accessibilityHidden(true)
                 Text(song.title).font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -284,7 +301,7 @@ private struct HomeCoverShadow: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
         content
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.18), radius: 10, x: 0, y: 6)
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.3 : 0.1), radius: 8, x: 0, y: 4)
     }
 }
 
