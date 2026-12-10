@@ -92,11 +92,17 @@ enum FetchDownloadChoice {
     @TaskLocal static var current: MornyeDownloadChoice?
 
     /// Whether Fetch asks for a source, quality and format before a download
-    /// that is not from Mornye's own search: when a Mornye source downloads.
+    /// that is not from Mornye's own search: when a Mornye source downloads,
+    /// unless "Always use my defaults" is on in Fetch's options.
     @MainActor
     static var asks: Bool {
-        MornyePresenter.isIncluded && FetchDownloader.current.isMornye
-            && (MornyeDownloader.shared.overview?.asksQuality ?? true)
+        MornyePresenter.isIncluded && FetchDownloader.current.isMornye && !FetchSettings.shared.alwaysDefault
+    }
+
+    /// Downloads with the source, quality and format chosen in Fetch's options.
+    @MainActor
+    static var usesDefault: Bool {
+        MornyePresenter.isIncluded && FetchDownloader.current.isMornye && FetchSettings.shared.alwaysDefault
     }
 
     /// Runs `perform` after the choices when Fetch asks for them, else right away.
@@ -110,7 +116,12 @@ enum FetchDownloadChoice {
         perform: @escaping @MainActor () async -> Void
     ) {
         guard asks, let ask else {
-            Task { await perform() }
+            if usesDefault {
+                let choice = FetchSettings.shared.defaultChoice
+                Task { await FetchDownloadChoice.$current.withValue(choice) { await perform() } }
+            } else {
+                Task { await perform() }
+            }
             return
         }
         ask(MornyeDownloadRequest(
@@ -125,14 +136,16 @@ enum FetchDownloadChoice {
 @MainActor
 enum MornyeDownloadStart {
 
-    /// Asks for the choices when Mornye is set to ask; otherwise queues
-    /// right away with the defaults.
+    /// Asks for the choices, unless "Always use my defaults" is on in Fetch's
+    /// options: then it queues right away with the choice made there.
     static func start(_ request: MornyeDownloadRequest, ask: ((MornyeDownloadRequest) -> Void)?) {
-        if let ask, MornyeDownloader.shared.overview?.asksQuality ?? true {
+        let settings = FetchSettings.shared
+        if let ask, !settings.alwaysDefault {
             ask(request)
         } else {
+            let choice = settings.alwaysDefault ? settings.defaultChoice : .defaults
             Task {
-                let queued = await perform(request, choice: .defaults)
+                let queued = await perform(request, choice: choice)
                 request.onQueued?(queued)
             }
         }
@@ -529,8 +542,8 @@ struct MornyeDownloadSheet: View {
 
     private var askSection: some View {
         Toggle(isOn: Binding(
-            get: { downloader.overview?.asksQuality ?? true },
-            set: { enabled in Task { try? await downloader.setAskQuality(enabled) } }
+            get: { !FetchSettings.shared.alwaysDefault },
+            set: { FetchSettings.shared.alwaysDefault = !$0 }
         )) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("mornye_ask_each_time")
@@ -587,5 +600,17 @@ private extension View {
             RoundedRectangle(cornerRadius: 23, style: .continuous)
                 .stroke(Color.primary.opacity(0.07), lineWidth: 1)
         }
+    }
+}
+
+
+extension FetchSettings {
+    /// What "Always use my defaults" downloads with.
+    var defaultChoice: MornyeDownloadChoice {
+        MornyeDownloadChoice(
+            service: defaultService.isEmpty ? nil : defaultService,
+            quality: defaultQuality.isEmpty ? nil : defaultQuality,
+            format: defaultFormat
+        )
     }
 }

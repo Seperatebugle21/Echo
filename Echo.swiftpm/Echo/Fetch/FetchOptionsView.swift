@@ -139,72 +139,63 @@ struct FetchOptionsView: View {
 
     // MARK: Default download
 
-    /// Always download with the chosen source and format, without asking which
-    /// source to use for every download (asking is off unless you turn it on).
+    /// Off (the default), Fetch asks for a source and quality before every
+    /// download. On, it passes the choice made here straight to the download.
     private var defaultDownloadSection: some View {
-        let overview = downloader.overview
-        let services = overview?.downloadServices ?? []
-        let alwaysDefault = !(overview?.asksQuality ?? false)
-        let service = services.first { $0.id == overview?.downloadService } ?? services.first
+        let services = defaultServices
+        let service = services.first { $0.id == settings.defaultService } ?? services.first
         return Section {
-            Toggle(isOn: Binding(
-                get: { alwaysDefault },
-                set: { on in
-                    Task {
-                        try? await downloader.setAskQuality(!on)
-                        if on, let service { useAsDownloader(service.id) }
-                    }
-                }
-            )) {
+            Toggle(isOn: $settings.alwaysDefault) {
                 FetchOptionLabel("fetch_always_default", detail: "fetch_always_default_detail",
                                  systemImage: "checkmark.seal.fill", tint: .green)
             }
-            .disabled(overview == nil)
 
-            if alwaysDefault, overview != nil {
-                if services.isEmpty {
-                    LabeledContent {
-                        Text("mornye_none").foregroundStyle(.secondary)
-                    } label: {
-                        FetchOptionLabel("fetch_default_download_source", systemImage: "shippingbox.fill", tint: .indigo)
+            if settings.alwaysDefault {
+                Picker(selection: Binding(
+                    get: { service?.id ?? "" },
+                    set: { id in
+                        settings.defaultService = id
+                        settings.defaultQuality = ""
                     }
-                } else {
+                )) {
+                    if services.isEmpty { Text("mornye_none").tag("") }
+                    ForEach(services) { Text(verbatim: $0.name).tag($0.id) }
+                } label: {
+                    FetchOptionLabel("fetch_default_download_source", systemImage: "shippingbox.fill", tint: .indigo)
+                }
+                .pickerStyle(.menu)
+
+                if let qualities = service?.qualities, !qualities.isEmpty {
                     Picker(selection: Binding(
-                        get: { service?.id ?? "" },
-                        // Also makes this source Fetch's downloader, which tells Mornye.
-                        set: { id in useAsDownloader(id) }
+                        get: { qualities.contains { $0.id == settings.defaultQuality } ? settings.defaultQuality : "" },
+                        set: { settings.defaultQuality = $0 }
                     )) {
-                        ForEach(services) { Text(verbatim: $0.name).tag($0.id) }
+                        Text("mornye_default").tag("")
+                        ForEach(qualities) { Text(verbatim: $0.title).tag($0.id) }
                     } label: {
-                        FetchOptionLabel("fetch_default_download_source", systemImage: "shippingbox.fill", tint: .indigo)
+                        FetchOptionLabel("mornye_quality", systemImage: "waveform", tint: .orange)
                     }
                     .pickerStyle(.menu)
-
-                    if let qualities = service?.qualities, !qualities.isEmpty {
-                        Picker(selection: Binding(
-                            get: { qualities.contains { $0.id == overview?.defaultQuality } ? overview?.defaultQuality ?? "" : qualities[0].id },
-                            set: { id in Task { try? await downloader.setDefaultQuality(id) } }
-                        )) {
-                            ForEach(qualities) { Text(verbatim: $0.title).tag($0.id) }
-                        } label: {
-                            FetchOptionLabel("fetch_default_download_format", systemImage: "slider.horizontal.3", tint: .orange)
-                        }
-                        .pickerStyle(.menu)
-                    }
                 }
+
+                Picker(selection: $settings.defaultFormat) {
+                    ForEach(FetchFormat.allCases) { Text(verbatim: $0.title).tag($0) }
+                } label: {
+                    FetchOptionLabel("fetch_default_download_format", systemImage: "doc.badge.gearshape", tint: .teal)
+                }
+                .pickerStyle(.menu)
             }
         } header: {
             Text("fetch_default_download")
         } footer: {
-            Text(LocalizedStringKey(alwaysDefault ? "fetch_default_download_footer" : "fetch_default_download_ask_footer"))
+            Text(LocalizedStringKey(settings.alwaysDefault ? "fetch_default_download_footer" : "fetch_default_download_ask_footer"))
         }
-        .animation(.snappy(duration: 0.25), value: alwaysDefault)
+        .animation(.snappy(duration: 0.25), value: settings.alwaysDefault)
     }
 
-    /// Fetch downloads through this Mornye source from now on.
-    private func useAsDownloader(_ id: String) {
-        FetchDownloader.current = .mornye(id)
-        mornyeService = UserDefaults.standard.string(forKey: FetchDownloader.mornyeKey) ?? ""
+    /// The Mornye sources that can download.
+    private var defaultServices: [MornyeService] {
+        downloader.overview?.downloadServices ?? []
     }
 
     // MARK: Downloads

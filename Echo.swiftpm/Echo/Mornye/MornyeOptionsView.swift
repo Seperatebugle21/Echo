@@ -103,9 +103,10 @@ struct MornyeOptionsView: View {
                 }
             }
 
+            // Echo's own choice (Fetch options), not a Mornye setting.
             Toggle(isOn: Binding(
-                get: { overview.asksQuality },
-                set: { enabled in Task { await run("ask") { try await downloader.setAskQuality(enabled) } } }
+                get: { !FetchSettings.shared.alwaysDefault },
+                set: { FetchSettings.shared.alwaysDefault = !$0 }
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("mornye_ask_each_time")

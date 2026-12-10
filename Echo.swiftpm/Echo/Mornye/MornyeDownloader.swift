@@ -155,22 +155,11 @@ final class MornyeDownloader {
     @discardableResult
     func loadOverview(refresh: Bool = false) async throws -> MornyeOverview {
         let result = try await call(refresh ? "refresh" : "overview")
-        var overview = MornyeOverview(result as? [String: Any] ?? [:])
-        // Downloads use the default source and quality unless you turn asking on:
-        // asking before every download is now off, also for an existing install (once).
-        if overview.isReady, !UserDefaults.standard.bool(forKey: Self.askOffMigrationKey) {
-            UserDefaults.standard.set(true, forKey: Self.askOffMigrationKey)
-            if overview.asksQuality {
-                _ = try? await call("setAskQuality", ["enabled": false])
-                if let reloaded = try? await call("overview") as? [String: Any] { overview = MornyeOverview(reloaded) }
-            }
-        }
+        let overview = MornyeOverview(result as? [String: Any] ?? [:])
         self.overview = overview
         Self.remember(overview)
         return overview
     }
-
-    private static let askOffMigrationKey = "mornye.askOffByDefault"
 
     // MARK: Remembered sources
     //
@@ -261,11 +250,6 @@ final class MornyeDownloader {
 
     func setDownloadService(_ id: String) async throws {
         _ = try await call("setDownloadService", ["id": id])
-        try? await loadOverview()
-    }
-
-    func setDefaultQuality(_ id: String) async throws {
-        _ = try await call("setDefaultQuality", ["quality": id])
         try? await loadOverview()
     }
 
