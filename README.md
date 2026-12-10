@@ -64,6 +64,14 @@ Play music in the background, manage a shared music and podcast queue, and route
 
 The mini-player and full-screen player provide a consistent listening interface across the app, with system playback controls available while the device is locked.
 
+### Echo Link: iPhone and PC together
+
+Settings → Connect to PC pairs Echo with Echo for Windows on the same Wi-Fi (scan the QR code or enter the address and 6-digit code). The iPhone becomes a full remote for the PC: cover, seek, volume, shuffle, repeat, favorite and the whole queue (play from here, reorder, remove, clear, played songs). Browse the PC's songs, albums and playlists to play or queue them on the PC or download them, and send single songs (song options → Send to PC), playlists or everything missing the other way. While Echo runs, the PC sees and controls the iPhone's player and queue as well, and can send songs and playlists to it or get them from it. Either side can continue what the other plays at the same position.
+
+### App icons
+
+Settings → App customization → App icon offers 13 icons. The artwork lives in `Design/AppIcons/`; `Scripts/make-app-icons.py` makes the iOS asset sets and the Android launcher icons from it.
+
 ### Backup and restore
 
 Settings → Back up & restore saves the library, artwork, playlists, favorites, listening history, podcasts and settings, optionally with all music files, as one `.echobackup` file in Files or iCloud Drive. Restoring checks the file first and applies it the next time Echo starts. Sign-ins such as Spotify are not included.

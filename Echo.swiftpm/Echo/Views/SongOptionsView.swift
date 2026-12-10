@@ -178,6 +178,9 @@ struct SongOptionsView: View {
                     // Op de Apple Watch zetten
                     SendToWatchButton { [song] }
 
+                    // Naar de gekoppelde pc sturen
+                    SendToPCButton { [song] }
+
 
                     Divider()
                         .padding(.vertical, 8)

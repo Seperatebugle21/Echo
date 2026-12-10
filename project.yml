@@ -50,6 +50,8 @@ targets:
         INFOPLIST_FILE: Echo.swiftpm/Info.plist
         CODE_SIGN_ENTITLEMENTS: Configuration/Echo.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The other AppIcon-* sets become alternate icons (Settings → App customization).
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"

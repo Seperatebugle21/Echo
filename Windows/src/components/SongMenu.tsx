@@ -6,6 +6,8 @@ import { albumKey, fold, songArtists, useLibrary } from '../store/library';
 import { confirm, toast, useUI } from '../store/ui';
 import { api, isAndroid } from '../lib/bridge';
 import { t } from '../i18n';
+import { onlineDevices } from '../lib/link';
+import { isPaired, upload, useLinkClient } from '../lib/linkClient';
 
 interface Options { context?: Song[]; playlistId?: string; playlistIndex?: number; minimize?: boolean; queueIndex?: number }
 
@@ -34,6 +36,11 @@ export function songMenuItems(song: Song, options: Options = {}): MenuItem[] {
       { label: t('action_edit_info'), icon: 'pencil', action: () => ui.openSheet({ kind: 'editSong', song }) },
     );
     if (!isAndroid) items.push({ label: t('win_show_in_explorer'), icon: 'folder', action: () => void api.library.reveal(song.file) });
+    // Echo Link: straight to a connected phone (Windows) or to the PC (Android).
+    for (const d of isAndroid ? [] : onlineDevices()) {
+      items.push({ label: t('win_link_send_to_device', d.name), icon: 'iphone', action: () => void api.link.deviceJob(d.id, { type: 'receive', songIds: [song.id], favorites: favorite ? [song.id] : [] }).then(() => toast(t('win_link_sent_to_phone', 1), 'iphone')) });
+    }
+    if (isAndroid && isPaired()) items.push({ label: t('win_link_send_to_device', useLinkClient.getState().pcName), icon: 'desktopcomputer', action: () => void upload([song]) });
   }
   if (options.playlistId != null && options.playlistIndex != null) {
     items.push({ separator: true, label: '' }, { label: t('win_remove_from_playlist'), icon: 'minus.circle.fill', destructive: true, action: () => lib.removeFromPlaylist(options.playlistId!, options.playlistIndex!) });

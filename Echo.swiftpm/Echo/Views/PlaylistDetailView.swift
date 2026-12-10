@@ -169,6 +169,15 @@ struct PlaylistDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                if !songs.isEmpty && !searching && EchoLink.shared.isPaired {
+                    Menu {
+                        SendToPCButton(songs: { songs }, playlist: currentPlaylist)
+                    } label: { Image(systemName: "desktopcomputer") }
+                    .accessibilityLabel(Text(verbatim: EchoLink.shared.pcName))
+                    .tint(.primary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 if !songs.isEmpty && !searching && WatchLinkPhone.shared.isAppInstalled {
                     Menu {
                         Button("watch_send", systemImage: "applewatch") { WatchLinkPhone.shared.send(playlist: currentPlaylist) }

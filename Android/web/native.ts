@@ -11,7 +11,10 @@ export interface EchoNativePlugin {
   storeLoadAll(): Promise<{ entries: Record<string, string> }>;
   storeSave(o: { key: string; value: string }): Promise<void>;
   http(o: { url: string; method?: string; headers?: Record<string, string>; body?: string; timeout?: number }): Promise<{ status: number; url: string; headers: Record<string, string>; data: string }>;
-  downloadFile(o: { id: string; url: string; name: string; folder: 'podcast' | 'tmp' }): Promise<{ path: string }>;
+  downloadFile(o: { id: string; url: string; name: string; folder: 'podcast' | 'tmp' | 'music'; headers?: Record<string, string> }): Promise<{ path: string }>;
+  uploadFile(o: { url: string; path: string; method?: string; headers?: Record<string, string>; timeout?: number }): Promise<{ status: number; text: string }>;
+  appIcon(): Promise<{ id: string }>;
+  setAppIcon(o: { id: string }): Promise<void>;
   exists(o: { paths: string[] }): Promise<{ result: boolean[] }>;
   deleteFiles(o: { paths: string[] }): Promise<void>;
   writeTempFile(o: { name: string; data: string }): Promise<{ path: string }>;
@@ -47,6 +50,7 @@ export interface EchoNativePlugin {
   addListener(event: 'backupProgress', fn: (e: { fraction: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'mediaAction', fn: (e: { action: string; seekTime?: number }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'backButton', fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'openLink', fn: (e: { url: string }) => void): Promise<PluginListenerHandle>;
 }
 
 export const Native = registerPlugin<EchoNativePlugin>('EchoNative', {

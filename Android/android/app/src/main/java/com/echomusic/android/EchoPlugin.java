@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -49,6 +50,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
@@ -81,6 +83,7 @@ public class EchoPlugin extends Plugin {
     @Override
     public void load() {
         current = this;
+        if (getActivity() != null) openLink(getActivity().getIntent());
         if (CookieHandler.getDefault() == null) CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
         io.execute(() -> {
             try {
@@ -93,6 +96,22 @@ public class EchoPlugin extends Plugin {
                 ytdlpReady.countDown();
             }
         });
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        openLink(intent);
+    }
+
+    /** echo://link?host=…&code=… (the QR code of Echo for Windows) goes to Settings → Connect to PC. */
+    private void openLink(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !"echo".equals(data.getScheme()) || !"link".equals(data.getHost())) return;
+        JSObject e = new JSObject();
+        e.put("url", data.toString());
+        notifyListeners("openLink", e, true);
+        intent.setData(null);
     }
 
     static void log(Context context, String message) {
@@ -215,10 +234,11 @@ public class EchoPlugin extends Plugin {
             String id = call.getString("id", "");
             String url = call.getString("url");
             String name = Dirs.safeName(call.getString("name", "download"), "download");
-            File dir = "podcast".equals(call.getString("folder")) ? Dirs.podcasts(getContext()) : Dirs.tmp(getContext());
+            String folder = call.getString("folder", "tmp");
+            File dir = "podcast".equals(folder) ? Dirs.podcasts(getContext()) : "music".equals(folder) ? Dirs.music(getContext()) : Dirs.tmp(getContext());
             File target = new File(dir, name);
             File temp = new File(target.getPath() + ".part");
-            HttpURLConnection c = open(url, null, 600000);
+            HttpURLConnection c = open(url, call.getObject("headers", null), 600000);
             int status = c.getResponseCode();
             if (status >= 400) throw new IOException("HTTP " + status);
             long total = c.getContentLengthLong();
@@ -245,6 +265,70 @@ public class EchoPlugin extends Plugin {
             r.put("path", target.getAbsolutePath());
             call.resolve(r);
         });
+    }
+
+    /** Sends a file as the request body (Echo Link: a song to the PC). */
+    @PluginMethod
+    public void uploadFile(PluginCall call) {
+        background(call, () -> {
+            File file = new File(call.getString("path", ""));
+            if (!file.isFile()) throw new IOException("Missing file");
+            HttpURLConnection c = open(call.getString("url"), call.getObject("headers", new JSObject()), call.getInt("timeout", 600000));
+            c.setRequestMethod(call.getString("method", "POST"));
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(file.length());
+            c.setRequestProperty("Content-Type", "application/octet-stream");
+            try (InputStream in = new FileInputStream(file); OutputStream out = c.getOutputStream()) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            int status = c.getResponseCode();
+            InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+            JSObject r = new JSObject();
+            r.put("status", status);
+            r.put("text", in == null ? "" : new String(readAll(in), StandardCharsets.UTF_8));
+            call.resolve(r);
+        });
+    }
+
+    // MARK: App icon (activity aliases in AndroidManifest.xml; exactly one is enabled)
+
+    static final String[] ICONS = { "classic", "waves", "forward", "ripple", "fade", "cassette", "play", "headphones", "valley", "vinyl", "notes", "pulse", "letter" };
+
+    private ComponentName iconComponent(String id) {
+        String cls = MainActivity.class.getPackage().getName() + ".Icon" + id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+        return new ComponentName(getContext(), cls);
+    }
+
+    private String currentIcon() {
+        PackageManager pm = getContext().getPackageManager();
+        for (String id : ICONS) {
+            int state = pm.getComponentEnabledSetting(iconComponent(id));
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && id.equals("classic"))) return id;
+        }
+        return "classic";
+    }
+
+    @PluginMethod
+    public void appIcon(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("id", currentIcon());
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void setAppIcon(PluginCall call) {
+        String id = call.getString("id", "classic");
+        if (!Arrays.asList(ICONS).contains(id)) { call.reject("Unknown icon"); return; }
+        if (id.equals(currentIcon())) { call.resolve(); return; }
+        PackageManager pm = getContext().getPackageManager();
+        // The new icon first, so there is never a moment without one.
+        pm.setComponentEnabledSetting(iconComponent(id), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        for (String other : ICONS) {
+            if (!other.equals(id)) pm.setComponentEnabledSetting(iconComponent(other), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        }
+        call.resolve();
     }
 
     // MARK: Files

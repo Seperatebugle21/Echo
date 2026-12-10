@@ -2,6 +2,7 @@ import type {
   AppInfo, ArtistPage, BackupSummary, CatalogResults, FetchItem, FetchSettings, ImportResult, LyricsResult,
   OnlineTrack, PlayerSnapshot, PodcastEpisode, PodcastFeed, PodcastShow, Song, ToolStatus, TrackCollection,
 } from '../../shared/types';
+import type { LinkDeviceInfo, LinkDeviceLibrary, LinkJobInput } from '../../shared/link';
 
 interface Bridge {
   platform: string;
@@ -106,6 +107,18 @@ export const api = {
     forget: (id: string) => invoke<LinkStatus>('link:forget', id),
     rename: (name: string) => invoke<LinkStatus>('link:rename', name),
     player: (snapshot: unknown) => invoke<void>('link:player', snapshot),
+    /** Paired phones with what they play (Windows). */
+    devices: () => invoke<LinkDeviceInfo[]>('link:devices'),
+    deviceLibrary: (id: string) => invoke<LinkDeviceLibrary | null>('link:device-library', id),
+    deviceJob: (id: string, job: LinkJobInput) => invoke<boolean>('link:device-job', id, job),
+  },
+  /** Android: this phone as a client of Echo for Windows (see lib/linkClient.ts). */
+  linkClient: {
+    request: (url: string, method: string, token: string, body?: unknown) => invoke<{ status: number; data: any }>('link-client:request', url, method, token, body),
+    download: (url: string, token: string, name: string) => invoke<string>('link-client:download', url, token, name),
+    upload: (url: string, token: string, path: string) => invoke<{ status: number; data: any }>('link-client:upload', url, token, path),
+    artworkFile: (id: string) => invoke<string>('link-client:artwork-file', id),
+    discard: (path: string) => invoke<void>('link-client:discard', path),
   },
   ai: { chat: (base: string, key: string, body: unknown) => invoke<any>('ai:chat', base, key, body) },
   lyrics: {
@@ -137,6 +150,9 @@ export const api = {
     clearCache: () => invoke<void>('app:clear-cache'),
     log: (...args: unknown[]) => invoke<void>('app:log', ...args),
     readLog: () => invoke<string>('app:read-log'),
+    /** Android: the launcher icon (Settings → App customization). */
+    icon: () => invoke<string>('app:icon'),
+    setIcon: (id: string) => invoke<void>('app:set-icon', id),
   },
 };
 

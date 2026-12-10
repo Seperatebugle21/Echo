@@ -6,7 +6,10 @@ import UIKit
 //
 // The PC runs a small server (Settings → Connect phone on the PC). This iPhone
 // pairs once with the 6-digit code, then copies music in both directions, sends
-// playlists and favorites, controls playback on the PC, and hands playback over.
+// playlists and favorites, controls playback and the queue on the PC, and hands
+// playback over. With protocol 2 the PC sees this iPhone too: while Echo runs,
+// it reports what plays and its library, and picks up work from the PC with a
+// long poll (EchoLinkDevice.swift), so the PC can control it and move music.
 
 struct EchoLinkPCSong: Codable, Identifiable, Hashable {
     let id: String
@@ -17,8 +20,10 @@ struct EchoLinkPCSong: Codable, Identifiable, Hashable {
     var genre: String?
     var year: Int?
     var trackNumber: Int?
+    var discNumber: Int?
     var duration: Double
     var hasArtwork: Bool
+    var artwork: Int?
     var hasLyrics: Bool
     var fileName: String
     var size: Int
@@ -43,6 +48,7 @@ struct EchoLinkQueueItem: Codable, Hashable {
     let artist: String
     var album: String?
     var duration: Double?
+    var artwork: Int?
 }
 
 struct EchoLinkPlayer: Codable {
@@ -56,9 +62,17 @@ struct EchoLinkPlayer: Codable {
     var position: Double?
     var duration: Double?
     var volume: Double?
+    var canVolume: Bool?
     var shuffle: Bool?
     var `repeat`: String?
+    var favorite: Bool?
+    /// The current song and what comes after it.
     var queue: [EchoLinkQueueItem]?
+    /// Absolute position of queue[0] in the PC's whole queue.
+    var queueStart: Int?
+    /// Songs before the current one, oldest first.
+    var history: [EchoLinkQueueItem]?
+    var queueTotal: Int?
 }
 
 struct EchoLinkTransfer: Equatable {
@@ -69,6 +83,12 @@ struct EchoLinkTransfer: Equatable {
     var added = 0
     var skipped = 0
     var failed = 0
+    var toPhone: Bool { titleKey == "echolink_receiving" }
+}
+
+/// Carries a transfer's result out of the transfer queue.
+@MainActor final class EchoLinkResultBox {
+    var songs: [String: Song] = [:]
 }
 
 enum EchoLinkError: LocalizedError {
@@ -99,6 +119,8 @@ final class EchoLink {
     private(set) var token: String?
     var library: EchoLinkLibrary?
     var player: EchoLinkPlayer?
+    /// When `player` arrived, to move the position along while it plays.
+    var playerDate = Date()
     var reachable = false
     var transfer: EchoLinkTransfer?
     var message: String?
@@ -109,14 +131,23 @@ final class EchoLink {
     var pendingCode = ""
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
-    @ObservationIgnored private var transferTask: Task<Void, Never>?
-    @ObservationIgnored private let session: URLSession = {
+    @ObservationIgnored private var pollers = 0
+    @ObservationIgnored private var transferChain: Task<Void, Never>?
+    @ObservationIgnored private var cancelRequested = false
+    @ObservationIgnored let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 60 * 60
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration)
     }()
+    // The phone's own side (EchoLinkDevice.swift).
+    @ObservationIgnored var channelTask: Task<Void, Never>?
+    @ObservationIgnored var reportTask: Task<Void, Never>?
+    @ObservationIgnored var lastReport = ""
+    @ObservationIgnored var lastReportDate = Date.distantPast
+    @ObservationIgnored var reportedSongID: String?
+    @ObservationIgnored var coverCache: (key: String, data: String?) = ("", nil)
 
     var isPaired: Bool { token != nil && !host.isEmpty }
 
@@ -180,6 +211,7 @@ final class EchoLink {
             KeychainHelper.save(token, for: Self.tokenKey)
             pendingCode = ""
             reachable = true
+            startDeviceChannel()
             await refreshLibrary()
             await refreshPlayer()
         } catch let error as EchoLinkError {
@@ -192,8 +224,11 @@ final class EchoLink {
     }
 
     func forget() {
-        stopPolling()
-        transferTask?.cancel()
+        pollTask?.cancel()
+        pollTask = nil
+        pollers = 0
+        stopDeviceChannel()
+        cancelTransfer()
         token = nil
         library = nil
         player = nil
@@ -203,13 +238,13 @@ final class EchoLink {
 
     // MARK: - Requests
 
-    private func url(_ path: String, query: [URLQueryItem] = []) -> URL? {
+    func url(_ path: String, query: [URLQueryItem] = []) -> URL? {
         var components = URLComponents(string: "http://\(host)\(path)")
         if !query.isEmpty { components?.queryItems = query }
         return components?.url
     }
 
-    private func authorized(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: Any? = nil) throws -> URLRequest {
+    func authorized(_ path: String, method: String = "GET", query: [URLQueryItem] = [], json: Any? = nil) throws -> URLRequest {
         guard let token, let url = url(path, query: query) else { throw EchoLinkError.notPaired }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -222,10 +257,10 @@ final class EchoLink {
     }
 
     @discardableResult
-    private func send(_ request: URLRequest) async throws -> Data {
+    func send(_ request: URLRequest) async throws -> Data {
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(for: request) } catch {
-            reachable = false
+            if (error as? URLError)?.code != .cancelled { reachable = false }
             throw EchoLinkError.unreachable
         }
         reachable = true
@@ -235,21 +270,26 @@ final class EchoLink {
         return data
     }
 
-    func refreshLibrary() async {
+    @discardableResult
+    func refreshLibrary() async -> EchoLinkLibrary? {
         do {
             let data = try await send(try authorized("/api/library"))
             library = try JSONDecoder().decode(EchoLinkLibrary.self, from: data)
-        } catch { errorMessage = error.localizedDescription }
+            return library
+        } catch { errorMessage = error.localizedDescription; return nil }
     }
 
     func refreshPlayer() async {
         do {
             let data = try await send(try authorized("/api/player"))
             player = try JSONDecoder().decode(EchoLinkPlayer.self, from: data)
+            playerDate = Date()
         } catch { /* shown through `reachable` */ }
     }
 
+    /// Follows the PC's player while a screen shows it; balanced by `stopPolling`.
     func startPolling() {
+        pollers += 1
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -261,15 +301,30 @@ final class EchoLink {
     }
 
     func stopPolling() {
+        pollers = max(0, pollers - 1)
+        guard pollers == 0 else { return }
         pollTask?.cancel()
         pollTask = nil
     }
 
     // MARK: - Remote control
 
-    func command(_ action: String, value: Double? = nil) {
-        var body: [String: Any] = ["action": action]
+    /// A player command for the PC (see Windows/shared/link.ts, LinkPlayerCommand).
+    func command(_ action: String, value: Double? = nil, extra: [String: Any] = [:]) {
+        var body: [String: Any] = extra
+        body["action"] = action
         if let value { body["value"] = value }
+        // Shown at once; the PC's answer follows.
+        if var p = player {
+            switch action {
+            case "toggle": p.playing.toggle()
+            case "seek": p.position = value; playerDate = Date()
+            case "volume": p.volume = value
+            case "favorite": p.favorite = extra["on"] as? Bool
+            default: break
+            }
+            player = p
+        }
         Task {
             _ = try? await send(try authorized("/api/player", method: "POST", json: body))
             try? await Task.sleep(for: .milliseconds(250))
@@ -278,13 +333,37 @@ final class EchoLink {
     }
 
     func play(onPC songs: [EchoLinkPCSong], startingAt index: Int) {
-        let body: [String: Any] = ["action": "playSongs", "ids": songs.map(\.id), "index": index]
-        Task { _ = try? await send(try authorized("/api/player", method: "POST", json: body)); await refreshPlayer() }
+        command("playSongs", extra: ["ids": songs.map(\.id), "index": index])
     }
 
-    func artworkURL(songID: String) -> URL? {
+    func playNext(onPC songs: [EchoLinkPCSong]) {
+        command("playNext", extra: ["ids": songs.map(\.id)])
+        message = String(format: String(localized: "win_link_queued_next"), songs.count == 1 ? songs[0].title : "\(songs.count)")
+    }
+
+    func addToQueue(onPC songs: [EchoLinkPCSong]) {
+        command("addToQueue", extra: ["ids": songs.map(\.id)])
+        message = String(format: String(localized: "win_link_queued_last"), songs.count == 1 ? songs[0].title : "\(songs.count)")
+    }
+
+    func playPlaylist(onPC playlist: EchoLinkPCPlaylist, shuffle: Bool = false) {
+        command("playPlaylist", extra: ["id": playlist.id, "shuffle": shuffle])
+    }
+
+    /// Queue commands use the PC's absolute queue positions; the song id lets the PC find it if the queue moved.
+    func queueCommand(_ action: String, index: Int, songID: String, to: Int? = nil) {
+        var extra: [String: Any] = ["songId": songID]
+        if let to { extra["from"] = index; extra["to"] = to } else { extra["index"] = index }
+        command(action, extra: extra)
+    }
+
+    func artworkURL(songID: String, revision: Int? = nil, large: Bool = false) -> URL? {
         guard let token else { return nil }
-        return url("/api/songs/\(songID)/artwork", query: [URLQueryItem(name: "size", value: "small"), URLQueryItem(name: "token", value: token)])
+        return url("/api/songs/\(songID)/artwork", query: [
+            URLQueryItem(name: "size", value: large ? "large" : "small"),
+            URLQueryItem(name: "token", value: token),
+            URLQueryItem(name: "r", value: String(revision ?? 1)),
+        ])
     }
 
     // MARK: - Matching
@@ -298,10 +377,12 @@ final class EchoLink {
         return clean(title) + "|" + clean(artist)
     }
 
-    private var localSongs: [Song] { MusicLibraryManager.shared.songs.filter { $0.podcastEpisodeID == nil } }
+    var localSongs: [Song] { MusicLibraryManager.shared.songs.filter { $0.podcastEpisodeID == nil } }
 
-    func localSong(for song: EchoLinkPCSong) -> Song? {
-        let wanted = Self.key(song.title, song.artist)
+    func localSong(for song: EchoLinkPCSong) -> Song? { localSong(title: song.title, artist: song.artist) }
+
+    func localSong(title: String, artist: String) -> Song? {
+        let wanted = Self.key(title, artist)
         return localSongs.first { Self.key($0.title, $0.artist) == wanted }
     }
 
@@ -317,43 +398,77 @@ final class EchoLink {
         return localSongs.filter { !remote.contains(Self.key($0.title, $0.artist)) }
     }
 
-    // MARK: - Transfers
+    func isOnPC(_ song: Song) -> Bool {
+        guard let library else { return false }
+        let wanted = Self.key(song.title, song.artist)
+        return library.songs.contains { Self.key($0.title, $0.artist) == wanted }
+    }
+
+    // MARK: - Transfers (one at a time, in order)
 
     var isTransferring: Bool { transfer != nil }
 
     func cancelTransfer() {
-        transferTask?.cancel()
-        transferTask = nil
-        transfer = nil
+        if transfer != nil { cancelRequested = true }
+    }
+
+    @discardableResult
+    private func enqueueTransfer(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = transferChain
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        transferChain = task
+        return task
     }
 
     /// Copies songs from the PC into this iPhone's library, with cover and lyrics.
     func download(_ songs: [EchoLinkPCSong]) {
-        guard !songs.isEmpty, transfer == nil else { return }
-        transfer = EchoLinkTransfer(titleKey: "echolink_receiving", done: 0, total: songs.count, current: "")
+        guard !songs.isEmpty else { return }
         let favorites = Set(library?.favorites ?? [])
-        transferTask = Task {
-            for song in songs {
-                if Task.isCancelled { break }
-                transfer?.current = song.title
-                if localSong(for: song) != nil {
-                    transfer?.skipped += 1
-                } else if await receive(song, favorite: favorites.contains(song.id)) {
-                    transfer?.added += 1
-                } else {
-                    transfer?.failed += 1
-                }
-                transfer?.done += 1
-            }
-            finishTransfer()
-        }
+        enqueueTransfer { await self.performDownload(songs, favorites: favorites) }
     }
 
-    private func receive(_ remote: EchoLinkPCSong, favorite: Bool) async -> Bool {
+    /// Downloads and waits; the songs on this iPhone by PC id, including the ones it already had.
+    func downloadAndWait(_ songs: [EchoLinkPCSong], favorites: Set<String>? = nil) async -> [String: Song] {
+        let box = EchoLinkResultBox()
+        let favorites = favorites ?? Set(library?.favorites ?? [])
+        await enqueueTransfer { box.songs = await self.performDownload(songs, favorites: favorites) }.value
+        return box.songs
+    }
+
+    private func performDownload(_ songs: [EchoLinkPCSong], favorites: Set<String>) async -> [String: Song] {
+        var result: [String: Song] = [:]
+        guard !songs.isEmpty else { return result }
+        cancelRequested = false
+        transfer = EchoLinkTransfer(titleKey: "echolink_receiving", done: 0, total: songs.count, current: "")
+        reportSoon()
+        for song in songs {
+            if cancelRequested { break }
+            transfer?.current = song.title
+            if let existing = localSong(for: song) {
+                result[song.id] = existing
+                transfer?.skipped += 1
+            } else if let added = await receive(song, favorite: favorites.contains(song.id)) {
+                result[song.id] = added
+                transfer?.added += 1
+            } else {
+                transfer?.failed += 1
+            }
+            transfer?.done += 1
+            reportSoon()
+        }
+        finishTransfer()
+        return result
+    }
+
+    private func receive(_ remote: EchoLinkPCSong, favorite: Bool) async -> Song? {
         do {
-            let request = try authorized("/api/songs/\(remote.id)/file")
+            var request = try authorized("/api/songs/\(remote.id)/file")
+            request.timeoutInterval = 600
             let (temporary, response) = try await session.download(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let ext = (remote.fileName as NSString).pathExtension.isEmpty ? "mp3" : (remote.fileName as NSString).pathExtension
             let base = (remote.fileName as NSString).deletingPathExtension
@@ -382,57 +497,70 @@ final class EchoLink {
             let library = MusicLibraryManager.shared
             library.songs.append(song)
             if favorite && !library.isFavorite(song) { library.toggleFavorite(song) }
-            return true
+            return song
         } catch {
-            return false
+            return nil
         }
     }
 
     /// Sends songs from this iPhone to Echo on the PC.
     func upload(_ songs: [Song]) {
-        guard !songs.isEmpty, transfer == nil else { return }
+        guard !songs.isEmpty else { return }
+        enqueueTransfer { _ = await self.performUpload(songs) }
+    }
+
+    func uploadAndWait(_ songs: [Song]) async {
+        await enqueueTransfer { _ = await self.performUpload(songs) }.value
+    }
+
+    private func performUpload(_ songs: [Song]) async -> Int {
+        guard !songs.isEmpty else { return 0 }
+        cancelRequested = false
         transfer = EchoLinkTransfer(titleKey: "echolink_sending", done: 0, total: songs.count, current: "")
+        reportSoon()
         let library = MusicLibraryManager.shared
-        transferTask = Task {
-            for song in songs {
-                if Task.isCancelled { break }
-                transfer?.current = song.title
-                guard let file = library.getURL(for: song), FileManager.default.fileExists(atPath: file.path) else {
-                    transfer?.failed += 1; transfer?.done += 1; continue
-                }
-                var meta: [String: Any] = ["fileName": song.fileName, "title": song.title, "artist": song.artist, "favorite": library.isFavorite(song)]
-                if let album = song.album { meta["album"] = album }
-                if let genre = song.genre { meta["genre"] = genre }
-                if let year = song.releaseYear { meta["year"] = year }
-                if let lyrics = song.lyrics { meta["lyrics"] = lyrics }
-                if let synced = song.syncedLyrics { meta["syncedLyrics"] = synced }
-                if let source = song.lyricsSource { meta["lyricsSource"] = source }
-                do {
-                    let metaJSON = String(data: try JSONSerialization.data(withJSONObject: meta), encoding: .utf8) ?? "{}"
-                    var request = try authorized("/api/upload", method: "POST", query: [URLQueryItem(name: "meta", value: metaJSON)])
-                    request.timeoutInterval = 600
-                    let (data, response) = try await session.upload(for: request, fromFile: file)
-                    guard (response as? HTTPURLResponse)?.statusCode == 200,
-                          let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let id = json["id"] as? String else { transfer?.failed += 1; transfer?.done += 1; continue }
-                    if json["duplicate"] as? Bool == true {
-                        transfer?.skipped += 1
-                    } else {
-                        transfer?.added += 1
-                        if let cover = song.coverData {
-                            var artwork = try authorized("/api/songs/\(id)/artwork", method: "POST")
-                            artwork.httpBody = cover
-                            _ = try? await send(artwork)
-                        }
-                    }
-                } catch {
-                    transfer?.failed += 1
-                }
-                transfer?.done += 1
+        var reached = 0
+        for song in songs {
+            if cancelRequested { break }
+            transfer?.current = song.title
+            guard let file = library.getURL(for: song), FileManager.default.fileExists(atPath: file.path) else {
+                transfer?.failed += 1; transfer?.done += 1; continue
             }
-            finishTransfer()
-            await refreshLibrary()
+            var meta: [String: Any] = ["fileName": song.fileName, "title": song.title, "artist": song.artist, "favorite": library.isFavorite(song)]
+            if let album = song.album { meta["album"] = album }
+            if let genre = song.genre { meta["genre"] = genre }
+            if let year = song.releaseYear { meta["year"] = year }
+            if let lyrics = song.lyrics { meta["lyrics"] = lyrics }
+            if let synced = song.syncedLyrics { meta["syncedLyrics"] = synced }
+            if let source = song.lyricsSource { meta["lyricsSource"] = source }
+            do {
+                let metaJSON = String(data: try JSONSerialization.data(withJSONObject: meta), encoding: .utf8) ?? "{}"
+                var request = try authorized("/api/upload", method: "POST", query: [URLQueryItem(name: "meta", value: metaJSON)])
+                request.timeoutInterval = 600
+                let (data, response) = try await session.upload(for: request, fromFile: file)
+                guard (response as? HTTPURLResponse)?.statusCode == 200,
+                      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let id = json["id"] as? String else { transfer?.failed += 1; transfer?.done += 1; continue }
+                reached += 1
+                if json["duplicate"] as? Bool == true {
+                    transfer?.skipped += 1
+                } else {
+                    transfer?.added += 1
+                    if let cover = song.coverData {
+                        var artwork = try authorized("/api/songs/\(id)/artwork", method: "POST")
+                        artwork.httpBody = cover
+                        _ = try? await send(artwork)
+                    }
+                }
+            } catch {
+                transfer?.failed += 1
+            }
+            transfer?.done += 1
+            reportSoon()
         }
+        finishTransfer()
+        await refreshLibrary()
+        return reached
     }
 
     private func finishTransfer() {
@@ -440,7 +568,8 @@ final class EchoLink {
             message = String(format: String(localized: "echolink_transfer_result"), result.added, result.skipped, result.failed)
         }
         transfer = nil
-        transferTask = nil
+        cancelRequested = false
+        reportSoon()
     }
 
     // MARK: - Playlists and favorites
@@ -465,14 +594,12 @@ final class EchoLink {
         await refreshLibrary()
         guard let remote = library else { return }
         let library = MusicLibraryManager.shared
-        let byID = Dictionary(uniqueKeysWithValues: remote.songs.map { ($0.id, $0) })
+        let byID = Dictionary(remote.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var received = 0
         for list in remote.playlists {
             let songs = list.songIds.compactMap { byID[$0] }.compactMap { localSong(for: $0) }
             guard !songs.isEmpty else { continue }
-            let existing = library.playlists.first(where: { $0.smartDefinition == nil && $0.name.caseInsensitiveCompare(list.name) == .orderedSame })
-            let playlist = existing ?? library.createPlaylist(name: list.name)
-            for song in songs { library.addSong(song, to: playlist) }
+            applyPlaylist(name: list.name, songs: songs, replace: false)
             received += 1
         }
         var favorites = 0
@@ -484,6 +611,50 @@ final class EchoLink {
         message = String(format: String(localized: "echolink_lists_received"), received, favorites)
     }
 
+    /// One playlist from this iPhone to the PC: its missing songs first, then the list itself.
+    func sendPlaylist(_ playlist: Playlist) async {
+        let songs = MusicLibraryManager.shared.songs(in: playlist).filter { $0.podcastEpisodeID == nil }
+        await sendPlaylist(name: playlist.displayName(), songs: songs)
+    }
+
+    func sendPlaylist(name: String, songs: [Song]) async {
+        guard !songs.isEmpty else { return }
+        if library == nil { await refreshLibrary() }
+        let missing = songs.filter { !isOnPC($0) }
+        if !missing.isEmpty { await uploadAndWait(missing) }
+        let body: [String: Any] = ["name": name, "songs": songs.map { ["title": $0.title, "artist": $0.artist] }, "replace": true]
+        do {
+            let data = try await send(try authorized("/api/playlists", method: "POST", json: body))
+            let matched = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["matched"] as? Int ?? songs.count
+            message = String(format: String(localized: "win_link_playlist_sent"), name, matched)
+        } catch { errorMessage = error.localizedDescription }
+        await refreshLibrary()
+    }
+
+    /// One PC playlist on this iPhone: the songs it lacks are downloaded first.
+    func receivePlaylist(_ list: EchoLinkPCPlaylist) async {
+        guard let remote = await refreshLibrary() else { return }
+        let byID = Dictionary(remote.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let pcSongs = list.songIds.compactMap { byID[$0] }
+        let found = await downloadAndWait(pcSongs.filter { $0.available })
+        let songs = pcSongs.compactMap { found[$0.id] ?? localSong(for: $0) }
+        guard !songs.isEmpty else { return }
+        applyPlaylist(name: list.name, songs: songs, replace: true)
+        message = String(format: String(localized: "win_link_playlist"), list.name)
+    }
+
+    private func applyPlaylist(name: String, songs: [Song], replace: Bool) {
+        let library = MusicLibraryManager.shared
+        let existing = library.playlists.first(where: { $0.smartDefinition == nil && $0.name.caseInsensitiveCompare(name) == .orderedSame })
+        let playlist = existing ?? library.createPlaylist(name: name)
+        if replace, let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
+            var seen = Set<UUID>()
+            library.playlists[index].songIDs = songs.map(\.id).filter { seen.insert($0).inserted }
+        } else {
+            for song in songs { library.addSong(song, to: playlist) }
+        }
+    }
+
     // MARK: - Continue listening
 
     /// What plays on this iPhone continues on the PC, at the same position.
@@ -492,7 +663,7 @@ final class EchoLink {
         guard let current = player.currentSong else { return }
         let queue = player.queue.isEmpty ? [current] : player.queue
         let index = queue.firstIndex { $0.id == current.id } ?? 0
-        let window = Array(queue[index...].prefix(100))
+        let window = Array(queue[index...].prefix(100)).filter { $0.podcastEpisodeID == nil }
         let body: [String: Any] = [
             "action": "handoff",
             "songs": window.map { ["title": $0.title, "artist": $0.artist] },
@@ -514,22 +685,28 @@ final class EchoLink {
     func continueOnPhone() async {
         await refreshPlayer()
         guard let player = self.player, let queue = player.queue, !queue.isEmpty else { return }
-        let library = MusicLibraryManager.shared
-        let songs = queue.compactMap { item -> Song? in
-            let wanted = Self.key(item.title, item.artist)
-            return localSongs.first { Self.key($0.title, $0.artist) == wanted }
-        }
-        guard let first = songs.first, let url = library.getURL(for: first) else {
+        let elapsed = player.playing ? Date().timeIntervalSince(playerDate) : 0
+        if playHere(queue.map { ($0.title, $0.artist) }, position: (player.position ?? 0) + elapsed, playing: true) {
+            if player.playing { command("pause") }
+            message = String(localized: "echolink_continued_phone")
+        } else {
             errorMessage = String(localized: "echolink_handoff_missing")
-            return
         }
-        let samePosition = Self.key(first.title, first.artist) == Self.key(queue[0].title, queue[0].artist)
-        AudioPlayerManager.shared.play(song: first, url: url, queue: songs, queuePosition: 0)
-        if samePosition, let position = player.position, position > 1 {
+    }
+
+    /// Plays the songs this iPhone has from a list of title and artist; the position only if the first one is there.
+    @discardableResult
+    func playHere(_ items: [(String, String)], position: Double, playing: Bool) -> Bool {
+        let songs = items.compactMap { localSong(title: $0.0, artist: $0.1) }
+        guard let first = songs.first, let url = MusicLibraryManager.shared.getURL(for: first), let wanted = items.first else { return false }
+        let samePosition = Self.key(first.title, first.artist) == Self.key(wanted.0, wanted.1)
+        let audio = AudioPlayerManager.shared
+        audio.play(song: first, url: url, queue: songs, queuePosition: 0)
+        Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
-            AudioPlayerManager.shared.seek(to: position)
+            if samePosition && position > 1 { audio.seek(to: position) }
+            if !playing { audio.setPlaybackDesired(false) }
         }
-        if player.playing { command("pause") }
-        message = String(localized: "echolink_continued_phone")
+        return true
     }
 }

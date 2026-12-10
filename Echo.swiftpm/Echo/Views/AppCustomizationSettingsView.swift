@@ -17,6 +17,7 @@ struct AppCustomizationSettingsView: View {
                     Text("customization_intro_detail").font(.subheadline).foregroundStyle(.secondary)
                 }
                 CustomizationAppPreview(sections: home.sections, tabs: tabs)
+                AppIconPanel()
                 AccentColorPanel()
                 PlayerFeelPanel()
                 VStack(alignment: .leading, spacing: 12) {

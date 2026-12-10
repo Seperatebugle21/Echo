@@ -14,6 +14,14 @@ installBridge().then(async () => {
   await import('../../Windows/src/main');
   const { useUI } = await import('../../Windows/src/store/ui');
   const { useMenu } = await import('../../Windows/src/components/controls');
+  // echo://link?… from the QR code of Echo for Windows: pair and show Settings → Connect to PC.
+  const { Native } = await import('./native');
+  const linkClient = await import('../../Windows/src/lib/linkClient');
+  void Native.addListener('openLink', async ({ url }) => {
+    await linkClient.wireLinkClient();
+    useUI.getState().push({ name: 'settings', page: 'link' });
+    await linkClient.openLink(url);
+  });
   installBackButton(() => {
     const ui = useUI.getState();
     if (useMenu.getState().items) { useMenu.getState().close(); return true; }

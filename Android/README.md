@@ -21,6 +21,8 @@ Every build is signed with the same key, so a newer APK installs over the previo
 | Playback | Gapless and crossfade, volume normalization, 6-band equalizer, sleep timer, queue. Keeps playing with the screen off; controls on the lock screen, in the notification shade, on Bluetooth headphones and in the car. |
 | Fetch | YouTube Music search, YouTube search, Spotify and YouTube Music links (songs, albums, playlists) and any link yt-dlp supports, downloaded as tagged MP3s (128/192/320 kbps) with [yt-dlp](https://github.com/yt-dlp/yt-dlp) and FFmpeg, which come with the app ([youtubedl-android](https://github.com/JunkFood02/youtubedl-android)). yt-dlp updates from Settings → Developer. |
 | Podcasts | Apple Podcasts search and charts, RSS feeds, downloads, resume points, speed, transcripts. |
+| PC (Echo Link) | Settings → Connect to PC pairs the phone with Echo for Windows (QR code, `echo://link` link or address and 6-digit code). Control the PC's player and queue from the phone, browse its songs, albums and playlists, copy songs and playlists in both directions, and continue listening on the other device. While Echo is open, the PC can control the phone too. |
+| App icon | Settings → App customization → App icon: 13 icons. Android briefly restarts the launcher entry when the icon changes; a home-screen shortcut to the old icon may have to be added again once. |
 | Other | Lyrics (LRCLIB, Musixmatch, Genius), Back up & restore (the same `.echobackup` files as Echo for Windows), Echo Intelligence, 12 languages, accent colors. |
 
 ## Where Echo keeps your data

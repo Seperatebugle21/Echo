@@ -9,6 +9,7 @@ import * as catalog from './backend/catalog';
 import * as ytm from '../../Windows/electron/ytmusic';
 import * as lyrics from '../../Windows/electron/lyrics';
 import { request } from './backend/net';
+import { safeFileName } from './backend/paths';
 
 // window.echo for Android: the same channels the Windows interface uses over Electron IPC,
 // answered by the backend modules above and the Java plugin.
@@ -109,6 +110,35 @@ const handlers: Record<string, Handler> = {
   'link:forget': () => handlers['link:status'](),
   'link:rename': () => handlers['link:status'](),
   'link:player': () => undefined,
+  'link:devices': () => [],
+  'link:device-library': () => null,
+  'link:device-job': () => false,
+
+  // This phone as a client of Echo for Windows (Windows/src/lib/linkClient.ts).
+  'link-client:request': async (url: string, method: string, token: string, body?: unknown) => {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const r = await Native.http({ url, method, headers, body: body === undefined ? undefined : JSON.stringify(body), timeout: url.includes('/api/device/inbox') ? 40000 : 15000 });
+    const text = new TextDecoder().decode(fromBase64(r.data));
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+    return { status: r.status, data };
+  },
+  // Straight into Echo's music folder, so importing keeps the file where it is.
+  'link-client:download': async (url: string, token: string, name: string) => {
+    const ext = (name.match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '.mp3').toLowerCase();
+    const dir = await library.musicFolder();
+    const base = await library.uniqueFile(dir, safeFileName(name.slice(0, name.length - ext.length)), ext);
+    return (await Native.downloadFile({ id: 'link', url, name: base + ext, folder: 'music', headers: { Authorization: `Bearer ${token}` } })).path;
+  },
+  'link-client:discard': (path: string) => Native.deleteFiles({ paths: [path] }),
+  'link-client:upload': async (url: string, token: string, path: string) => {
+    const r = await Native.uploadFile({ url, path, headers: { Authorization: `Bearer ${token}` } });
+    let data: any = null;
+    try { data = r.text ? JSON.parse(r.text) : null; } catch { data = r.text; }
+    return { status: r.status, data };
+  },
+  'link-client:artwork-file': async (id: string) => `${(await Native.info()).dataPath}/artwork/${id}.jpg`,
 
   'app:info': async (): Promise<AppInfo> => {
     const i = await Native.info();
@@ -130,6 +160,8 @@ const handlers: Record<string, Handler> = {
   'app:clear-cache': () => Native.clearCache(),
   'app:log': (...args: unknown[]) => log('renderer', ...args),
   'app:read-log': async () => (await Native.readLog()).text,
+  'app:icon': async () => (await Native.appIcon()).id,
+  'app:set-icon': (id: string) => Native.setAppIcon({ id }),
 };
 
 export const androidBridge = {

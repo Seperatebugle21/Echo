@@ -14,7 +14,7 @@ export type Route =
   | { name: 'settings'; page: SettingsPage }
   | { name: 'tab'; tab: AppTab };
 
-export type SettingsPage = 'root' | 'link' | 'audio' | 'equalizer' | 'customization' | 'appearance' | 'homeLayout' | 'tabBar' | 'lyrics' | 'backup' | 'developer' | 'ai' | 'storage';
+export type SettingsPage = 'root' | 'link' | 'linkDevice' | 'linkBrowse' | 'audio' | 'equalizer' | 'customization' | 'appearance' | 'homeLayout' | 'tabBar' | 'lyrics' | 'backup' | 'developer' | 'ai' | 'storage';
 
 export type Sheet =
   | { kind: 'songOptions'; song: Song; context?: Song[]; playlistId?: string; playlistIndex?: number }

@@ -177,6 +177,7 @@ struct EchoApp: App {
                 catalog.prepareHomeIfNeeded(localArtistNames: library.artistGroups.map(\.name))
             }
             .task { await PodcastNotifications.shared.refresh() }
+            .task { EchoLink.shared.startDeviceChannel() }
 
 
             // MARK: - Spotify Callback
@@ -248,6 +249,11 @@ struct EchoApp: App {
 
                 FetchDownloadEngine.shared
                     .resumeLiveCompletedTransfers()
+
+
+                // Echo Link: listen to the PC again at once.
+                EchoLink.shared
+                    .deviceChannelBecameActive()
 
 
                 Task {

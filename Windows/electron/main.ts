@@ -363,6 +363,9 @@ function registerIPC(): void {
   handle('link:forget', async (id: string) => { link.forget(id); return link.status(); });
   handle('link:rename', async (name: string) => { link.rename(name); return link.status(); });
   handle('link:player', (snapshot) => link.updatePlayer(snapshot));
+  handle('link:devices', () => link.devices());
+  handle('link:device-library', (id: string) => link.deviceLibrary(id));
+  handle('link:device-job', (id: string, job) => link.deviceJob(id, job));
 
   handle('app:file-url', (file: string) => pathToFileURL(file).href);
   handle('app:log', (...args: unknown[]) => log('renderer', ...args));
@@ -395,6 +398,7 @@ app.whenReady().then(() => {
     addSongs: (songs) => send('link:songs-added', songs),
     apply: (change) => send('link:apply', change),
     changed: () => send('link:changed'),
+    devices: () => send('link:devices', link.devices()),
   });
   // Make sure yt-dlp is there before the first download, quietly in the background.
   setTimeout(() => { if (!fs.existsSync(ytdlp.ytdlpPath())) ytdlp.install().catch((e) => log('yt-dlp install failed', e)); }, 4000);

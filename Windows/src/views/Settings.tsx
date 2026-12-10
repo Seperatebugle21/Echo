@@ -11,9 +11,11 @@ import { Glass } from '../components/glass/Glass';
 import { api, isAndroid, on, type LinkStatus } from '../lib/bridge';
 import { paletteBackground, useSystemDark } from '../lib/theme';
 import { dateString, relativeDate } from '../lib/format';
+import { useLinkDevices } from '../lib/link';
+import { LinkBrowsePage, LinkClientPage, LinkDeviceCells, LinkDevicePage } from './LinkViews';
 
 // On wide windows settings show the list and the chosen page side by side.
-const parentPage: Partial<Record<SettingsPage, SettingsPage>> = { appearance: 'customization', homeLayout: 'customization', tabBar: 'customization' };
+const parentPage: Partial<Record<SettingsPage, SettingsPage>> = { appearance: 'customization', homeLayout: 'customization', tabBar: 'customization', linkDevice: 'link', linkBrowse: 'link' };
 const SplitContext = createContext<{ open: (p: SettingsPage) => void; selected: SettingsPage } | null>(null);
 let splitOpen: ((p: SettingsPage) => void) | null = null;
 const go = (page: SettingsPage) => (splitOpen ? splitOpen(page) : useUI.getState().push({ name: 'settings', page }));
@@ -72,7 +74,7 @@ function SettingsList() {
           <Cell icon="slider.horizontal.3" color="#ff9f0a" title={t('ai_settings')} chevron onClick={() => go('ai')} />
         </Group>
         <Group title={t('settingsview_connections')}>
-          {!isAndroid && <Cell icon="laptopcomputer.and.iphone" color="#0a84ff" title={t('win_link_title')} subtitle={t('win_link_subtitle')} chevron onClick={() => go('link')} />}
+          <Cell icon="laptopcomputer.and.iphone" color="#0a84ff" title={t(isAndroid ? 'echolink_title' : 'win_link_title')} subtitle={t(isAndroid ? 'win_link_subtitle_android' : 'win_link_subtitle')} chevron onClick={() => go('link')} />
           <Cell icon="text.quote" color="#30b0c7" title={t('settingsview_lyrics_services')} subtitle={t('settingsview_lyrics_services_detail')} chevron onClick={() => go('lyrics')} />
           <Cell icon="externaldrive" color="#5e5ce6" title={t('settings_backup_title')} subtitle={t('settings_backup_detail')} chevron onClick={() => go('backup')} />
           <Cell icon="folder" color="#64d2ff" title={t('win_storage')} subtitle={info?.musicFolder} chevron onClick={() => go('storage')} />
@@ -112,7 +114,9 @@ export function SettingsPageView({ page }: { page: SettingsPage }) {
     case 'developer': return <DeveloperSettings />;
     case 'storage': return <StorageSettings />;
     case 'ai': return <AISettings />;
-    case 'link': return <LinkSettings />;
+    case 'link': return isAndroid ? <Sub title={t('echolink_title')}><LinkClientPage openBrowse={() => go('linkBrowse')} /></Sub> : <LinkSettings />;
+    case 'linkDevice': return <LinkDeviceSettings />;
+    case 'linkBrowse': return <Sub title={t('echolink_pc_library')}><LinkBrowsePage /></Sub>;
     default: return <SettingsView />;
   }
 }
@@ -242,6 +246,7 @@ function CustomizationSettings() {
     <Sub title={t('settings_app_customization')}>
       <div className="col gap6" style={{ padding: '0 4px 20px' }}><span className="title2">{t('customization_intro_title')}</span><span className="secondary subhead">{t('customization_intro_detail')}</span></div>
       <LivePreview />
+      {isAndroid && <AppIconPicker />}
       <Group title={t('customization_layout_title')}>
         <Cell icon="circle.fill" color="#5e5ce6" title={t('settings_appearance_title')} subtitle={t('customization_appearance_detail')} chevron onClick={() => go('appearance')} />
         <Cell icon="square.grid.2x2.fill" color="#ff9f0a" title={t('home_customization_title')} subtitle={t('customization_home_count', s.homeSections.length)} chevron onClick={() => go('homeLayout')} />
@@ -273,6 +278,34 @@ function CustomizationSettings() {
       </Group>
       <p className="caption secondary" style={{ padding: '0 16px' }}>{t('customization_saved_detail')}</p>
     </Sub>
+  );
+}
+
+export const appIcons = ['classic', 'waves', 'forward', 'ripple', 'fade', 'cassette', 'play', 'headphones', 'valley', 'vinyl', 'notes', 'pulse', 'letter'] as const;
+
+/** Android: the launcher icon, one of the activity aliases in AndroidManifest.xml. */
+function AppIconPicker() {
+  const [current, setCurrent] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void api.app.icon().then(setCurrent).catch(() => setCurrent('classic')); }, []);
+  const choose = async (id: string) => {
+    if (busy || id === current) return;
+    setBusy(true);
+    try { await api.app.setIcon(id); setCurrent(id); toast(t('app_icon_' + id), 'checkmark.circle.fill'); }
+    catch { toast(t('app_icon_failed'), 'exclamationmark.triangle.fill'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Group title={t('app_icon_title')} footer={t('app_icon_detail_android')}>
+      <div className="app-icon-grid">
+        {appIcons.map((id) => (
+          <button key={id} className={'app-icon-choice press' + (id === current ? ' on' : '')} aria-pressed={id === current} disabled={busy} onClick={() => void choose(id)}>
+            <span className="app-icon-image"><img src={`./app-icons/${id}.png`} alt="" draggable={false} />{id === current && <span className="app-icon-check"><Icon name="checkmark" size={12} weight={3.4} /></span>}</span>
+            <span className="caption">{t('app_icon_' + id)}</span>
+          </button>
+        ))}
+      </div>
+    </Group>
   );
 }
 
@@ -614,6 +647,12 @@ function AISettings() {
 
 // MARK: Echo Link (phone ↔ PC)
 
+function LinkDeviceSettings() {
+  const selected = useLinkDevices((s) => s.selected);
+  const name = useLinkDevices((s) => s.devices.find((d) => d.id === s.selected)?.name);
+  return <Sub title={name ?? t('win_link_title')}>{selected ? <LinkDevicePage id={selected} /> : null}</Sub>;
+}
+
 function LinkSettings() {
   const [status, setStatus] = useState<LinkStatus | null>(null);
   const [mode, setMode] = useState<'app' | 'web'>('app');
@@ -626,7 +665,7 @@ function LinkSettings() {
     return () => { off(); window.clearInterval(id); };
   }, []);
   if (!status) return <Sub title={t('win_link_title')}><div className="empty"><Spinner /></div></Sub>;
-  const features = ['to_phone', 'to_pc', 'lists', 'remote', 'handoff'];
+  const features = ['remote', 'phone_remote', 'to_phone', 'to_pc', 'lists', 'handoff'];
   return (
     <Sub title={t('win_link_title')}>
       <div className="row gap16" style={{ padding: '0 4px 24px' }}>
@@ -662,12 +701,9 @@ function LinkSettings() {
               </div>
             </div>
           </Group>
-          <Group title={t('win_link_devices')} footer={t('win_link_devices_detail')}>
-            {status.devices.length ? status.devices.map((d) => (
-              <Cell key={d.id} icon="iphone" color="#30d158" title={d.name} subtitle={t('win_link_last_seen', relativeDate(d.lastSeen))}>
-                <button className="btn btn-small btn-destructive" onClick={async () => setStatus(await api.link.forget(d.id))}>{t('win_link_forget')}</button>
-              </Cell>
-            )) : <div className="cell secondary">{t('win_link_no_devices')}</div>}
+          <Group title={t('win_link_devices')} footer={t('win_link_devices_detail_2')}>
+            <LinkDeviceCells open={(d) => { useLinkDevices.setState({ selected: d.id }); go('linkDevice'); }}
+              forget={async (d) => { if (await confirm({ title: t('echolink_forget_title'), message: t('win_link_forget_detail', d.name), confirm: t('win_link_forget'), destructive: true })) setStatus(await api.link.forget(d.id)); }} />
           </Group>
           <Group title={t('win_link_pc_name')}>
             <div className="cell"><input className="field" value={name} onChange={(e) => setName(e.target.value)} onBlur={async () => setStatus(await api.link.rename(name))} /></div>
@@ -675,7 +711,7 @@ function LinkSettings() {
         </>
       )}
       <Group title={t('win_link_features')}>
-        {features.map((f) => <Cell key={f} icon={f === 'remote' ? 'slider.horizontal.3' : f === 'handoff' ? 'airplay.audio' : f === 'lists' ? 'music.note.list' : 'arrow.up.arrow.down'} color="#0a84ff" title={t('win_link_feature_' + f)} subtitle={t('win_link_feature_' + f + '_detail')} />)}
+        {features.map((f) => <Cell key={f} icon={f === 'phone_remote' ? 'iphone' : f === 'remote' ? 'slider.horizontal.3' : f === 'handoff' ? 'airplay.audio' : f === 'lists' ? 'music.note.list' : 'arrow.up.arrow.down'} color="#0a84ff" title={t('win_link_feature_' + f)} subtitle={t('win_link_feature_' + f + '_detail')} />)}
       </Group>
     </Sub>
   );
