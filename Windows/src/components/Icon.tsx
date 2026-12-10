@@ -28,7 +28,7 @@ const map: Record<string, Entry> = {
   moon: [L.Moon], timer: [L.Timer], 'slider.vertical.3': [L.SlidersVertical], 'slider.horizontal.3': [L.SlidersHorizontal],
   paintbrush: [L.Paintbrush], globe: [L.Globe], 'info.circle.fill': [L.Info], hammer: [L.Hammer],
   'arrow.up.right': [L.ArrowUpRight], 'arrow.clockwise': [L.RefreshCw], 'diamond.fill': [L.Gem], 'dice.fill': [L.Dices],
-  'sun.max.fill': [L.Sun], 'clock.arrow.circlepath': [L.History], 'chart.bar.fill': [L.ChartColumn], photo: [L.Image],
+  'sun.max.fill': [L.Sun], 'clock.arrow.circlepath': [L.History], 'chart.bar.fill': [L.ChartColumn], 'chart.line.uptrend.xyaxis': [L.TrendingUp], photo: [L.Image],
   'person.fill': [L.User], 'person.2.fill': [L.Users], 'person.crop.square': [L.SquareUser], 'text.quote': [L.TextQuote],
   'text.badge.minus': [L.FileX2], 'trash.fill': [L.Trash2], 'exclamationmark.triangle.fill': [L.TriangleAlert],
   'externaldrive': [L.HardDrive], 'archivebox': [L.Archive], 'line.3.horizontal': [L.GripVertical], 'arrow.up.arrow.down': [L.ArrowUpDown],

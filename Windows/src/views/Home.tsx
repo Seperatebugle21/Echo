@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OnlineAlbum, Song } from '../../shared/types';
-import { t, useLanguage } from '../i18n';
+import { currentLanguage, t, useLanguage } from '../i18n';
 import { useLibrary, albumGroups, artistGroups, favoriteSongs, musicSongs, playlistSongs, recentlyAdded, recentlyPlayed } from '../store/library';
 import { usePlayer, usePlaybackTime } from '../store/player';
-import { useSettings, type HomeSection } from '../store/settings';
+import { useSettings, homeFilters, homeFilterIncludes, type HomeFilter, type HomeSection } from '../store/settings';
 import { useUI } from '../store/ui';
 import { usePodcasts } from '../store/podcasts';
 import { Page, GlassIconButton } from '../components/Page';
 import { OnlineHomeButton } from './Online';
 import { Artwork, Mosaic, PlaylistArtwork } from '../components/Artwork';
-import { ArtworkSurface, CoverTile, Rail, SectionTitle, SongRail } from '../components/Cards';
+import { ArtworkSurface, CoverTile, Rail, SongRail } from '../components/Cards';
 import { Icon } from '../components/Icon';
 import { Waveform } from '../components/Visualizer';
 import { showSongMenu } from '../components/SongMenu';
 import { useArtPalette } from '../lib/theme';
-import { time } from '../lib/format';
+import { relativeDate, time } from '../lib/format';
 import * as rec from '../lib/recommend';
 import { api, artURL } from '../lib/bridge';
 
@@ -28,7 +28,6 @@ function useWidth(): number {
 function layout(width: number) {
   return {
     song: Math.min(200, Math.max(120, (width - 64) / 6.2)),
-    access: Math.min(150, Math.max(104, (width - 70) / 6.5)),
     mix: Math.min(300, Math.max(190, (width - 52) / 4.4)),
     discovery: Math.min(380, Math.max(260, (width - 40) / 3.4)),
   };
@@ -83,32 +82,129 @@ function NowPlayingSpotlight({ fallback }: { fallback?: Song }) {
   );
 }
 
-function QuickAccess({ width, grid }: { width: number; grid?: boolean }) {
-  const lib = useLibrary();
-  const favs = favoriteSongs(lib), recent = recentlyPlayed(lib), added = recentlyAdded(lib);
-  const push = useUI((s) => s.push);
-  const firstPlaylist = lib.playlists[0];
-  const card = (title: string, symbol: string, count: number, playlists: boolean, song: Song | undefined, onClick: () => void, accent = false) => (
-    <button className="access-card press" style={grid ? { height: '100%', minHeight: 104 } : { width, height: 112 }} onClick={onClick}>
-      <ArtworkSurface song={song} accent={accent} />
-      <span className="access-icon" style={{ color: accent ? 'var(--accent)' : '#000' }}><Icon name={symbol} size={16} weight={2.5} /></span>
-      <span className="grow" />
-      <span className="caption" style={{ fontWeight: 700 }}>{title}</span>
-      <span style={{ fontSize: 10.5, opacity: 0.85 }}>{t(playlists ? 'libraryview_playlists_count' : 'libraryview_songs_count', count)}</span>
+/** Section header with an accent "All" link, as on iOS. */
+function SectionTitle({ title, onMore }: { title: string; onMore?: () => void }) {
+  return (
+    <div className="section-title">
+      <h2 className="title2">{title}</h2>
+      {onMore && <button className="home-more press" onClick={onMore}>{t('fetch_view_all')}</button>}
+    </div>
+  );
+}
+
+/** Date line and a greeting that follows the time of day. */
+function HomeGreeting() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(id); }, []);
+  const hour = now.getHours();
+  const key = hour >= 5 && hour < 12 ? 'fetch_greeting_morning' : hour >= 12 && hour < 18 ? 'fetch_greeting_afternoon' : 'fetch_greeting_evening';
+  let date: string;
+  try { date = now.toLocaleDateString(currentLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }); } catch { date = now.toDateString(); }
+  return (
+    <div className="col" style={{ minWidth: 0 }}>
+      <span className="home-date">{date.toLocaleUpperCase(currentLanguage())}</span>
+      <h1 className="home-greeting truncate">{t(key)}</h1>
+    </div>
+  );
+}
+
+/** Filter chips with a sliding accent pill. */
+function HomeFilterBar({ value, onChange }: { value: HomeFilter; onChange: (f: HomeFilter) => void }) {
+  const refs = useRef<Partial<Record<HomeFilter, HTMLButtonElement | null>>>({});
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  const lang = useLanguage();
+  useLayoutEffect(() => {
+    const measure = () => { const el = refs.current[value]; if (el) setPill({ x: el.offsetLeft, w: el.offsetWidth }); };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [value, lang]);
+  return (
+    <div className="home-filters page-pad" role="tablist">
+      <div className="home-filter-track">
+        {pill && <span className="home-filter-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />}
+        {homeFilters.map((f) => (
+          <button key={f} ref={(el) => { refs.current[f] = el; }} role="tab" aria-selected={value === f} className={`home-chip ${value === f ? 'active' : ''}`} onClick={() => onChange(f)}>
+            {t('home_filter_' + f)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ShortcutTile({ title, cover, onClick, accent }: { title: string; cover: React.ReactNode; onClick: () => void; accent?: boolean }) {
+  return (
+    <button className={`shortcut-tile press ${accent ? 'fav' : ''}`} onClick={onClick}>
+      <span className="shortcut-cover">{cover}</span>
+      <span className="shortcut-title clamp2">{title}</span>
     </button>
   );
+}
+
+function QuickAccess({ grid }: { grid?: boolean }) {
+  const lib = useLibrary();
+  const recent = recentlyPlayed(lib), added = recentlyAdded(lib);
+  const push = useUI((s) => s.push);
+  const playlists = useMemo(() => lib.playlists.map((p) => ({ p, songs: playlistSongs(lib, p) })).filter((x) => x.songs.length).slice(0, 2), [lib]);
+  const symbolTile = (symbol: string) => <span className="shortcut-symbol"><Icon name={symbol} size={22} weight={2.4} /></span>;
   return (
     <section>
-      <SectionTitle title={t('home_quick_access')} />
-      {(() => {
-        const cards = [
-          card(t('libraryview_favorites'), 'heart.fill', favs.length, false, favs[0], () => push({ name: 'favorites' }), true),
-          card(t('home_recent'), 'clock', recent.length, false, recent[0], () => push({ name: 'recentPlayed' })),
-          card(t('tab_songs'), 'music.note', musicSongs(lib).length, false, added[0], () => push({ name: 'songs' })),
-          card(t('libraryview_playlists'), 'music.note.list', lib.playlists.length, true, firstPlaylist ? playlistSongs(lib, firstPlaylist)[0] : undefined, () => push({ name: 'playlists' })),
-        ].map((c, i) => <div key={i} style={{ display: 'contents' }}>{c}</div>);
-        return grid ? <div className="access-grid page-pad">{cards}</div> : <Rail>{cards}</Rail>;
-      })()}
+      {grid && <SectionTitle title={t('home_quick_access')} />}
+      <div className={`shortcut-grid ${grid ? '' : 'page-pad'}`}>
+        <ShortcutTile accent title={t('libraryview_favorites')} cover={symbolTile('heart.fill')} onClick={() => push({ name: 'favorites' })} />
+        <ShortcutTile title={t('home_recent')} cover={recent[0] ? <Artwork song={recent[0]} size={56} radius={10} /> : symbolTile('clock')} onClick={() => push({ name: 'recentPlayed' })} />
+        <ShortcutTile title={t('tab_songs')} cover={added[0] ? <Artwork song={added[0]} size={56} radius={10} /> : symbolTile('music.note')} onClick={() => push({ name: 'songs' })} />
+        <ShortcutTile title={t('libraryview_playlists')} cover={symbolTile('music.note.list')} onClick={() => push({ name: 'playlists' })} />
+        {playlists.map(({ p, songs }) => (
+          <ShortcutTile key={p.id} title={p.nameKey ? t(p.nameKey) : p.name} cover={<PlaylistArtwork cover={p.cover} songs={songs} size={56} radius={10} />} onClick={() => push({ name: 'playlist', id: p.id })} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** A compact list of songs: optional rank, cover, title and a detail line. */
+function HomeSongList({ songs, detail, ranked }: { songs: Song[]; detail?: (song: Song, i: number) => string; ranked?: boolean }) {
+  const current = usePlayer((p) => p.queue[p.index]?.id);
+  const playing = usePlayer((p) => p.playing);
+  return (
+    <div className="page-pad">
+      <div className="home-list">
+        {songs.map((song, i) => {
+          const live = current === song.id;
+          return (
+            <div key={song.id} className={`home-row press ${live ? 'playing' : ''}`} role="button" tabIndex={0}
+              onClick={() => usePlayer.getState().playSong(song, songs)} onContextMenu={(e) => { e.preventDefault(); showSongMenu(e, song, { context: songs }); }}>
+              {ranked && <span className={`home-rank mono-digits ${i < 3 ? 'top' : ''}`}>{i + 1}</span>}
+              <Artwork song={song} size={48} radius={9} />
+              <span className="col grow" style={{ minWidth: 0 }}>
+                <span className="truncate" style={{ fontWeight: 600 }}>{song.title}</span>
+                <span className="truncate caption secondary">{song.artist}</span>
+              </span>
+              {live && playing
+                ? <span className="accent" style={{ width: 28 }}><Waveform height={18} /></span>
+                : detail && <span className="caption secondary mono-digits" style={{ whiteSpace: 'nowrap' }}>{detail(song, i)}</span>}
+              <button className="icon-btn home-row-more" aria-label={t('home_song_options')} onClick={(e) => { e.stopPropagation(); showSongMenu(e, song, { context: songs }); }}><Icon name="ellipsis" size={18} /></button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** "Top of your week": the songs you played longest in the last seven days, numbered. */
+function TopWeek() {
+  const revision = useLibrary((l) => l.revision);
+  const top = useMemo(() => rec.listeningWeek().top, [revision]);
+  if (!top.length) return null;
+  const songs = top.map((x) => x.s);
+  const minutes = new Map(top.map(({ s, n }) => [s.id, Math.max(1, Math.round((n * (s.duration || 180)) / 60))]));
+  return (
+    <section>
+      <SectionTitle title={t('home_top_week')} onMore={() => useUI.getState().push({ name: 'smart', section: 'topWeek', title: t('home_top_week'), songs })} />
+      <HomeSongList songs={songs} ranked detail={(s) => t('home_top_week_minutes', minutes.get(s.id) ?? 0)} />
     </section>
   );
 }
@@ -446,6 +542,13 @@ function Shortcut({ title, icon, onClick }: { title: string; icon: string; onCli
 export function HomeView() {
   useLanguage();
   const sections = useSettings((s) => s.homeSections);
+  const filter = useSettings((s) => s.homeFilter) ?? 'all';
+  const setFilter = (f: HomeFilter) => useSettings.getState().set({ homeFilter: f });
+  const visible = useMemo(() => {
+    const list = sections.filter((x) => homeFilterIncludes(filter, x));
+    if (filter === 'podcasts' && !list.includes('podcasts')) list.push('podcasts');
+    return list;
+  }, [sections, filter]);
   const intelligence = useSettings((s) => s.intelligenceEnabled);
   const lib = useLibrary();
   const width = useWidth();
@@ -463,7 +566,8 @@ export function HomeView() {
   const render = (section: HomeSection) => {
     switch (section) {
       case 'nowPlaying': return <NowPlayingSpotlight fallback={recent[0] ?? added[0]} />;
-      case 'quickAccess': return <QuickAccess width={L.access} />;
+      case 'quickAccess': return <QuickAccess />;
+      case 'topWeek': return <TopWeek />;
       case 'quickPicks': return picks.length ? (
         <section>
           <div className="section-title"><h2 className="title2">{t('home_quick_picks')}</h2><button className="icon-btn" aria-label={t('home_refresh_picks')} onClick={() => setRefresh((r) => r + 1)}><Icon name="arrow.clockwise" size={18} /></button></div>
@@ -473,7 +577,12 @@ export function HomeView() {
       case 'forYou': return <ForYou width={L.mix} />;
       case 'recentlyPlayed': return <SongSection title={t('homeview_recent_played')} songs={recent.slice(0, 12)} width={L.song} onMore={() => ui.push({ name: 'recentPlayed' })} />;
       case 'artists': return <Artists width={L.song} />;
-      case 'recentlyAdded': return <SongSection title={t('homeview_recent_added')} songs={added.slice(0, 12)} width={L.song} onMore={() => ui.push({ name: 'recentAdded' })} />;
+      case 'recentlyAdded': return added.length ? (
+        <section>
+          <SectionTitle title={t('homeview_recent_added')} onMore={() => ui.push({ name: 'recentAdded' })} />
+          <HomeSongList songs={added.slice(0, 4)} detail={(s) => relativeDate(s.dateAdded)} />
+        </section>
+      ) : null;
       case 'discovery': return <Discovery width={L.discovery} />;
       case 'albums': return <Albums width={L.song} albums={albums.slice(0, 16)} />;
       case 'favorites': return <SongSection title={t('homeview_favorites')} songs={favs.slice(0, 12)} width={L.song} onMore={() => ui.push({ name: 'favorites' })} />;
@@ -504,7 +613,7 @@ export function HomeView() {
     for (let i = 0; i < list.length; i++) {
       const a = list[i], b = list[i + 1];
       if (wide && b && ((a === 'nowPlaying' && b === 'quickAccess') || (a === 'quickAccess' && b === 'nowPlaying'))) {
-        out.push(<div className="home-duo page-pad">{render('nowPlaying') ?? <div />}<QuickAccess width={L.access} grid /></div>);
+        out.push(<div className="home-duo page-pad">{render('nowPlaying') ?? <div />}<QuickAccess grid /></div>);
         i++;
         continue;
       }
@@ -523,10 +632,7 @@ export function HomeView() {
       <AmbientGlow />
       <Page compactTitle={t('homeview_title')}>
         <div className="home-header page-pad reveal">
-          <div className="col">
-            <h1 className="large-title" style={{ fontWeight: 900 }}>{t('homeview_title')}</h1>
-            <span style={{ fontSize: 9.5, fontWeight: 600, letterSpacing: 3, color: 'var(--text-2)' }}>{t('home_tagline')}</span>
-          </div>
+          <HomeGreeting />
           <span className="grow" />
           <div className="row gap8">
             {intelligence && <GlassIconButton icon="sparkles" label={t('ai_title')} onClick={() => ui.openSheet({ kind: 'intelligence' })} />}
@@ -535,6 +641,7 @@ export function HomeView() {
             <GlassIconButton icon="gearshape" label={t('tab_settings')} onClick={() => ui.openSheet({ kind: 'settings' })} />
           </div>
         </div>
+        <div className="reveal" style={{ ['--i' as any]: 1 }}><HomeFilterBar value={filter} onChange={setFilter} /></div>
         {empty && (
           <div className="page-pad reveal" style={{ ['--i' as any]: 1 }}>
             <div className="smart-card col gap10" style={{ alignItems: 'flex-start', padding: 24 }}>
@@ -548,8 +655,8 @@ export function HomeView() {
             </div>
           </div>
         )}
-        <div className="col" style={{ gap: 26, marginTop: 6 }}>
-          {blocks(sections).map((node, i) => <div key={i} className="reveal" style={{ ['--i' as any]: Math.min(i + 1, 8) }}>{node}</div>)}
+        <div key={filter} className="col" style={{ gap: 30, marginTop: 6 }}>
+          {blocks(visible).map((node, i) => <div key={i} className="reveal" style={{ ['--i' as any]: Math.min(i + 1, 8) }}>{node}</div>)}
         </div>
       </Page>
     </div>

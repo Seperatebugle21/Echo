@@ -413,7 +413,7 @@ function HomeLayoutSettings() {
 
 export function sectionTitle(s: HomeSection): string {
   const map: Record<HomeSection, string> = {
-    nowPlaying: 'win_now_playing_title', quickAccess: 'home_quick_access', quickPicks: 'home_quick_picks', forYou: 'home_for_you', recentlyPlayed: 'homeview_recent_played',
+    nowPlaying: 'win_now_playing_title', quickAccess: 'home_quick_access', topWeek: 'home_top_week', quickPicks: 'home_quick_picks', forYou: 'home_for_you', recentlyPlayed: 'homeview_recent_played',
     artists: 'home_favorite_artists', recentlyAdded: 'homeview_recent_added', discovery: 'home_discovery_title', albums: 'home_local_albums', favorites: 'homeview_favorites',
     podcasts: 'podcasts_recommended', onlineAlbums: 'home_online_albums', hiddenGems: 'smart_hidden_gems', revisitAlbums: 'smart_revisit', listeningWeek: 'smart_week',
     vibe: 'smart_vibe', surprise: 'smart_surprise', flow: 'smart_flow', timeMachine: 'smart_time_machine', upNext: 'smart_up_next', playlists: 'libraryview_playlists', favoriteAlbums: 'library_favorite_albums',
@@ -422,7 +422,7 @@ export function sectionTitle(s: HomeSection): string {
 }
 function sectionIcon(s: HomeSection): string {
   const map: Partial<Record<HomeSection, string>> = {
-    nowPlaying: 'play.rectangle.fill', quickAccess: 'square.grid.2x2.fill', quickPicks: 'sparkles', forYou: 'person.crop.square', recentlyPlayed: 'clock', artists: 'person.2.fill',
+    nowPlaying: 'play.rectangle.fill', quickAccess: 'square.grid.2x2.fill', topWeek: 'chart.line.uptrend.xyaxis', quickPicks: 'sparkles', forYou: 'person.crop.square', recentlyPlayed: 'clock', artists: 'person.2.fill',
     recentlyAdded: 'plus.circle', discovery: 'safari', albums: 'square.stack.fill', revisitAlbums: 'square.stack.fill', onlineAlbums: 'square.stack.fill', favorites: 'heart.fill', favoriteAlbums: 'heart.fill',
     podcasts: 'dot.radiowaves', hiddenGems: 'diamond.fill', listeningWeek: 'chart.bar.fill', vibe: 'sun.max.fill', surprise: 'dice.fill', flow: 'waveform', timeMachine: 'clock.arrow.circlepath', upNext: 'list.bullet', playlists: 'music.note.list',
   };

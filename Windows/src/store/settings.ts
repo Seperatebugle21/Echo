@@ -5,14 +5,28 @@ export type AppTab = 'home' | 'library' | 'podcasts' | 'fetch' | 'search' | 'set
 export const allTabs: AppTab[] = ['home', 'library', 'podcasts', 'fetch', 'search', 'settings', 'playlists', 'favorites', 'songs', 'social'];
 
 export type HomeSection =
-  | 'nowPlaying' | 'quickAccess' | 'quickPicks' | 'forYou' | 'recentlyPlayed' | 'artists' | 'recentlyAdded'
+  | 'nowPlaying' | 'quickAccess' | 'topWeek' | 'quickPicks' | 'forYou' | 'recentlyPlayed' | 'artists' | 'recentlyAdded'
   | 'discovery' | 'albums' | 'favorites' | 'podcasts' | 'onlineAlbums'
   | 'hiddenGems' | 'revisitAlbums' | 'listeningWeek' | 'vibe' | 'surprise' | 'flow' | 'timeMachine' | 'upNext'
   | 'playlists' | 'favoriteAlbums';
-export const allHomeSections: HomeSection[] = ['nowPlaying', 'quickAccess', 'quickPicks', 'forYou', 'recentlyPlayed', 'artists', 'recentlyAdded',
+export const allHomeSections: HomeSection[] = ['nowPlaying', 'quickAccess', 'topWeek', 'quickPicks', 'forYou', 'recentlyPlayed', 'artists', 'recentlyAdded',
   'discovery', 'albums', 'favorites', 'podcasts', 'onlineAlbums', 'hiddenGems', 'revisitAlbums', 'listeningWeek', 'vibe', 'surprise', 'flow',
   'timeMachine', 'upNext', 'playlists', 'favoriteAlbums'];
-export const defaultHomeSections: HomeSection[] = allHomeSections.slice(0, 20);
+export const defaultHomeSections: HomeSection[] = allHomeSections.slice(0, 21);
+
+/** The filter chips at the top of Home. */
+export type HomeFilter = 'all' | 'mixes' | 'music' | 'podcasts';
+export const homeFilters: HomeFilter[] = ['all', 'mixes', 'music', 'podcasts'];
+const mixSections: HomeSection[] = ['forYou', 'quickPicks', 'hiddenGems', 'vibe', 'surprise', 'flow', 'discovery', 'timeMachine', 'revisitAlbums'];
+export function homeFilterIncludes(filter: HomeFilter, section: HomeSection): boolean {
+  if (section === 'nowPlaying' || section === 'quickAccess') return true;
+  switch (filter) {
+    case 'all': return true;
+    case 'podcasts': return section === 'podcasts';
+    case 'mixes': return mixSections.includes(section);
+    case 'music': return section !== 'podcasts';
+  }
+}
 
 export interface Palette { gradient: boolean; first: string; second: string; direction: 'horizontal' | 'vertical' | 'diagonal'; whiteText: boolean }
 export type EqPreset = 'flat' | 'bassBoost' | 'bassReducer' | 'trebleBoost' | 'vocal' | 'acoustic' | 'pop' | 'rock' | 'electronic' | 'custom';
@@ -39,6 +53,9 @@ export interface Settings {
   liquidGlass: 'refraction' | 'frosted';
   reduceMotion: boolean;
   homeSections: HomeSection[];
+  homeFilter: HomeFilter;
+  /** Set once "Top of your week" was added to an existing layout. */
+  homeTopWeekAdded?: boolean;
   tabs: AppTab[];
   startTab: AppTab;
   normalization: boolean;
@@ -89,6 +106,8 @@ export const defaultSettings: Settings = {
   liquidGlass: 'refraction',
   reduceMotion: false,
   homeSections: defaultHomeSections,
+  homeFilter: 'all',
+  homeTopWeekAdded: true,
   tabs: ['home', 'library', 'podcasts', 'fetch', 'search'],
   startTab: 'home',
   normalization: true,
@@ -131,6 +150,15 @@ export const useSettings = create<SettingsState>((set, get) => ({
   async load() {
     const saved = await api.store.load<Partial<Settings>>('settings');
     const next = { ...defaultSettings, ...(saved ?? {}), loaded: true };
+    if (saved && !saved.homeTopWeekAdded) {
+      // Introduce "Top of your week" once, right after quick access.
+      const list: HomeSection[] = (next.homeSections ?? defaultHomeSections).filter((x) => x !== 'topWeek');
+      const at = list.indexOf('quickAccess');
+      list.splice(at >= 0 ? at + 1 : Math.min(1, list.length), 0, 'topWeek');
+      next.homeSections = list;
+      next.homeTopWeekAdded = true;
+      if (!saved.desktopDesign) { set(next); get().set({}); return; }
+    }
     if (saved?.desktopDesign) {
       if (saved.accent === '8B5CF6') next.accent = defaultSettings.accent;
       next.desktopDesign = undefined;

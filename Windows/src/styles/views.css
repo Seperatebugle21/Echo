@@ -6,6 +6,40 @@
 
 /* MARK: Home */
 .home-header { display: flex; align-items: center; gap: 8px; padding-top: 6px; margin-bottom: 4px; }
+.home-date { font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: var(--text-2); }
+.home-greeting { margin: 2px 0 0; font-size: clamp(28px, 4vw, 36px); font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; }
+.home-more { font-size: 15px; font-weight: 600; color: var(--accent); padding: 4px 2px; }
+
+.home-filters { margin: 10px 0 14px; overflow-x: auto; scrollbar-width: none; }
+.home-filters::-webkit-scrollbar { display: none; }
+.home-filter-track { position: relative; display: inline-flex; gap: 8px; }
+.home-chip { position: relative; z-index: 1; height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; font-weight: 600; white-space: nowrap; background: var(--fill-2); color: var(--text); transition: color 0.25s var(--smooth), background-color 0.25s var(--smooth), transform 0.3s var(--spring); }
+.home-chip:active { transform: scale(0.94); }
+.home-chip.active { background: transparent; color: var(--on-accent); }
+.home-filter-pill { position: absolute; left: 0; top: 0; height: 34px; border-radius: 17px; background: var(--accent); box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.35); transition: transform 0.38s var(--spring-soft), width 0.38s var(--spring-soft); }
+
+.shortcut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 900px) { .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.home-duo .shortcut-grid { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.shortcut-tile { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 10px 0 0; border-radius: 14px; overflow: hidden; text-align: left; background: var(--card); box-shadow: inset 0 0 0 0.5px var(--separator); transition: transform 0.3s var(--spring), background-color 0.2s; }
+.shortcut-tile:hover { background: var(--card-strong); }
+.shortcut-tile:active { transform: scale(0.96); }
+.shortcut-cover { flex: none; width: 56px; height: 56px; display: flex; }
+.shortcut-cover > * { border-radius: 0 !important; width: 56px !important; height: 56px !important; }
+.shortcut-symbol { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; background: var(--fill); color: var(--text); }
+.shortcut-tile.fav .shortcut-symbol { background: linear-gradient(135deg, var(--accent), rgba(var(--accent-rgb), 0.6)); color: var(--on-accent); }
+.shortcut-title { font-size: 13.5px; font-weight: 700; line-height: 1.2; min-width: 0; }
+
+.home-list { display: flex; flex-direction: column; }
+.home-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 7px 4px; border-radius: 12px; cursor: default; transition: background-color 0.15s, transform 0.25s var(--spring); }
+.home-row + .home-row::before { content: ''; position: absolute; top: 0; left: 64px; right: 4px; height: 0.5px; background: var(--separator); }
+.home-list:has(.home-rank) .home-row + .home-row::before { left: 98px; }
+.home-row:hover { background: var(--fill-2); }
+.home-row:active { transform: scale(0.985); }
+.home-row.playing .truncate:first-child { color: var(--accent); }
+.home-rank { width: 22px; flex: none; text-align: center; font-size: 17px; font-weight: 800; color: var(--text-2); }
+.home-rank.top { color: var(--accent); }
+.home-row-more { flex: none; opacity: 0.7; }
 .ambient-glow { position: absolute; left: 0; right: 0; top: 0; height: 520px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.7) 45%, transparent); mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.7) 45%, transparent); }
 .ambient-glow img { width: 100%; height: 100%; object-fit: cover; filter: blur(70px) saturate(1.4); opacity: 0.55; transform: scale(1.3); animation: fade-in 1s ease both; }
 [data-scheme='light'] .ambient-glow img { opacity: 0.38; }
