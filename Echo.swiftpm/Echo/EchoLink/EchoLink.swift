@@ -427,7 +427,7 @@ final class EchoLink {
     func download(_ songs: [EchoLinkPCSong]) {
         guard !songs.isEmpty else { return }
         let favorites = Set(library?.favorites ?? [])
-        enqueueTransfer { await self.performDownload(songs, favorites: favorites) }
+        enqueueTransfer { _ = await self.performDownload(songs, favorites: favorites) }
     }
 
     /// Downloads and waits; the songs on this iPhone by PC id, including the ones it already had.
