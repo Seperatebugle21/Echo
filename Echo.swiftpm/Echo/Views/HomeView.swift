@@ -89,6 +89,7 @@ struct HomeView: View {
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
                     prepare()
+                    podcastRecommendations.refreshIfStale()
                     Task { await smartModel.prepare(library: library); await smartModel.updateListening() }
                 }
             }

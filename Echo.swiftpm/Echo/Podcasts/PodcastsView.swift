@@ -5,6 +5,7 @@ struct PodcastsView: View {
     @Binding var routedShow: PodcastShow?
     @State private var openedShow: PodcastShow?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
     @State private var isSearchPresented = false
     @State private var searchGeneration = 0
@@ -55,11 +56,16 @@ struct PodcastsView: View {
                     }
                 }
                 .scrollIndicators(.hidden)
+                // Pull down for other recommendations.
+                .refreshable { await recommendations.refresh() }
             }
             .echoBackground()
             .navigationDestination(item: $openedShow) { PodcastDetailView(show: $0) }
             .onChange(of: routedShow) { consumeDestination() }
-            .onAppear { consumeDestination() }
+            .onAppear {
+                consumeDestination()
+                recommendations.refreshIfStale()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .echoOpenPodcast)) { notification in
                 if let show = notification.object as? PodcastShow { openedShow = show }
             }
@@ -80,6 +86,7 @@ struct PodcastsView: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: query.isEmpty)
             .task(id: "\(searchGeneration):\(query):\(retry)") { await search() }
             .task(id: recommendations.taskID) { await recommendations.load() }
+            .onChange(of: scenePhase) { if scenePhase == .active { recommendations.refreshIfStale() } }
             .task {
                 await Task.yield()
                 withAnimation(reduceMotion ? nil : .smooth(duration: 0.38)) {

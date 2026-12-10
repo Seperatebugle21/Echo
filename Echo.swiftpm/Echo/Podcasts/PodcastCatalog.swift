@@ -8,6 +8,73 @@ actor PodcastCatalog {
     private var episodeSearches: [String: (Date, [PodcastEpisode])] = [:]
     private var transcriptCache: [URL: String] = [:]
     private var nextSearch = Date.distantPast
+    private var charts: [String: (Date, [Int])] = [:]
+    private var lookups: [Int: (Date, ShowInfo)] = [:]
+
+    /// A show with its Apple Podcasts genres.
+    struct ShowInfo: Sendable {
+        let show: PodcastShow
+        let genres: [Int]
+    }
+
+    /// Apple's podcast chart for a country, optionally for one genre: show ids, best first.
+    func chart(country: String, genre: Int? = nil, limit: Int = 50) async throws -> [Int] {
+        let cc = country.lowercased()
+        let key = "\(cc):\(genre ?? 0):\(limit)"
+        if let cached = charts[key], Date().timeIntervalSince(cached.0) < 3600 { return cached.1 }
+        var path = "https://itunes.apple.com/\(cc)/rss/toppodcasts/limit=\(limit)"
+        if let genre { path += "/genre=\(genre)" }
+        guard let url = URL(string: path + "/json") else { return [] }
+        let ids = Self.chartIDs(from: try await fetch(url))
+        if charts.count > 40 { charts.removeAll() }
+        charts[key] = (Date(), ids)
+        return ids
+    }
+
+    static func chartIDs(from data: Data) -> [Int] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let feed = root["feed"] as? [String: Any] else { return [] }
+        // A chart with a single show has an object instead of a list.
+        let entries = (feed["entry"] as? [[String: Any]]) ?? ((feed["entry"] as? [String: Any]).map { [$0] } ?? [])
+        var seen = Set<Int>()
+        return entries.compactMap { entry in
+            guard let id = entry["id"] as? [String: Any],
+                  let attributes = id["attributes"] as? [String: Any],
+                  let value = attributes["im:id"] as? String, let number = Int(value),
+                  seen.insert(number).inserted else { return nil }
+            return number
+        }
+    }
+
+    /// Shows and their genres by id, with one request for up to 150 ids.
+    func lookup(_ ids: [Int], country: String) async throws -> [Int: ShowInfo] {
+        var result: [Int: ShowInfo] = [:]
+        var missing: [Int] = []
+        for id in ids {
+            if let cached = lookups[id], Date().timeIntervalSince(cached.0) < 86_400 { result[id] = cached.1 } else { missing.append(id) }
+        }
+        var start = 0
+        while start < missing.count {
+            let chunk = missing[start..<min(start + 150, missing.count)]
+            start += 150
+            var components = URLComponents(string: "https://itunes.apple.com/lookup")!
+            components.queryItems = [URLQueryItem(name: "id", value: chunk.map(String.init).joined(separator: ",")),
+                                     URLQueryItem(name: "country", value: country.lowercased())]
+            let data = try await fetch(components.url!)
+            let response = try JSONDecoder().decode(SearchResponse.self, from: data)
+            for item in response.results {
+                guard let id = item.collectionId, let title = item.collectionName,
+                      let feed = item.feedUrl, Self.isWebURL(feed) else { continue }
+                let show = PodcastShow(id: id, title: title, author: item.artistName ?? "",
+                                       artworkURL: item.artworkUrl600 ?? item.artworkUrl100, feedURL: feed)
+                let info = ShowInfo(show: show, genres: (item.genreIds ?? []).compactMap { Int($0) })
+                lookups[id] = (Date(), info)
+                result[id] = info
+            }
+        }
+        if lookups.count > 3000 { lookups.removeAll() }
+        return result
+    }
 
     func search(_ term: String, country: String) async throws -> [PodcastShow] {
         let key = country + ":" + term.lowercased()
@@ -150,6 +217,7 @@ actor PodcastCatalog {
         let feedUrl: URL?
         let artworkUrl600: URL?
         let artworkUrl100: URL?
+        let genreIds: [String]?
     }
 }
 
