@@ -56,63 +56,68 @@ struct SongsView: View {
 
 
 
-    // MARK: - Filter
+    // MARK: - Filter and sort
 
-    private var filteredSongs: [Song] {
+    /// The list as shown. Filtering and sorting 1000+ songs happens off the main
+    /// thread, only when the library, the search text or the sort order changes,
+    /// instead of on every redraw.
+    @State private var shownSongs: [Song] = []
+    @State private var hasShownSongs = false
 
-        guard !searchText.isEmpty
-        else {
-            return library.songs
-        }
-
-
-        return library.songs.filter { song in
-            FuzzySearch.matches(
-                query: searchText,
-                in: [song.title, song.artist, song.album]
-            )
-        }
+    private struct ListKey: Equatable {
+        let revision: UInt64
+        let search: String
+        let sort: SongSortOption
     }
 
+    private var listKey: ListKey {
+        ListKey(revision: library.songRevision, search: searchText, sort: sortOption)
+    }
 
-
-    // MARK: - Sort
-
-    private var sortedSongs: [Song] {
-
-        switch sortOption {
-
-        case .name:
-
-            return filteredSongs.sorted {
-
-                $0.title
-                    .localizedCaseInsensitiveCompare(
-                        $1.title
-                    )
-                ==
-                .orderedAscending
-            }
-
-
-        case .dateAdded:
-
-            return filteredSongs.sorted {
-
-                $0.dateAdded >
-                $1.dateAdded
-            }
-
-
-        case .lastPlayed:
-
-            return filteredSongs.sorted {
-
-                ($0.lastPlayed ?? .distantPast)
-                >
-                ($1.lastPlayed ?? .distantPast)
+    nonisolated private static func arrange(
+        _ songs: [Song],
+        words: [UUID: [String]],
+        search: String,
+        sort: SongSortOption
+    ) -> [Song] {
+        var result = songs
+        let query = FuzzySearch.words(in: search)
+        if !query.isEmpty {
+            result = result.filter {
+                FuzzySearch.matches(queryWords: query, candidateWords: words[$0.id] ?? [])
             }
         }
+        switch sort {
+        case .name:
+            result.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .dateAdded:
+            result.sort { $0.dateAdded > $1.dateAdded }
+        case .lastPlayed:
+            result.sort { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+        }
+        return result
+    }
+
+    private func refreshShownSongs(_ key: ListKey) async {
+        let songs = library.songs
+        if !hasShownSongs && key.search.isEmpty {
+            // First appearance: show the list in the first frame.
+            shownSongs = Self.arrange(songs, words: [:], search: "", sort: key.sort)
+            hasShownSongs = true
+            return
+        }
+        if !key.search.isEmpty {
+            // Wait for a pause in typing.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+        }
+        let words = key.search.isEmpty ? [:] : library.songSearchIndex
+        let arranged = await Task.detached(priority: .userInitiated) {
+            Self.arrange(songs, words: words, search: key.search, sort: key.sort)
+        }.value
+        guard !Task.isCancelled else { return }
+        shownSongs = arranged
+        hasShownSongs = true
     }
 
 
@@ -126,7 +131,7 @@ struct SongsView: View {
         ) {
 
             ForEach(
-                sortedSongs
+                shownSongs
             ) { song in
 
                 songRow(song)
@@ -148,6 +153,10 @@ struct SongsView: View {
             \.editMode,
             $editMode
         )
+
+        .task(id: listKey) {
+            await refreshShownSongs(listKey)
+        }
 
         .echoBackground()
 

@@ -1800,16 +1800,14 @@ struct LibrarySongRow: View {
 }
 
 struct SongArtworkView: View {
-
     let song: Song
     let cornerRadius: CGFloat
-
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
-
         GeometryReader { geometry in
-
             RawSongArtwork(
-                song: song
+                song: song,
+                pixels: SongArtworkView.pixels(for: geometry.size, scale: displayScale)
             )
             .frame(
                 width: geometry.size.width,
@@ -1825,15 +1823,23 @@ struct SongArtworkView: View {
             )
         )
     }
+
+    /// Decode at the size the cover is drawn, rounded to a few steps so the same
+    /// cover in similar places shares one cached image. A 50 pt row needs 150 px,
+    /// not 500: smaller images decode faster and many more fit in the cache.
+    static func pixels(for size: CGSize, scale: CGFloat) -> Int {
+        let needed = max(size.width, size.height) * max(scale, 1)
+        guard needed.isFinite, needed > 0 else { return 500 }
+        for step in [160, 320, 500, 800] where needed <= CGFloat(step) { return step }
+        return 1200
+    }
 }
 
 struct RawSongArtwork: View {
-
     let song: Song
-
+    var pixels: Int = 500
     var body: some View {
-
-        SongCoverImage(song: song, pixels: 500)
+        SongCoverImage(song: song, pixels: pixels)
     }
 }
 

@@ -241,6 +241,9 @@ struct EchoApp: App {
         ) { _, newPhase in
             audioPlayer.savePodcastPosition()
             PodcastStore.shared.flush()
+            // Waiting play dates are written as soon as Echo leaves the foreground,
+            // so swiping the app away never loses them.
+            if newPhase != .active { library.applyPendingPlayDates() }
             if newPhase == .background {
                 library.flushSongChanges(); EqualizerSettings.shared.flush(); RecommendationManager.shared.flush()
                 PodcastNotifications.shared.schedule()

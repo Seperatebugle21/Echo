@@ -616,21 +616,61 @@ class MusicLibraryManager {
     
     /// The most recently played song (or, if none was played yet, the newest one).
     var lastPlayedSong: Song? {
+        if let pending = pendingPlayDates.max(by: { $0.value < $1.value }),
+           let song = song(withID: pending.key), song.podcastEpisodeID == nil { return song }
         let music = songs.filter { $0.podcastEpisodeID == nil }
         return music.filter { $0.lastPlayed != nil }
             .max { ($0.lastPlayed ?? .distantPast) < ($1.lastPlayed ?? .distantPast) }
             ?? music.max { $0.dateAdded < $1.dateAdded }
     }
 
+    /// Play dates wait a few seconds and are applied together, so starting a song
+    /// does not redraw every library view and rewrite the library at the same moment
+    /// the new song is being loaded.
+    @ObservationIgnored private var pendingPlayDates: [UUID: Date] = [:]
+    @ObservationIgnored private var playDateFlush: DispatchWorkItem?
+
     func markAsPlayed(_ song: Song) {
-        
-        if let index = songs.firstIndex(where: {
-            $0.id == song.id
-        }) {
-            playDateOnlyChange = true
-            songs[index].lastPlayed = Date()
-            playDateOnlyChange = false
+        pendingPlayDates[song.id] = Date()
+        playDateFlush?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.applyPendingPlayDates() }
+        playDateFlush = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
+    }
+
+    /// Writes waiting play dates into the library in one change.
+    func applyPendingPlayDates() {
+        playDateFlush?.cancel(); playDateFlush = nil
+        guard !pendingPlayDates.isEmpty else { return }
+        let dates = pendingPlayDates
+        pendingPlayDates = [:]
+        var updated = songs
+        var changed = false
+        for index in updated.indices {
+            if let date = dates[updated[index].id] { updated[index].lastPlayed = date; changed = true }
         }
+        guard changed else { return }
+        playDateOnlyChange = true
+        songs = updated
+        playDateOnlyChange = false
+    }
+
+    /// Folded search words per song, rebuilt once per library change.
+    @ObservationIgnored private var searchIndexRevision: UInt64?
+    @ObservationIgnored private var searchIndex: [UUID: [String]] = [:]
+
+    var songSearchIndex: [UUID: [String]] {
+        let revision = songRevision
+        if searchIndexRevision != revision {
+            var index: [UUID: [String]] = [:]
+            index.reserveCapacity(songs.count)
+            for song in songs {
+                index[song.id] = FuzzySearch.normalizedWords([song.title, song.artist, song.album])
+            }
+            searchIndex = index
+            searchIndexRevision = revision
+        }
+        return searchIndex
     }
     
     
@@ -808,6 +848,7 @@ class MusicLibraryManager {
     }
 
     @MainActor func flushSongChanges() {
+        applyPendingPlayDates()
         if backgroundSaveTask == .invalid {
             backgroundSaveTask = UIApplication.shared.beginBackgroundTask(withName: "Echo library save") { [weak self] in
                 Task { @MainActor in self?.endBackgroundSongSave() }

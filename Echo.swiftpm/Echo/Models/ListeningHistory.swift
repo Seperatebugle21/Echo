@@ -55,50 +55,92 @@ struct ListeningAccumulator {
     }
 }
 
+/// The length of a period in the listening overview.
+enum ListeningPeriodKind: String, CaseIterable, Identifiable, Sendable {
+    case week, month, year
+    var id: String { rawValue }
+    var component: Calendar.Component {
+        switch self { case .week: .weekOfYear; case .month: .month; case .year: .year }
+    }
+    /// How the chart splits the period: days for a week or month, months for a year.
+    var bucket: Calendar.Component { self == .year ? .month : .day }
+
+    func interval(offset: Int, from now: Date = Date(), calendar: Calendar = .current) -> DateInterval {
+        let date = calendar.date(byAdding: component, value: -offset, to: now) ?? now
+        return calendar.dateInterval(of: component, for: date) ?? DateInterval(start: date, duration: 7 * 86400)
+    }
+}
+
+/// Listening totals for one period (a week, month or year). Named after its first use.
 struct ListeningWeek: Sendable {
-    struct RankedSong: Identifiable, Sendable { var id: UUID; var title: String; var artist: String; var seconds: Double }
-    struct RankedArtist: Identifiable, Sendable { var id: String; var name: String; var seconds: Double }
+    struct RankedSong: Identifiable, Sendable { var id: UUID; var title: String; var artist: String; var seconds: Double; var plays: Int = 0 }
+    struct RankedArtist: Identifiable, Sendable { var id: String; var name: String; var seconds: Double; var plays: Int = 0 }
     struct Day: Identifiable, Sendable { var id: Date; var seconds: Double }
     let interval: DateInterval
     var seconds: Double = 0
     var plays: Int = 0
     var artists: Int = 0
+    /// Different songs played in the period.
+    var songs: Int = 0
+    /// Days with any listening.
+    var activeDays: Int = 0
+    var skips: Int = 0
     var topSongs: [RankedSong] = []
     var topArtists: [RankedArtist] = []
+    /// One entry per chart bar: days, or months for a year.
     var days: [Day] = []
 
     static func calculate(events: [ListeningEvent], containing date: Date, calendar: Calendar = .current) -> Self {
         let interval = calendar.dateInterval(of: .weekOfYear, for: date) ?? DateInterval(start: date, duration: 7 * 86400)
+        return calculate(events: events, interval: interval, calendar: calendar)
+    }
+
+    static func calculate(events: [ListeningEvent], interval: DateInterval, bucket: Calendar.Component = .day,
+                          topLimit: Int = 5, calendar: Calendar = .current) -> Self {
         var result = Self(interval: interval)
         var songs: [UUID: RankedSong] = [:], artistTotals: [String: RankedArtist] = [:], daily: [Date: Double] = [:]
+        var active: Set<Date> = []
+        func bucketInterval(_ date: Date) -> DateInterval {
+            calendar.dateInterval(of: bucket, for: date) ?? DateInterval(start: calendar.startOfDay(for: date), duration: 86400)
+        }
         for event in events where event.seconds > 0 {
+            // Skip events that cannot touch the period without walking their segments.
+            guard let last = event.segments.last, last.end > interval.start, event.startedAt < interval.end else { continue }
             var contribution = 0.0
             for segment in event.segments where segment.seconds > 0 && segment.end > segment.start {
                 var cursor = max(segment.start, interval.start)
                 let end = min(segment.end, interval.end)
                 while cursor < end {
-                    let day = calendar.startOfDay(for: cursor)
-                    let boundary = min(end, calendar.date(byAdding: .day, value: 1, to: day) ?? end)
+                    let slot = bucketInterval(cursor)
+                    let boundary = min(end, slot.end)
+                    guard boundary > cursor else { break }
                     let value = segment.seconds * boundary.timeIntervalSince(cursor) / segment.end.timeIntervalSince(segment.start)
-                    daily[day, default: 0] += value; contribution += value; cursor = boundary
+                    daily[slot.start, default: 0] += value; contribution += value
+                    active.insert(calendar.startOfDay(for: cursor))
+                    cursor = boundary
                 }
             }
             guard contribution > 0 else { continue }
-            if interval.start <= event.startedAt && event.startedAt < interval.end { result.plays += 1 }
+            let startsInside = interval.start <= event.startedAt && event.startedAt < interval.end
+            if startsInside { result.plays += 1; if event.reason == .skipped { result.skips += 1 } }
             result.seconds += contribution
             songs[event.songID, default: RankedSong(id: event.songID, title: event.title, artist: event.artist, seconds: 0)].seconds += contribution
+            if startsInside { songs[event.songID]?.plays += 1 }
             let key = SmartMusicSelection.artistKey(event.artist)
             if !key.isEmpty {
                 artistTotals[key, default: RankedArtist(id: key, name: event.artist, seconds: 0)].seconds += contribution
+                if startsInside { artistTotals[key]?.plays += 1 }
             }
         }
         result.artists = artistTotals.count
-        result.topSongs = Array(songs.values.sorted { $0.seconds == $1.seconds ? $0.id.uuidString < $1.id.uuidString : $0.seconds > $1.seconds }.prefix(5))
-        result.topArtists = Array(artistTotals.values.sorted { $0.seconds == $1.seconds ? $0.id < $1.id : $0.seconds > $1.seconds }.prefix(5))
+        result.songs = songs.count
+        result.activeDays = active.count
+        result.topSongs = Array(songs.values.sorted { $0.seconds == $1.seconds ? $0.id.uuidString < $1.id.uuidString : $0.seconds > $1.seconds }.prefix(topLimit))
+        result.topArtists = Array(artistTotals.values.sorted { $0.seconds == $1.seconds ? $0.id < $1.id : $0.seconds > $1.seconds }.prefix(topLimit))
         var day = interval.start
         while day < interval.end {
-            result.days.append(Day(id: day, seconds: daily[calendar.startOfDay(for: day), default: 0]))
-            guard let next = calendar.date(byAdding: .day, value: 1, to: day), next > day else { break }; day = next
+            result.days.append(Day(id: day, seconds: daily[bucketInterval(day).start, default: 0]))
+            guard let next = calendar.date(byAdding: bucket, value: 1, to: day), next > day else { break }; day = next
         }
         return result
     }

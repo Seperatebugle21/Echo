@@ -61,6 +61,7 @@ struct HomeSmartSections: View {
                         metric(model.week.plays.formatted(), "smart_songs")
                         metric(model.week.artists.formatted(), "smart_artists")
                     }
+                    weekBars
                     HStack {
                         if let artist = model.week.topArtists.first {
                             Text(artist.name).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -70,6 +71,26 @@ struct HomeSmartSections: View {
                 }.smartCard()
             }.buttonStyle(HomePressStyle()).accessibilityIdentifier("smart-week-open")
         }
+    }
+    /// Seven small bars, one per day of this week; today is highlighted.
+    private var weekBars: some View {
+        let maximum = max(1, model.week.days.map(\.seconds).max() ?? 1)
+        let today = Calendar.current.startOfDay(for: Date())
+        return HStack(alignment: .bottom, spacing: 6) {
+            ForEach(model.week.days) { day in
+                VStack(spacing: 4) {
+                    Capsule()
+                        .fill(Color.accentColor.opacity(day.id == today ? 1 : 0.35))
+                        .frame(height: max(4, 44 * day.seconds / maximum))
+                    Text(day.id.formatted(Date.FormatStyle(locale: EchoLanguage.current.locale).weekday(.narrow)))
+                        .font(.caption2.weight(day.id == today ? .bold : .regular))
+                        .foregroundStyle(day.id == today ? .primary : .secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 64, alignment: .bottom)
+        .accessibilityHidden(true)
     }
     private func metric(_ value: String, _ label: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {

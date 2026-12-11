@@ -13,57 +13,6 @@ enum SmartMusicFormatting {
     static func period(_ months: Int) -> String { EchoLocalization.string("smart_period_\(months)") }
 }
 
-struct ListeningStatisticsView: View {
-    @State private var model = HomeSmartSectionsModel.shared
-    private let engine = RecommendationManager.shared
-    var body: some View {
-        List {
-            Section("smart_week") {
-                statistic("smart_listening_time", SmartMusicFormatting.duration(model.week.seconds))
-                statistic("smart_songs", model.week.plays.formatted())
-                statistic("smart_artists", model.week.artists.formatted())
-                Text("smart_tracking_since \(engine.trackingStartedAt.formatted(date: .abbreviated, time: .omitted))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("smart_daily_time") {
-                Chart(model.week.days) { day in
-                    BarMark(x: .value(EchoLocalization.string("smart_day"), day.id, unit: .day),
-                            y: .value(EchoLocalization.string("smart_minutes"), day.seconds / 60))
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityLabel(day.id.formatted(date: .abbreviated, time: .omitted))
-                        .accessibilityValue(SmartMusicFormatting.duration(day.seconds))
-                }.frame(height: 150)
-            }
-            if !model.week.topSongs.isEmpty {
-                Section("smart_top_songs") {
-                    ForEach(model.week.topSongs) { song in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) { Text(song.title); Text(song.artist).font(.caption).foregroundStyle(.secondary) }
-                            Spacer(); Text(SmartMusicFormatting.duration(song.seconds)).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section("smart_top_artists") {
-                    ForEach(model.week.topArtists) { artist in statistic(Text(verbatim: artist.name), SmartMusicFormatting.duration(artist.seconds)) }
-                }
-            }
-            if engine.trackingStartedAt <= model.previousWeek.interval.start && model.previousWeek.seconds > 0 {
-                Section("smart_previous_week") {
-                    statistic("smart_listening_time", SmartMusicFormatting.duration(model.previousWeek.seconds))
-                    let difference = (model.week.seconds / model.previousWeek.seconds - 1) * 100
-                    statistic("smart_week_change", difference.formatted(.number.precision(.fractionLength(0)).sign(strategy: .always())) + "%")
-                }
-            } else { Section { Text("smart_history_unavailable").font(.caption).foregroundStyle(.secondary) } }
-        }
-        .echoBackground().navigationTitle("smart_week").navigationBarTitleDisplayMode(.inline)
-        .task(id: engine.revision) { await model.updateListening() }
-    }
-    private func statistic(_ key: LocalizedStringKey, _ value: String) -> some View { statistic(Text(key), value) }
-    private func statistic(_ label: Text, _ value: String) -> some View {
-        HStack { label; Spacer(); Text(value).foregroundStyle(.secondary).monospacedDigit() }
-    }
-}
-
 struct SmartAlbumsOverview: View {
     let albums: [AlbumGroup]
     @Environment(MusicLibraryManager.self) private var library

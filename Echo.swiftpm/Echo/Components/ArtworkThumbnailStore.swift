@@ -105,9 +105,10 @@ enum SongArtworkLoader {
     static func image(for song: Song, key: SongArtworkKey) async -> UIImage? {
         if let hit = cachedImage(key) { return hit }
         let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard SongArtworkStore.shared.hasArtwork(for: song.id),
-                  let data = song.coverData ?? song.imageData else { return nil }
-            return autoreleasepool {
+            guard SongArtworkStore.shared.hasArtwork(for: song.id) else { return nil }
+            if let small = SongThumbnailDiskCache.image(for: key) { return small }
+            guard let data = song.coverData ?? song.imageData else { return nil }
+            let decoded: UIImage? = autoreleasepool {
                 guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                         kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -117,6 +118,8 @@ enum SongArtworkLoader {
                       ] as CFDictionary) else { return nil }
                 return UIImage(cgImage: pixels)
             }
+            if let decoded { SongThumbnailDiskCache.store(decoded, for: key) }
+            return decoded
         }.value
         if let image, let cg = image.cgImage {
             decoded.setObject(image, forKey: key.cacheKey, cost: cg.bytesPerRow * cg.height)
@@ -151,5 +154,38 @@ struct SongCoverImage: View {
             image = loaded
             loadedKey = key
         }
+    }
+}
+
+
+/// Small covers (lists, rails) saved once as JPEG in Caches, so the first frame of a
+/// cover does not read and shrink the full-size artwork again after every launch.
+/// The key holds the artwork revision, so a new cover gets a new file. iOS may clear
+/// Caches at any time; the cover is then made again from the original.
+enum SongThumbnailDiskCache {
+    static let maxPixels = 320
+    private static let folder: URL = {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("EchoArtworkThumbnails", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    private static func url(for key: SongArtworkKey) -> URL {
+        folder.appendingPathComponent("\(key.id.uuidString)-\(key.revision)-\(key.pixels).jpg")
+    }
+
+    static func image(for key: SongArtworkKey) -> UIImage? {
+        guard key.pixels <= maxPixels,
+              let data = try? Data(contentsOf: url(for: key)),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    static func store(_ image: UIImage, for key: SongArtworkKey) {
+        guard key.pixels <= maxPixels, let data = image.jpegData(compressionQuality: 0.85) else { return }
+        try? data.write(to: url(for: key), options: .atomic)
     }
 }
