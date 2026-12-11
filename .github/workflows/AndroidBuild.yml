@@ -46,6 +46,27 @@ jobs:
         working-directory: Android
         run: npm run build
 
+      # Signing key from repository secrets when they are set (ECHO_KEYSTORE_BASE64,
+      # ECHO_KEYSTORE_PASSWORD, ECHO_KEY_ALIAS, ECHO_KEY_PASSWORD). Without them the
+      # build uses the key in the repository, so installed apps keep updating.
+      - name: Signing key from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ECHO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ECHO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ECHO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ECHO_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/echo.keystore"
+            echo "ECHO_KEYSTORE=$RUNNER_TEMP/echo.keystore" >> "$GITHUB_ENV"
+            echo "ECHO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ECHO_KEY_ALIAS=${KEY_ALIAS:-echo}" >> "$GITHUB_ENV"
+            echo "ECHO_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Signing with the key from secrets."
+          else
+            echo "::warning::No ECHO_KEYSTORE_BASE64 secret: signing with the key in the repository."
+          fi
+
       - name: Build APK
         working-directory: Android/android
         run: |
