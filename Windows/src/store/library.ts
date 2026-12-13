@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Song } from '../../shared/types';
 import { api } from '../lib/bridge';
+import type { Track } from '../lib/online';
 import { dayKey, evaluate, type SmartDefinition } from '../lib/smart';
 
 export interface PlaylistCover { kind: 'builtin' | 'custom' | 'songs'; name?: string }
@@ -23,6 +24,10 @@ export interface Playlist {
   /** Shared playlist tracks (title|artist key) and the song in this library that stands for each,
    * when it was downloaded or matched under another name: it is that track, not a new one. */
   onlineAliases?: Record<string, string>;
+  /** "Playlists on all devices": the account playlist this one is linked to (store/accountPlaylists.ts). */
+  accountId?: string;
+  /** Every song of the account playlist, also those this device has not downloaded. */
+  accountTracks?: Track[];
 }
 export interface FavoriteAlbum { name: string; artist: string; addedAt: number }
 

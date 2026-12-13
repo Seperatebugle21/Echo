@@ -19,6 +19,7 @@ import { SearchView } from './Search';
 import { Intelligence } from './Intelligence';
 import { ShareReceiveSheet, ShareSheet } from './Share';
 import { PhoneSignInSheet, SendToFriendsSheet, SharePlaylistSheet } from './Online';
+import { AccountConflictSheet } from './AccountPlaylists';
 
 export function SheetFrame({ children, title, onDone, doneLabel, leading, medium, wide, closeOnly }: { children: ReactNode; title?: string; onDone?: () => void | Promise<void | boolean> | boolean; doneLabel?: string; leading?: ReactNode; medium?: boolean; wide?: boolean; closeOnly?: boolean }) {
   const [closing, setClosing] = useState(false);
@@ -476,6 +477,7 @@ function SheetContent({ sheet }: { sheet: Sheet }) {
     case 'onlineSend': return <SendToFriendsSheet subject={sheet.subject} />;
     case 'onlineSharePlaylist': return <SharePlaylistSheet playlistId={sheet.playlistId} />;
     case 'onlinePhone': return <PhoneSignInSheet />;
+    case 'onlineAccountConflict': return <AccountConflictSheet />;
     default: return null;
   }
 }

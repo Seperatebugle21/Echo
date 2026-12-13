@@ -19,12 +19,12 @@ const key = (title: string, artist: string) => `${fold(title).replace(/\(.*?\)|\
 /** The exact title and artist key Echo Online uses for shared playlist tracks. */
 const exactKey = (title: string, artist: string) => `${fold(title)}|${fold(artist)}`;
 
-/** A song placed in a shared playlist for one of its tracks stands for that track (not a new one). */
+/** A song placed in a shared or account playlist for one of its tracks stands for that track (not a new one). */
 function noteAlias(playlistId: string, trackKey: string | undefined, songId: string) {
   if (!trackKey) return;
   const lib = useLibrary.getState();
   const playlist = lib.playlists.find((p) => p.id === playlistId);
-  if (!playlist?.onlineId || playlist.onlineAliases?.[trackKey] === songId) return;
+  if (!(playlist?.onlineId || playlist?.accountId) || playlist.onlineAliases?.[trackKey] === songId) return;
   lib.updatePlaylist(playlist.id, { onlineAliases: { ...(playlist.onlineAliases ?? {}), [trackKey]: songId } });
 }
 

@@ -50,6 +50,7 @@ const map: Record<string, Entry> = {
   'envelope.fill': [L.Mail], 'server.rack': [L.Server], 'apple.logo': [L.Apple, true], 'arrow.up.circle.fill': [L.CircleArrowUp, true],
   'dot.radiowaves.left.and.right': [L.RadioTower], 'clock.fill': [L.Clock, true], 'text.badge.plus': [L.ListPlus], 'play.circle.fill': [L.CirclePlay],
   'message.fill': [L.MessageCircle, true],
+  icloud: [L.Cloud], 'icloud.slash': [L.CloudOff], 'arrow.triangle.merge': [L.Merge], 'minus.circle': [L.CircleMinus],
 };
 
 /** SF-style filled circles with a knocked-out glyph (checkmark.circle.fill, ...). */

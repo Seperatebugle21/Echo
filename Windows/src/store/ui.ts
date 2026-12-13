@@ -39,7 +39,8 @@ export type Sheet =
   | { kind: 'shareReceive'; payload?: SharePayload }
   | { kind: 'onlineSend'; subject: ShareSubject }
   | { kind: 'onlineSharePlaylist'; playlistId: string }
-  | { kind: 'onlinePhone' };
+  | { kind: 'onlinePhone' }
+  | { kind: 'onlineAccountConflict' };
 
 export interface Confirm { title: string; message?: string; confirm: string; destructive?: boolean; cancel?: string; resolve: (ok: boolean) => void }
 export interface Toast { id: number; text: string; icon?: string }

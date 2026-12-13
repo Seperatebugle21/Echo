@@ -15,6 +15,7 @@ import { Rail, SectionTitle } from '../components/Cards';
 import { Icon } from '../components/Icon';
 import { Cell, Empty, Group, SearchField, Segmented, Spinner, Toggle } from '../components/controls';
 import { SheetFrame } from './Sheets';
+import { AccountPlaylistsCard } from './AccountPlaylists';
 
 // Echo Online on Android and Windows, laid out like the rest of Echo: large titles,
 // grouped cells, rails of cards and soft material surfaces.
@@ -262,6 +263,7 @@ function OnlineHub({ back }: { back?: boolean }) {
 
         <RoomsSection />
         <SharedSection />
+        <AccountPlaylistsCard />
 
         {s.discovery.length > 0 && (
           <section>

@@ -32,7 +32,9 @@ digits); Echo asks for a real one after the first sign-in.
 ## Playlists on all devices
 
 Echo Online → **Playlists on all devices** (off by default, per account) puts every playlist on the
-iPhone or iPad, with its songs, in the `account_playlists` table. Run the updated `EchoOnline.sql`
+device, with its songs, in the `account_playlists` table. It works the same on iPhone, iPad, Windows and
+Android (`Windows/src/store/accountPlaylists.ts`, shared by the Android app), so a playlist made on the
+PC shows up on the phone and the other way round. Run the updated `EchoOnline.sql`
 once to add it. Every device of the account where the switch is on then shows the same playlists:
 
 - Songs the device has play as usual; songs it lacks are listed under **Not on this device**, each with

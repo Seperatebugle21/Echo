@@ -15,6 +15,8 @@ import { onlineItems } from '../components/SongMenu';
 import { useOnline } from '../store/online';
 import { artURL, coverURL } from '../lib/bridge';
 import { totalDuration } from '../lib/format';
+import { AccountIssueBanner, AccountMissingTracks } from './AccountPlaylists';
+import { missingTracks } from '../store/accountPlaylists';
 import { fuzzyFilter } from '../lib/search';
 
 function FeatureCard({ title, subtitle, art, onClick }: { title: string; subtitle: string; art: React.ReactNode; onClick: () => void }) {
@@ -364,9 +366,13 @@ export function PlaylistDetail({ id }: { id: string }) {
           onClick={() => (playlist.onlineId && useOnline.getState().sharedPlaylists.some((x) => x.id === playlist.onlineId) ? ui.push({ name: 'onlineShared', id: playlist.onlineId }) : ui.openSheet({ kind: 'onlineSharePlaylist', playlistId: id }))}><Icon name="person.2.fill" size={18} /></button>}
         <button className="btn collection-btn icon" title={t('action_edit_playlist')} aria-label={t('action_edit_playlist')} onClick={(e) => playlistMenu(e, playlist, songs)}><Icon name="ellipsis" size={18} /></button>
       </>}>
-      {(filtered, tint) => filtered.length
-        ? <SongList songs={filtered} tint={tint} playlistId={playlist.smart ? undefined : id} draggable={!playlist.smart && filtered.length === songs.length} onMove={(from, to) => lib.movePlaylistItem(id, from, to)} />
-        : <Empty icon="music.note.list" title={playlist.smart ? t('smart_empty') : t('playlist_empty')} />}
+      {(filtered, tint) => <>
+        <AccountIssueBanner playlist={playlist} />
+        {filtered.length
+          ? <SongList songs={filtered} tint={tint} playlistId={playlist.smart ? undefined : id} draggable={!playlist.smart && filtered.length === songs.length} onMove={(from, to) => lib.movePlaylistItem(id, from, to)} />
+          : songs.length || !missingTracks(playlist).length ? <Empty icon="music.note.list" title={playlist.smart ? t('smart_empty') : t('playlist_empty')} /> : null}
+        {filtered.length === songs.length && <AccountMissingTracks playlist={playlist} />}
+      </>}
     </CollectionPage>
   );
 }

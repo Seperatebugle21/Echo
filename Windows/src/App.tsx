@@ -21,6 +21,9 @@ import { Icon } from './components/Icon';
 import { NowPlaying } from './views/nowplaying/NowPlaying';
 import { RouteView, TabRoot } from './views/Router';
 import { SheetLayer, importMusic } from './views/Sheets';
+import { AccountConflictWatcher } from './views/AccountPlaylists';
+// Playlists on all devices: runs beside Echo Online once signed in.
+import './store/accountPlaylists';
 import { Onboarding } from './views/Onboarding';
 
 const NO_ROUTES: never[] = [];
@@ -188,6 +191,7 @@ export function App() {
       <TabBar />
       <NowPlaying />
       <SheetLayer />
+      <AccountConflictWatcher />
       <ConfirmDialog />
       <MenuLayer />
       <Toasts />
