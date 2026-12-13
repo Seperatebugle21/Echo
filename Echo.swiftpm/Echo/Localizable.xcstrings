@@ -33502,73 +33502,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The app background becomes a soft gradient in the cover's colors, dark or light to match the appearance."
+            "value" : "The top of each page takes on the colours of what’s playing and fades into the background. Lists and settings stay as they are."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De achtergrond van de app wordt een zachte kleurovergang in de kleuren van de cover, donker of licht volgens de weergave."
+            "value" : "De bovenkant van elke pagina krijgt de kleuren van wat er speelt en vloeit over in de achtergrond. Lijsten en instellingen blijven zoals ze zijn."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le fond de l’app devient un dégradé doux aux couleurs de la pochette, sombre ou clair selon l’apparence."
+            "value" : "Le haut de chaque page prend les couleurs de ce qui est en lecture et se fond dans l’arrière-plan. Les listes et les réglages ne changent pas."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der App-Hintergrund wird zu einem sanften Verlauf in den Farben des Covers, dunkel oder hell passend zur Darstellung."
+            "value" : "Der obere Teil jeder Seite nimmt die Farben der aktuellen Wiedergabe an und geht in den Hintergrund über. Listen und Einstellungen bleiben unverändert."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El fondo de la app se convierte en un degradado suave con los colores de la portada, oscuro o claro según el aspecto."
+            "value" : "La parte superior de cada página toma los colores de lo que suena y se funde con el fondo. Las listas y los ajustes no cambian."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo sfondo dell’app diventa una sfumatura morbida nei colori della copertina, scura o chiara in base all’aspetto."
+            "value" : "La parte alta di ogni pagina prende i colori di ciò che è in riproduzione e sfuma nello sfondo. Elenchi e impostazioni restano invariati."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O fundo da app torna-se um gradiente suave nas cores da capa, escuro ou claro conforme o aspeto."
+            "value" : "O topo de cada página assume as cores do que está a tocar e funde-se com o fundo. As listas e as definições mantêm-se."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tło aplikacji staje się delikatnym gradientem w kolorach okładki, ciemnym lub jasnym zależnie od wyglądu."
+            "value" : "Górna część każdej strony przyjmuje kolory tego, co gra, i przechodzi w tło. Listy i ustawienia pozostają bez zmian."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uygulama arka planı, görünüme göre koyu ya da açık, kapağın renklerinde yumuşak bir gradyana dönüşür."
+            "value" : "Her sayfanın üst kısmı çalan şarkının renklerini alır ve arka plana karışır. Listeler ve ayarlar olduğu gibi kalır."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アプリの背景が、外観に合わせて暗めまたは明るめの、カバーの色の柔らかなグラデーションになります。"
+            "value" : "各ページの上部が再生中の曲の色に染まり、背景へと溶け込みます。リストと設定は変わりません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "앱 배경이 외관에 맞춰 어둡거나 밝은, 커버 색상의 부드러운 그라데이션으로 바뀝니다."
+            "value" : "각 페이지 위쪽이 재생 중인 곡의 색을 띠고 배경으로 자연스럽게 이어집니다. 목록과 설정은 그대로입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "应用背景会变成封面颜色的柔和渐变，并根据外观呈现深色或浅色。"
+            "value" : "每个页面顶部会呈现正在播放内容的颜色，并渐渐融入背景。列表和设置保持不变。"
           }
         }
       }

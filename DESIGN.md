@@ -232,7 +232,7 @@ Neutral grounds and surfaces per style, a single signal colour for the one prima
 
 **The Sleeve Ink Rule.** In Crate, colour belongs to the tab you are in: the tab bar tint, chips, primary fills and icon tints on a tab all take that tab's ink, and no tab borrows another's.
 
-**The Cover Field Rule.** Colour fields behind Now Playing, the Home Now Playing card and the top of a Standard collection page are derived from the playing or shown cover (blurred, dimmed and scrimmed for white text). They are the cover carrying colour, not decoration; Echo never draws a gradient of its own choosing behind the UI.
+**The Cover Field Rule.** Colour fields behind Now Playing, the Home Now Playing card and the top of a Standard collection page are derived from the playing or shown cover (blurred, dimmed and scrimmed for white text). They are the cover carrying colour, not decoration; Echo never draws a gradient of its own choosing behind the UI. The optional **cover wash** (Settings → Appearance → Background from the cover, off by default, all three styles) extends this rule to the top of every scrolling page: two of the playing cover's colours (`ArtworkPalette.lightBackground` / `darkBackground`) run across the top 480 pt at 60 % (light) or 75 % (dark) and fade into the style's ground; one gradient layer, no blur, an 0.8 s blend on track change (none with Reduce Motion). Lists and forms keep their grouped ground.
 
 ## Typography
 

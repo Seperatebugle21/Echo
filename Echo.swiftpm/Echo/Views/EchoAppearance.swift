@@ -182,11 +182,54 @@ private struct EchoBackgroundModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let style = theme.style
+        let wash = theme.backgroundFromArtwork
         content
             .scrollContentBackground(style == .standard ? .automatic : .hidden)
             .background {
-                if style != .standard { EchoDesign.ground.ignoresSafeArea() }
+                if style != .standard || wash {
+                    ZStack(alignment: .top) {
+                        EchoDesign.ground
+                        if wash { EchoCoverWash(palette: theme.artworkPalette) }
+                    }
+                    .ignoresSafeArea()
+                }
             }
+    }
+}
+
+/// "Background from the cover": the top of a page takes on the colours of what is
+/// playing and fades into the page's own ground well before the content gets busy.
+/// Two of the cover's colours run across the top, softened for light mode and
+/// deepened for dark (ArtworkPalette prepares both). One gradient layer, no blur, so
+/// it costs nothing while scrolling; a new song blends over in under a second.
+/// Lists and forms keep their own grouped ground, so Settings stays calm.
+private struct EchoCoverWash: View {
+    let palette: ArtworkPalette?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let colors = (dark ? palette?.darkBackground : palette?.lightBackground) ?? []
+        let first = colors.first.map(Self.color) ?? .clear
+        let second = colors.dropFirst().first.map(Self.color) ?? first
+        LinearGradient(colors: [first, second], startPoint: .topLeading, endPoint: .topTrailing)
+            .frame(height: 480)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.55), location: 0.4),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .opacity(dark ? 0.75 : 0.6)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: colors.map(\.hex))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private static func color(_ rgb: ArtworkPalette.RGB) -> Color {
+        Color(red: rgb.r, green: rgb.g, blue: rgb.b)
     }
 }
 
@@ -225,6 +268,13 @@ struct ThemeSettingsView: View {
                 Text("style_header")
             } footer: {
                 Text("style_footer")
+            }
+            Section {
+                Toggle("customization_artwork_background", isOn: $theme.backgroundFromArtwork)
+                    .accessibilityIdentifier("background-from-artwork")
+                    .onChange(of: theme.backgroundFromArtwork) { AudioPlayerManager.shared.updateThemeArtwork() }
+            } footer: {
+                Text("customization_artwork_background_detail")
             }
         }
         .echoBackground()
