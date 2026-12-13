@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T00:00:00Z",
+  "title": "Design System: Echo",
+  "extensions": {
+    "styles": {
+      "default": "standard",
+      "setting": "Settings → Appearance → Style (UserDefaults key appearanceStyle)",
+      "changes": ["ground", "surface", "surfaceEdge", "signal", "onSignal", "tint", "display/section/row/tile type", "artwork and card radii", "primary button radius", "progress scale form", "Crate rail flip"],
+      "neverChanges": ["layout", "navigation", "controls", "content"],
+      "appearance": ["system", "light", "dark"]
+    },
+    "colorMeta": {
+      "accent-red": { "role": "primary", "displayName": "Listener Accent", "canonical": "#FF3B30", "tonalRamp": ["#4A0E0A", "#7A1610", "#AD2017", "#E02A1F", "#FF3B30", "#FF7468", "#FFAEA7", "#FFE3E0"] },
+      "hifi-signal-yellow": { "role": "primary", "displayName": "Hi-fi Signal Yellow", "canonical": "#F2B705", "tonalRamp": ["#3D2E00", "#6B5000", "#8A6200", "#B88B00", "#F2B705", "#F7CC4D", "#FBE08F", "#FEF4D4"] },
+      "hifi-tint-gold-brown": { "role": "primary", "displayName": "Gold-brown", "canonical": "#8A6200" },
+      "hifi-on-signal": { "role": "neutral", "displayName": "Label on Yellow", "canonical": "#1A1A1A" },
+      "crate-ink-tomato": { "role": "primary", "displayName": "Crate Home Tomato", "canonical": "#D9411F", "darkText": "#FF6A45" },
+      "crate-ink-cobalt": { "role": "primary", "displayName": "Crate Library Cobalt", "canonical": "#2550CC", "darkText": "#6E92FF" },
+      "crate-ink-green": { "role": "primary", "displayName": "Crate Podcasts Green", "canonical": "#0F7F52", "darkText": "#3FCB8E" },
+      "crate-ink-ochre": { "role": "primary", "displayName": "Crate Fetch Ochre", "canonical": "#9A6400", "darkText": "#F0B43C" },
+      "crate-ink-violet": { "role": "primary", "displayName": "Crate Search Violet", "canonical": "#6A3ACB", "darkText": "#A987FF" },
+      "crate-ink-rose": { "role": "primary", "displayName": "Crate Favourites Rose", "canonical": "#C4305E", "darkText": "#FF6F9A" },
+      "crate-ink-teal": { "role": "primary", "displayName": "Crate Social Teal", "canonical": "#0A7898", "darkText": "#45C2E6" },
+      "crate-ink-graphite": { "role": "primary", "displayName": "Crate Settings Graphite", "canonical": "#3A3A3C", "darkText": "#C7C7CC" },
+      "standard-ground-light": { "role": "neutral", "displayName": "Standard Ground", "canonical": "UIColor.systemBackground", "dark": "#000000" },
+      "standard-surface-light": { "role": "neutral", "displayName": "Standard Surface", "canonical": "#F2F2F5", "dark": "#1A1A1C" },
+      "standard-sunken-light": { "role": "neutral", "displayName": "Standard Sunken", "canonical": "#E6E6EB", "dark": "#2A2A2D" },
+      "hifi-ground-light": { "role": "neutral", "displayName": "Hi-fi Ground", "canonical": "#ECEDEE", "dark": "#121212" },
+      "hifi-surface-light": { "role": "neutral", "displayName": "Hi-fi Surface", "canonical": "#FAFAFA", "dark": "#1E1E1E" },
+      "hifi-sunken-light": { "role": "neutral", "displayName": "Hi-fi Sunken", "canonical": "#DFE0E2", "dark": "#2B2B2B" },
+      "hifi-edge-light": { "role": "neutral", "displayName": "Hi-fi Hairline Edge", "canonical": "#D3D4D7", "dark": "#2F2F2F" },
+      "crate-ground-light": { "role": "neutral", "displayName": "Crate Ground", "canonical": "#F2F2F2", "dark": "#0E0E0E" },
+      "crate-surface-light": { "role": "neutral", "displayName": "Crate Surface", "canonical": "#FFFFFF", "dark": "#1A1A1A" },
+      "crate-sunken-light": { "role": "neutral", "displayName": "Crate Sunken", "canonical": "#E4E4E4", "dark": "#2A2A2A" }
+    },
+    "accentPresets": {
+      "red": "#FF3B30", "orange": "#FF9500", "gold": "#E5AC16", "green": "#248A3D", "mint": "#00A88F",
+      "teal": "#008B9E", "blue": "#007AFF", "indigo": "#5856D6", "purple": "#AF52DE", "pink": "#E83E80",
+      "labelRule": "White label when the accent's relative luminance is below 0.45 or the accent comes from the cover; black otherwise."
+    },
+    "crateTabInk": {
+      "home": "crate-ink-tomato", "library": "crate-ink-cobalt", "songs": "crate-ink-cobalt", "playlists": "crate-ink-cobalt",
+      "podcasts": "crate-ink-green", "fetch": "crate-ink-ochre", "search": "crate-ink-violet",
+      "favorites": "crate-ink-rose", "social": "crate-ink-teal", "settings": "crate-ink-graphite"
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Large navigation titles, Home greeting, page headers (Standard)." },
+      "display-hifi": { "displayName": "Display (Hi-fi)", "purpose": "Large titles in Hi-fi." },
+      "display-crate": { "displayName": "Display (Crate)", "purpose": "Large titles in Crate, compressed black like sleeve lettering." },
+      "nav-inline": { "displayName": "Inline nav title", "purpose": "Collapsed navigation bars." },
+      "nav-inline-hifi": { "displayName": "Inline nav title (Hi-fi)", "purpose": "Collapsed navigation bars in Hi-fi." },
+      "nav-inline-crate": { "displayName": "Inline nav title (Crate)", "purpose": "Collapsed navigation bars in Crate." },
+      "section": { "displayName": "Section", "purpose": "Section headings and the Now Playing title." },
+      "section-hifi": { "displayName": "Section (Hi-fi)", "purpose": "Section headings in Hi-fi." },
+      "section-crate": { "displayName": "Section (Crate)", "purpose": "Section headings in Crate, condensed heavy." },
+      "row-title": { "displayName": "Row title", "purpose": "Library index and Settings shortcut rows." },
+      "row-title-hifi": { "displayName": "Row title (Hi-fi)", "purpose": "Index rows in Hi-fi." },
+      "row-title-crate": { "displayName": "Row title (Crate)", "purpose": "Index rows in Crate." },
+      "body": { "displayName": "Body", "purpose": "Song rows and list content." },
+      "label": { "displayName": "Label", "purpose": "Chips, shortcut tiles, buttons." },
+      "tile-title": { "displayName": "Tile title", "purpose": "Titles under covers in rails and grids." },
+      "time": { "displayName": "Time", "purpose": "Elapsed and remaining time, tabular figures." }
+    },
+    "shadows": [
+      { "name": "now-playing-cover", "value": "0 12px 20px rgba(0,0,0,0.30)", "purpose": "Only under the large Now Playing cover; never coloured, never on the full-bleed cover." }
+    ],
+    "motion": [
+      { "name": "snappy", "value": "spring(response: 0.24, dampingFraction: 0.84)", "purpose": "Presses and small state changes." },
+      { "name": "fluid", "value": "spring(response: 0.36, dampingFraction: 0.88)", "purpose": "Content that moves or resizes; style switching." },
+      { "name": "bouncy", "value": "spring(response: 0.36, dampingFraction: 0.68)", "purpose": "Things that land: cover breathing, scrub swell." },
+      { "name": "release", "value": "spring(response: 0.32, dampingFraction: 0.62)", "purpose": "Spring back after a press on player controls." },
+      { "name": "ambient", "value": "easeInOut(duration: 0.6)", "purpose": "Crossfades of cover-derived colour fields." },
+      { "name": "reduced", "value": "easeOut(duration: 0.15)", "purpose": "Replaces springs when Reduce Motion is on; press scales and the Crate flip are removed, backdrops stop drifting." },
+      { "name": "press", "value": "scale 0.97, opacity 0.78-0.82", "purpose": "Tiles, chips, primary buttons; player controls sink to 0.84-0.86." },
+      { "name": "crate-rail-flip", "value": "rotation3D y up to -28deg, perspective 0.55, scale -6%", "purpose": "Crate only: rail covers tilt like records as they leave the edge." },
+      { "name": "cover-breathe", "value": "scale 1 playing / 0.86 paused", "purpose": "Now Playing cover sits back while paused." }
+    ],
+    "breakpoints": [
+      { "name": "accessibility-type", "value": "DynamicTypeSize.isAccessibilitySize", "purpose": "Home shortcut grid goes to one column; Now Playing card at least 280 pt tall; card hint line hidden." },
+      { "name": "now-playing-title-cap", "value": "DynamicTypeSize.xxLarge", "purpose": "Now Playing title block stops growing so the fixed slot never clips." }
+    ],
+    "glassLayer": ["tab bar", "mini player capsule", "toolbars", "Home header buttons (40 pt circles)", "Library add button", "collection page header buttons and search field", "Search and Podcasts floating fields", "Now Playing options controls"],
+    "openItems": [
+      "No volume slider in Now Playing.",
+      "Search field not unified across Search, Fetch and Songs.",
+      "Crate buttons not square everywhere (Home card play, glass header buttons, Search/Fetch circular actions).",
+      "Home date line under the greeting not shown.",
+      "English Title Case strays: fetch_greeting_*, home_filter_mixes, home_top_week, *_recent_played.",
+      "Offset shadows under the inset collection-page cover and podcast detail artwork."
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action on a screen, filled with the style's signal colour.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"14\" height=\"16\" viewBox=\"0 0 14 16\" aria-hidden=\"true\"><path d=\"M1 1.5v13l12-6.5z\" fill=\"currentColor\"/></svg>Play</button>",
+      "css": ".ds-btn-primary { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; padding:0 18px; border:none; border-radius:14px; background:#FF3B30; color:#FFFFFF; font:600 17px/1.2 -apple-system, system-ui, sans-serif; cursor:pointer; transition:transform .24s cubic-bezier(.2,.9,.3,1), opacity .2s; } .ds-btn-primary:hover { opacity:.92; } .ds-btn-primary:active { transform:scale(.97); opacity:.82; } .ds-btn-primary:focus-visible { outline:2px solid #FF3B30; outline-offset:3px; } .ds-btn-primary:disabled { opacity:.45; }"
+    },
+    {
+      "name": "Primary Button (Hi-fi)",
+      "kind": "button",
+      "refersTo": "button-primary-hifi",
+      "description": "Hi-fi's signal yellow primary with near-black label.",
+      "html": "<button class=\"ds-btn-hifi\">Play</button>",
+      "css": ".ds-btn-hifi { width:100%; min-height:48px; padding:0 18px; border:none; border-radius:10px; background:#F2B705; color:#1A1A1A; font:600 17px/1.2 -apple-system, system-ui, sans-serif; cursor:pointer; } .ds-btn-hifi:hover { opacity:.92; } .ds-btn-hifi:active { transform:scale(.97); opacity:.82; } .ds-btn-hifi:focus-visible { outline:2px solid #8A6200; outline-offset:3px; }"
+    },
+    {
+      "name": "Primary Button (Crate)",
+      "kind": "button",
+      "refersTo": "button-primary-crate",
+      "description": "Crate's ink-filled primary, near-square, heavy condensed label.",
+      "html": "<button class=\"ds-btn-crate\">Play</button>",
+      "css": ".ds-btn-crate { width:100%; min-height:48px; padding:0 18px; border:none; border-radius:4px; background:#D9411F; color:#FFFFFF; font:800 17px/1.2 'SF Pro Text Condensed', -apple-system, system-ui, sans-serif; font-stretch:condensed; cursor:pointer; } .ds-btn-crate:hover { opacity:.92; } .ds-btn-crate:active { transform:scale(.97); opacity:.82; } .ds-btn-crate:focus-visible { outline:2px solid #D9411F; outline-offset:3px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Non-prominent EchoPrimaryButtonStyle: surface fill, tint label.",
+      "html": "<button class=\"ds-btn-secondary\">Add files</button>",
+      "css": ".ds-btn-secondary { width:100%; min-height:48px; padding:0 18px; border:none; border-radius:14px; background:#F2F2F5; color:#FF3B30; font:600 17px/1.2 -apple-system, system-ui, sans-serif; cursor:pointer; } .ds-btn-secondary:hover { background:#E6E6EB; } .ds-btn-secondary:active { transform:scale(.97); opacity:.82; } .ds-btn-secondary:focus-visible { outline:2px solid #FF3B30; outline-offset:3px; }"
+    },
+    {
+      "name": "Filter Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Home filter chips; the selected one takes the signal fill.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-on\">All</button><button class=\"ds-chip\">For you</button><button class=\"ds-chip\">Music</button><button class=\"ds-chip\">Podcasts</button></div>",
+      "css": ".ds-chips { display:flex; gap:8px; } .ds-chip { height:36px; padding:0 16px; border:none; border-radius:18px; background:#F2F2F5; color:#000; font:600 15px/1 -apple-system, system-ui, sans-serif; cursor:pointer; } .ds-chip:hover { background:#E6E6EB; } .ds-chip:active { transform:scale(.97); opacity:.78; } .ds-chip:focus-visible { outline:2px solid #FF3B30; outline-offset:2px; } .ds-chip-on { background:#FF3B30; color:#fff; }"
+    },
+    {
+      "name": "Shortcut Tile",
+      "kind": "card",
+      "refersTo": "shortcut-tile",
+      "description": "Home two-column shortcut: 56 pt cover square on a flat surface.",
+      "html": "<a class=\"ds-tile\" href=\"#\"><span class=\"ds-tile-cover\"><svg width=\"24\" height=\"22\" viewBox=\"0 0 24 22\" aria-hidden=\"true\"><path d=\"M12 21s-9-5.6-9-12A5 5 0 0 1 12 6a5 5 0 0 1 9 3c0 6.4-9 12-9 12z\" fill=\"#fff\"/></svg></span><span class=\"ds-tile-title\">Favourites</span></a>",
+      "css": ".ds-tile { display:flex; align-items:center; gap:12px; height:56px; width:180px; border-radius:10px; overflow:hidden; background:#F2F2F5; color:#000; text-decoration:none; font:600 15px/1.2 -apple-system, system-ui, sans-serif; transition:transform .24s; } .ds-tile-cover { width:56px; height:56px; display:grid; place-items:center; background:#FF3B30; } .ds-tile:hover { background:#E6E6EB; } .ds-tile:active { transform:scale(.97); opacity:.78; } .ds-tile:focus-visible { outline:2px solid #FF3B30; outline-offset:2px; }"
+    },
+    {
+      "name": "Glass Header Button",
+      "kind": "nav",
+      "refersTo": "header-button",
+      "description": "40 pt round Liquid Glass button on the navigation layer only.",
+      "html": "<button class=\"ds-glass-btn\" aria-label=\"Search\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" aria-hidden=\"true\"><circle cx=\"7.5\" cy=\"7.5\" r=\"5.5\" fill=\"none\" stroke=\"#FF3B30\" stroke-width=\"2\"/><path d=\"M11.5 11.5L16 16\" stroke=\"#FF3B30\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg></button>",
+      "css": ".ds-glass-btn { width:40px; height:40px; border-radius:9999px; border:0.5px solid rgba(255,255,255,.6); background:rgba(255,255,255,.55); backdrop-filter:blur(20px) saturate(1.6); -webkit-backdrop-filter:blur(20px) saturate(1.6); box-shadow:0 2px 10px rgba(0,0,0,.08); display:grid; place-items:center; cursor:pointer; } .ds-glass-btn:hover { background:rgba(255,255,255,.7); } .ds-glass-btn:active { transform:scale(.92); } .ds-glass-btn:focus-visible { outline:2px solid #FF3B30; outline-offset:2px; }"
+    },
+    {
+      "name": "Progress Scale",
+      "kind": "custom",
+      "refersTo": "progress-scale",
+      "description": "Signature: capsule (Standard), dial ticks with yellow needle (Hi-fi), square printed bar (Crate).",
+      "html": "<div class=\"ds-scale\"><div class=\"ds-scale-std\"><span style=\"width:40%\"></span></div><div class=\"ds-scale-hifi\"><span class=\"ds-needle\" style=\"left:40%\"></span></div><div class=\"ds-scale-crate\"><span style=\"width:40%\"></span></div></div>",
+      "css": ".ds-scale { display:grid; gap:16px; width:260px; padding:16px; background:#2a1414; } .ds-scale-std { height:5px; border-radius:9999px; background:rgba(255,255,255,.22); overflow:hidden; } .ds-scale-std span { display:block; height:100%; background:rgba(255,255,255,.9); border-radius:9999px; } .ds-scale-hifi { position:relative; height:16px; background:repeating-linear-gradient(90deg, rgba(255,255,255,.9) 0 1px, transparent 1px 4px); background-size:100% 55%; background-position:center; background-repeat:no-repeat; } .ds-needle { position:absolute; top:0; width:2px; height:100%; background:#F2B705; } .ds-scale-crate { height:7px; background:rgba(255,255,255,.22); } .ds-scale-crate span { display:block; height:100%; background:rgba(255,255,255,.9); }"
+    },
+    {
+      "name": "Collection Play Button",
+      "kind": "button",
+      "refersTo": "play-round",
+      "description": "58 pt play on collection pages: circle in Standard and Hi-fi, 3 pt square in Crate.",
+      "html": "<button class=\"ds-play\" aria-label=\"Play all\"><svg width=\"20\" height=\"22\" viewBox=\"0 0 20 22\" aria-hidden=\"true\"><path d=\"M2 1.5v19L19 11z\" fill=\"#fff\"/></svg></button>",
+      "css": ".ds-play { width:58px; height:58px; border:none; border-radius:9999px; background:#FF3B30; display:grid; place-items:center; cursor:pointer; } .ds-play:hover { opacity:.92; } .ds-play:active { transform:scale(.97); opacity:.78; } .ds-play:focus-visible { outline:2px solid #FF3B30; outline-offset:3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Covers Carry the Colour",
+    "overview": "Echo belongs next to Apple Music and Spotify on the same home screen. The listener's own covers are the only loud thing on any screen; everything Echo draws around them is native, flat and quiet. Type and spacing are a notch tighter and more confident than stock iOS: bold large titles, tight section headings, one rhythm of 20 pt gutters and 34 pt between sections.\n\nOne system, three feels. **Standard** is the default and the category standard: system grounds, the listener's accent (red by default), SF Pro bold. **Hi-fi** and **Crate** are switchable feels under Settings → Appearance → Style. A style changes ground, surface, signal colour, type weight and width, corner radii and the form of the progress scale. It never changes layout, navigation, controls or content: every screen has the same structure in all three. Light, dark and system appearance work in every style.\n\nThe redesign explicitly rejects the \"customisable theme toy\": no gradient backgrounds behind the UI, no coloured glows around artwork, no content that shrinks or fades while scrolling, no staggered entrances, no uppercase tracked kickers.",
+    "keyCharacteristics": [
+      "Covers are the colour; chrome is neutral and native.",
+      "Liquid Glass lives only on the navigation layer; content sits on flat solid surfaces.",
+      "One primary action per screen, filled with the style's signal colour.",
+      "Three styles share one layout; the style setting is a feel, not a theme editor.",
+      "Sentence case, short plain labels, identical structure across 12 languages."
+    ],
+    "rules": [
+      { "name": "The One Signal Rule", "body": "A screen has one filled primary action (Play, Shuffle, Download) in the style's signal colour; everything else is a tint, a surface or plain text.", "section": "colors" },
+      { "name": "The Sleeve Ink Rule", "body": "In Crate, colour belongs to the tab you are in: the tab bar tint, chips, primary fills and icon tints on a tab all take that tab's ink, and no tab borrows another's.", "section": "colors" },
+      { "name": "The Cover Field Rule", "body": "Colour fields behind Now Playing, the Home Now Playing card and the top of a Standard collection page are derived from the playing or shown cover (blurred, dimmed and scrimmed for white text). They are the cover carrying colour, not decoration; Echo never draws a gradient of its own choosing behind the UI.", "section": "colors" },
+      { "name": "The Sentence Case Rule", "body": "Every label, heading and button is sentence case in every language (\"Recently played\", \"Your top this week\"). No taglines, no marketing lines, no uppercase tracked kickers or eyebrows above headings.", "section": "typography" },
+      { "name": "The Glass Is Navigation Rule", "body": "Liquid Glass appears only on the navigation layer: the tab bar, the mini player, toolbars, header buttons (Home's 40 pt round buttons, Library's add button, collection-page header buttons), floating search fields and the Now Playing options controls. Cards, tiles, rows and sheets of content are never glass.", "section": "elevation" },
+      { "name": "The One Shadow Rule", "body": "The large Now Playing cover is the only element that casts a real offset shadow. Everything else sits on tone.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do take every colour, radius and font from `EchoDesign` (`ground`, `surface`, `surfaceSunken`, `surfaceEdge`, `signal(tab)`, `onSignal`, `tint(tab)`, `artworkRadius`, `cornerRadius`, `displayFont`, `sectionFont`, `rowTitleFont`, `tileTitleFont`) so all three styles follow automatically.",
+      "Do put content blocks on `echoSurface` (flat fill, style corners, Hi-fi hairline).",
+      "Do pass the tab to `signal(_:)` and `tint(_:)` so Crate paints each tab in its own ink.",
+      "Do use a heart (`heart` / `heart.fill`) for favourite everywhere.",
+      "Do use the horizontal `ellipsis` (or `ellipsis.circle`) for overflow menus.",
+      "Do keep layout, navigation and controls identical across Standard, Hi-fi and Crate; a style may only change ground, surface, signal, type, radii and the progress scale form.",
+      "Do use the shared springs (snappy 0.24/0.84, fluid 0.36/0.88, bouncy 0.36/0.68, release 0.32/0.62) and fall back to a 0.15 s ease-out or no animation when Reduce Motion is on.",
+      "Do write sentence case strings, ship them in all 12 languages, and use `ViewThatFits` when two buttons share a row.",
+      "Do switch multi-column grids to one column at accessibility text sizes."
+    ],
+    "donts": [
+      "Don't put Liquid Glass on content cards, tiles or rows.",
+      "Don't draw gradients, coloured glows or halos around artwork or behind the UI; colour fields may only come from the cover itself.",
+      "Don't add offset shadows anywhere except under the large Now Playing cover.",
+      "Don't use uppercase tracked kickers or eyebrows above headings.",
+      "Don't put metadata (counts, durations, formats, dates) in pill badges; set it as plain secondary text with tabular figures.",
+      "Don't use a star for favourite, or a vertical ellipsis for menus.",
+      "Don't let sections shrink, fade or stagger in while scrolling; content loads straight in and stays put. The only scroll effect is Crate's record flip on rails (covers tilt up to 28 degrees as they leave), off with Reduce Motion.",
+      "Don't add taglines or marketing copy."
+    ]
+  }
+}
