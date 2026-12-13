@@ -282,7 +282,9 @@ private struct HomeCoverShadow: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
         content
-            .shadow(color: .black.opacity(colorScheme == .dark ? 0.38 : 0.18), radius: 10, x: 0, y: 6)
+            // Covers sit flat on the page, as in the platform's own music apps; only
+            // a faint contact shadow in light mode keeps pale covers off the white ground.
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.08), radius: 2, x: 0, y: 1)
     }
 }
 

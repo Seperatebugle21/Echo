@@ -77,7 +77,7 @@ enum EchoDesign {
     static var onSignal: Color {
         switch style {
         case .standard:
-            EchoTheme.shared.accentFromArtwork || EchoTheme.shared.accent.usesWhiteForeground ? .white : .black
+            EchoTheme.shared.accentFromArtwork || EchoTheme.shared.accent.usesWhiteLabel ? .white : .black
         case .hifi: Color(echoHex: "1A1A1A")
         case .crate: .white
         }
@@ -155,7 +155,7 @@ enum EchoDesign {
         switch style {
         case .standard: .title3
         case .hifi: .body
-        case .crate: .system(.title3, weight: .bold).width(.condensed)
+        case .crate: .system(.title3, weight: .semibold)
         }
     }
 

@@ -32,6 +32,9 @@ struct LyricsScroller: View {
     private static let topID = "lyrics-top"
 
     private var anchor: UnitPoint { UnitPoint(x: 0.5, y: embedded ? 0.24 : 0.3) }
+    private var hasLyrics: Bool {
+        !lines.isEmpty || !(audioPlayer.currentLyrics ?? "").isEmpty
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -73,7 +76,9 @@ struct LyricsScroller: View {
                             .padding(.vertical, 12)
                             .transition(.opacity)
                     }
-                    if let key = audioPlayer.lyricsStatusKey {
+                    // With nothing on screen, the empty state already says so: a second,
+                    // contradictory note would only repeat it.
+                    if let key = audioPlayer.lyricsStatusKey, hasLyrics {
                         Text(LocalizedStringKey(key)).font(.footnote).foregroundStyle(.white.opacity(0.8))
                     }
                 }

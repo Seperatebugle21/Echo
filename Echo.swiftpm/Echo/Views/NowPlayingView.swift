@@ -676,37 +676,38 @@ struct NowPlayingView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
+    /// Lyrics (or a podcast's transcript), AirPlay and the queue, evenly spaced as in
+    /// the platform's player. Add to Playlist lives in the ••• menu.
     private var bottomActions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
+            Group {
+                if !audioPlayer.isPodcast {
+                    actionButton(panel == .lyrics ? "quote.bubble.fill" : "quote.bubble", zoomID: "lyrics",
+                                 label: "lyrics_action", active: panel == .lyrics) {
+                        toggle(.lyrics)
+                    }
+                } else if let id = audioPlayer.currentSong?.podcastEpisodeID,
+                          let episode = PodcastStore.shared.state.episodes[id] {
+                    actionButton("text.bubble", zoomID: "transcript", label: "podcasts_transcript") {
+                        transcriptEpisode = episode
+                    }
+                } else {
+                    Color.clear.frame(width: 44, height: 44)
+                }
+            }
+            .frame(maxWidth: .infinity)
 
             AirPlayButton(tintColor: .white, activeTintColor: .white)
                 .frame(width: 30, height: 30)
                 .frame(width: 44, height: 44)
-
-            Spacer()
-
-            if !audioPlayer.isPodcast {
-                actionButton("music.note.list", zoomID: "playlist", label: "add_to_playlist_action") {
-                    showPlaylistPicker = true
-                }
-                actionButton(panel == .lyrics ? "quote.bubble.fill" : "quote.bubble", zoomID: "lyrics",
-                             label: "lyrics_action", active: panel == .lyrics) {
-                    toggle(.lyrics)
-                }
-            }
-
-            if let id = audioPlayer.currentSong?.podcastEpisodeID,
-               let episode = PodcastStore.shared.state.episodes[id] {
-                actionButton("text.bubble", zoomID: "transcript", label: "podcasts_transcript") {
-                    transcriptEpisode = episode
-                }
-            }
+                .frame(maxWidth: .infinity)
 
             actionButton("list.bullet", zoomID: "queue", label: "queue_action", active: panel == .queue) {
                 toggle(.queue)
             }
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 12)
     }
 
     private func actionButton(_ symbol: String, zoomID: String, label: String, active: Bool = false,
@@ -1049,7 +1050,7 @@ struct NowPlayingFavoriteButton: View {
             pop += 1
             library.toggleFavorite(song)
         } label: {
-            Image(systemName: favorite ? "star.fill" : "star")
+            Image(systemName: favorite ? "heart.fill" : "heart")
                 .font(.system(size: 23, weight: .semibold))
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace.downUp))
@@ -1090,7 +1091,9 @@ private struct NowPlayingProgress: View {
         scrub.isActive && (scrub.position <= 0.25 || scrub.position >= scrub.duration - 0.25)
     }
     var body: some View {
-        VStack(spacing: 5) {
+        // The bar keeps a 44pt touch strip; the times tuck up under it so they read as
+        // part of the bar instead of floating below it.
+        VStack(spacing: -10) {
 
             GeometryReader { geometry in
                 let width = max(1, geometry.size.width - 14)

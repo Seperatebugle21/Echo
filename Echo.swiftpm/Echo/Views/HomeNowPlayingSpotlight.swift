@@ -117,6 +117,7 @@ struct HomeNowPlayingCardFace: View {
     var showsPlaybackSymbol = false
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The cover's frame inside a face of `size`; the expanding player flies the cover from here.
     static func coverFrame(for size: CGSize) -> CGRect {
@@ -140,12 +141,18 @@ struct HomeNowPlayingCardFace: View {
                     : AnyTransition.asymmetric(
                         insertion: AnyTransition.offset(y: 12).combined(with: AnyTransition.opacity),
                         removal: AnyTransition.offset(y: -12).combined(with: AnyTransition.opacity)))
-                Text(LocalizedStringKey(player.currentSong == nil ? "home_ready_to_play" : "home_now_playing"))
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .contentTransition(.opacity)
+                if !typeSize.isAccessibilitySize {
+                    Text(LocalizedStringKey(player.currentSong == nil ? "home_ready_to_play" : "home_now_playing"))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .contentTransition(.opacity)
+                }
                 Spacer(minLength: 0)
-                HomePlaybackProgress(isActive: player.currentSong != nil)
+                // Only once something is loaded: an empty 0:00 bar says nothing.
+                if player.currentSong != nil {
+                    HomePlaybackProgress(isActive: true)
+                        .transition(.opacity)
+                }
             }.frame(maxWidth: .infinity, alignment: .leading)
             ZStack(alignment: .bottomTrailing) {
                 SongArtworkView(song: song, cornerRadius: 12)

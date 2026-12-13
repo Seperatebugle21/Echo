@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(MusicLibraryManager.self) private var library
     @Environment(AudioPlayerManager.self) private var player
     @Environment(\.scenePhase) private var scenePhase
@@ -216,7 +217,8 @@ struct HomeView: View {
     }
 
     private func quickAccess(layout: HomeCardLayout) -> some View {
-        let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+        // One column at accessibility sizes, so the tile names are never cut short.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2)
         let playlists = library.playlists.filter { !$0.songIDs.isEmpty }.prefix(2)
         return LazyVGrid(columns: columns, spacing: 8) {
             NavigationLink { FavoritesView().toolbarVisibility(.visible, for: .navigationBar).echoZoomDestination("home-fav", in: zoom) } label: {

@@ -508,7 +508,6 @@ struct EchoCollectionPlayButtons: View {
                     .foregroundStyle(glyph)
                     .frame(width: 58, height: 58)
                     .background(fill, in: style == .crate ? AnyShape(RoundedRectangle(cornerRadius: 3)) : AnyShape(Circle()))
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                     .contentShape(.circle)
             }
             .buttonStyle(HomePressStyle())

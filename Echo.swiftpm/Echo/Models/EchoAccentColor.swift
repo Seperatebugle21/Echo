@@ -22,6 +22,18 @@ struct EchoAccentColor: Equatable, Sendable {
         let luminance = 0.2126 * linear((rgb >> 16) & 255) + 0.7152 * linear((rgb >> 8) & 255) + 0.0722 * linear(rgb & 255)
         return luminance < 0.179
     }
+
+    /// Labels on a filled button: white on every saturated colour, as iOS does with its
+    /// system colours; dark only on light ones such as yellow or mint.
+    var usesWhiteLabel: Bool {
+        let rgb = UInt32(hex, radix: 16) ?? 0xFF3B30
+        func linear(_ channel: UInt32) -> Double {
+            let value = Double(channel) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear((rgb >> 16) & 255) + 0.7152 * linear((rgb >> 8) & 255) + 0.0722 * linear(rgb & 255)
+        return luminance < 0.45
+    }
 }
 
 enum EchoAccentPreset: String, CaseIterable, Identifiable {

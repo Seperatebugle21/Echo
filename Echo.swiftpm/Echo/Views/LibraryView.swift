@@ -1311,7 +1311,7 @@ struct AlbumDetailView: View {
                 HStack(spacing: 12) {
                     let favorite = FavoriteAlbum(album: album)
                     let isFavorite = favorites.contains(favorite)
-                    EchoCollectionIconButton(symbol: isFavorite ? "star.fill" : "star",
+                    EchoCollectionIconButton(symbol: isFavorite ? "heart.fill" : "heart",
                                              tint: colors.tint,
                                              label: LocalizedStringKey(isFavorite ? "album_remove_favorite" : "album_add_favorite")) {
                         favorites.toggle(favorite)
@@ -1462,7 +1462,6 @@ struct AlbumDetailView: View {
             .buttonStyle(HomePressStyle())
             Button { selectedSong = song } label: {
                 Image(systemName: "ellipsis")
-                    .rotationEffect(.degrees(90))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
