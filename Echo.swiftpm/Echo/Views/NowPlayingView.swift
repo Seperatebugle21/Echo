@@ -130,10 +130,10 @@ struct NowPlayingView: View {
                     ZStack {
                         if let shownPanel {
                             panelContent(shownPanel)
+                                // The lines cascade in on their own; the panel itself only slides,
+                                // so no scaled copy of the masked scroll view is rendered per frame.
                                 .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.asymmetric(
-                                    insertion: AnyTransition.offset(y: 70)
-                                        .combined(with: AnyTransition.scale(scale: 0.94, anchor: .top))
-                                        .combined(with: AnyTransition.opacity),
+                                    insertion: AnyTransition.offset(y: 40).combined(with: AnyTransition.opacity),
                                     removal: AnyTransition.offset(y: 30).combined(with: AnyTransition.opacity)))
                         }
                     }

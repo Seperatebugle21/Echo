@@ -6,8 +6,7 @@
 
 /* MARK: Home */
 .home-header { display: flex; align-items: center; gap: 8px; padding-top: 6px; margin-bottom: 4px; }
-.home-date { font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: var(--text-2); }
-.home-greeting { margin: 2px 0 0; font-size: clamp(28px, 4vw, 36px); font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; }
+.home-greeting { margin: 0; min-width: 0; font-size: clamp(28px, 4vw, 36px); font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; }
 .home-more { font-size: 15px; font-weight: 600; color: var(--accent); padding: 4px 2px; }
 
 .home-filters { margin: 10px 0 14px; overflow-x: auto; scrollbar-width: none; }

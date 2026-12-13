@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { OnlineAlbum, Song } from '../../shared/types';
-import { currentLanguage, t, useLanguage } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { useLibrary, albumGroups, artistGroups, favoriteSongs, musicSongs, playlistSongs, recentlyAdded, recentlyPlayed } from '../store/library';
 import { usePlayer, usePlaybackTime } from '../store/player';
 import { useSettings, homeFilters, homeFilterIncludes, type HomeFilter, type HomeSection } from '../store/settings';
@@ -92,20 +92,13 @@ function SectionTitle({ title, onMore }: { title: string; onMore?: () => void })
   );
 }
 
-/** Date line and a greeting that follows the time of day. */
+/** A greeting that follows the time of day, in the top corner beside the header buttons. */
 function HomeGreeting() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const id = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(id); }, []);
   const hour = now.getHours();
   const key = hour >= 5 && hour < 12 ? 'fetch_greeting_morning' : hour >= 12 && hour < 18 ? 'fetch_greeting_afternoon' : 'fetch_greeting_evening';
-  let date: string;
-  try { date = now.toLocaleDateString(currentLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }); } catch { date = now.toDateString(); }
-  return (
-    <div className="col" style={{ minWidth: 0 }}>
-      <span className="home-date">{date.toLocaleUpperCase(currentLanguage())}</span>
-      <h1 className="home-greeting truncate">{t(key)}</h1>
-    </div>
-  );
+  return <h1 className="home-greeting truncate">{t(key)}</h1>;
 }
 
 /** Filter chips with a sliding accent pill. */

@@ -29,6 +29,26 @@ Google and Apple open in a secure browser window and return to Echo through `ech
 Accounts made with a phone, Google or Apple start with a generated username (`user` + letters and
 digits); Echo asks for a real one after the first sign-in.
 
+## Playlists on all devices
+
+Echo Online → **Playlists on all devices** (off by default, per account) puts every playlist on the
+iPhone or iPad, with its songs, in the `account_playlists` table. Run the updated `EchoOnline.sql`
+once to add it. Every device of the account where the switch is on then shows the same playlists:
+
+- Songs the device has play as usual; songs it lacks are listed under **Not on this device**, each with
+  a download button, plus **Download all**. A downloaded song takes its place in the playlist.
+- Each device syncs when it is online (every two minutes, and soon after a playlist changes). Changes
+  are merged against what both sides had at the last sync, so a song added on one device and one
+  removed on another both stick. Renames carry over.
+- A playlist that is already on the account with the same name and the same songs is linked, never
+  uploaded twice. The same name with other songs asks what to do: **Merge** (all songs of both, none
+  twice), **Keep both**, or **Don’t sync this playlist**. Until then, and for a playlist kept on the
+  device only, the playlist shows *This playlist is not online* with the reason and **Try again**,
+  which brings the choices back.
+- Deleting a synced playlist deletes it on the other devices (the row stays as `deleted`). Smart
+  playlists and playlists shared with friends are not part of it. Turning the switch off or signing
+  out keeps the playlists on the device as ordinary playlists.
+
 ## Inbox notifications
 
 Songs, albums, artists and playlists sent by friends land in the inbox. Echo shows an iOS

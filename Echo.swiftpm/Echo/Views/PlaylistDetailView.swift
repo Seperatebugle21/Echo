@@ -76,6 +76,11 @@ struct PlaylistDetailView: View {
         }
     }
 
+    /// Songs of the account's copy that this device has not downloaded (Echo Online).
+    private var hasMissingAccountSongs: Bool {
+        !AccountPlaylistSync.shared.missingTracks(in: currentPlaylist).isEmpty
+    }
+
     private var hasOwnCover: Bool { currentPlaylist.imageData != nil || currentPlaylist.builtinCoverID != nil }
 
     /// Up to four songs from different albums that have a cover, for the collage.
@@ -143,7 +148,13 @@ struct PlaylistDetailView: View {
             }
         } rows: { colors in
             LazyVStack(spacing: 0) {
-                if songs.isEmpty {
+                AccountPlaylistIssueBanner(playlist: currentPlaylist)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+                if songs.isEmpty && hasMissingAccountSongs {
+                    // Only songs from the account that this device has not downloaded yet: listed below.
+                    EmptyView()
+                } else if songs.isEmpty {
                     ContentUnavailableView {
                         Label(LocalizedStringKey("no_songs_title"), systemImage: "music.note.list")
                     } description: {
@@ -164,6 +175,9 @@ struct PlaylistDetailView: View {
                             .padding(.horizontal, 20)
                             .padding(.top, 12)
                     }
+                }
+                if searchText.isEmpty {
+                    AccountMissingTracksSection(playlist: currentPlaylist, tint: colors.tint)
                 }
             }
         }

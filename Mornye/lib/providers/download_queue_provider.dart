@@ -375,6 +375,14 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     });
   }
 
+  /// Lifts a pause that only came from iOS ending the background grace
+  /// period, for a host (Echo) that keeps the app running on its own. A
+  /// pause the user chose is left alone.
+  void resumeAfterIosBackgroundExpiration() {
+    if (!Platform.isIOS || !_iosBackgroundExecutionExpired) return;
+    resumePendingDownloadsOnForeground();
+  }
+
   Future<void> handleVerificationNotificationTap(
     VerificationNotification target,
   ) => _handleVerificationNotificationTap(target);

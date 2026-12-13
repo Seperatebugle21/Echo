@@ -25,6 +25,13 @@ enum MornyeHostNotification {
     /// receives whether Echo shows the page. Echo hands the callback back
     /// through `openURL`. Without an answer the system web auth session runs.
     static let openVerificationPage = Notification.Name("MornyeHostOpenVerificationPage")
+    /// Mornye → Echo, posted on the main thread when iOS ends the short
+    /// background grace period of Mornye's downloads. userInfo["reply"]:
+    /// (Bool) -> Void, answered synchronously with whether Echo keeps the app
+    /// running (iOS granted Echo a continued-processing task, or Echo plays
+    /// audio). Then the downloads go on instead of being cancelled and paused
+    /// until Echo returns to the foreground.
+    static let backgroundExpiring = Notification.Name("MornyeHostBackgroundExpiring")
 }
 
 /// Whether a request was answered, shared by the reply and its timeout.
@@ -548,7 +555,11 @@ public final class MornyeIosHostPlugin: NSObject, @preconcurrency FlutterPlugin 
         downloadBackgroundTask = UIApplication.shared.beginBackgroundTask(
             withName: "MornyeDownloads"
         ) { [weak self] in
-            if self?.downloadsActive == true {
+            if self?.downloadsActive == true, Self.hostKeepsAppRunning() {
+                // Echo holds its own background time: the downloads continue,
+                // only this grace-period assertion ends.
+                NSLog("Mornye: download grace period ended; Echo keeps downloads running")
+            } else if self?.downloadsActive == true {
                 NSLog("Mornye: download background task expired")
                 // Flutter channel delivery is asynchronous and iOS may suspend
                 // us immediately after this callback. Cancel live requests
@@ -561,6 +572,17 @@ public final class MornyeIosHostPlugin: NSObject, @preconcurrency FlutterPlugin 
             }
             self?.endBackgroundDownloadTask()
         }
+    }
+
+    /// Asks Echo, synchronously, whether it keeps the app running in the background.
+    private static func hostKeepsAppRunning() -> Bool {
+        var keepsRunning = false
+        let reply: (Bool) -> Void = { keepsRunning = $0 }
+        NotificationCenter.default.post(
+            name: MornyeHostNotification.backgroundExpiring, object: nil,
+            userInfo: ["reply": reply]
+        )
+        return keepsRunning
     }
 
     private func endBackgroundDownloadTask() {

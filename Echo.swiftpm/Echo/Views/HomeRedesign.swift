@@ -14,11 +14,6 @@ enum HomeGreeting {
         default: "fetch_greeting_evening"
         }
     }
-
-    static func dateLine(for date: Date = Date()) -> String {
-        date.formatted(Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(EchoLanguage.current.locale))
-            .uppercased(with: EchoLanguage.current.locale)
-    }
 }
 
 // MARK: - Filter chips

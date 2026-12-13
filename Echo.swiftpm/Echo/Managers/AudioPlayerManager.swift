@@ -1001,6 +1001,7 @@ class AudioPlayerManager:
                saved.lyrics != nil || saved.syncedLyrics != nil {
                 currentLyrics = saved.lyrics
                 currentSyncedLyrics = saved.syncedLyrics
+                LyricsParseCache.prepare(saved.syncedLyrics)
                 currentLyricsSource = saved.lyricsSource.flatMap(LyricsProvider.init(rawValue:))
                 currentLyricsSourceURL = saved.lyricsSourceURL
                 // Lyrics inside the file win over ones found online earlier.
@@ -1055,6 +1056,7 @@ class AudioPlayerManager:
             if let result {
                 currentLyrics = result.plainLyrics
                 currentSyncedLyrics = result.syncedLyrics
+                LyricsParseCache.prepare(result.syncedLyrics)
                 currentLyricsSource = result.source
                 currentLyricsSourceURL = result.sourceURL
                 MusicLibraryManager.shared.updateLyrics(for: song, lyrics: result.plainLyrics,
@@ -1081,6 +1083,7 @@ class AudioPlayerManager:
         let parts = EmbeddedLyrics.parts(of: text)
         currentLyrics = parts.plain
         currentSyncedLyrics = parts.synced
+        LyricsParseCache.prepare(parts.synced)
         currentLyricsSource = .embedded
         currentLyricsSourceURL = nil
         lyricsStatusKey = nil

@@ -854,6 +854,13 @@ class EchoDownloaderBridge {
           qualityOverride: (quality?.isNotEmpty ?? false) ? quality : null,
         );
     _downloads[id] = _EchoDownload(destination, DateTime.now());
+    // Echo only asks for a song while it runs (also in the background, with
+    // its own continued-processing task). A queue that iOS paused when an
+    // earlier grace period ended would otherwise leave this song queued
+    // until Echo returns to the foreground. A pause the user chose stays.
+    _container
+        .read(downloadQueueProvider.notifier)
+        .resumeAfterIosBackgroundExpiration();
     return {'id': id, 'service': chosen};
   }
 

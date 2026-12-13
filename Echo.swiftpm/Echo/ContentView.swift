@@ -141,6 +141,10 @@ struct ContentView: View {
         )) {
             NavigationStack { EchoLinkView() }
         }
+        // Echo Online: a playlist here and one on the account with the same name and other songs.
+        .sheet(item: Bindable(AccountPlaylistSync.shared).prompt) { conflict in
+            AccountPlaylistConflictSheet(conflict: conflict)
+        }
         // Opened by an Echo share link or QR code from another phone.
         .sheet(item: Bindable(EchoShareInbox.shared).incoming) { payload in
             NavigationStack { EchoShareImportView(payload: payload) }

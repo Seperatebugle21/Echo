@@ -13,6 +13,10 @@ struct Playlist: Identifiable, Codable {
     var smartOverrides: [UUID: SmartSongOverride]? = nil
     /// The Echo Online shared playlist this playlist follows.
     var onlineID: UUID? = nil
+    /// The playlist on the account (Echo Online → Playlists on all devices) this one is kept in step with.
+    var accountID: UUID? = nil
+    /// The account playlist's songs in order, as last synced: also those this device has not downloaded.
+    var accountTracks: [OnlineTrack]? = nil
 
     func displayName(language: String? = nil) -> String {
         guard let automaticNameKey else { return name }

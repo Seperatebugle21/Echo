@@ -28,6 +28,10 @@ struct LyricsScroller: View {
     @State private var placed = false
     /// Drives the one-time cascade when the lyrics appear.
     @State private var entered = false
+    /// The soft blur on lines away from the sung one is drawn only once the lyrics
+    /// have arrived: blurring every line while the panel and the cover still move
+    /// costs an extra render pass per line per frame, which made opening hitch.
+    @State private var settled = false
 
     private static let topID = "lyrics-top"
 
@@ -59,6 +63,7 @@ struct LyricsScroller: View {
                                 size: embedded ? 30 : 32,
                                 reduceMotion: reduceMotion,
                                 entered: entered,
+                                settled: settled,
                                 order: min(abs(index - max(activeIndex, 0)), 10)
                             ) {
                                 audioPlayer.seek(to: line.time)
@@ -131,6 +136,8 @@ struct LyricsScroller: View {
                 Task { @MainActor in
                     await Task.yield()
                     entered = true
+                    try? await Task.sleep(for: .milliseconds(650))
+                    withAnimation(.easeOut(duration: 0.35)) { settled = true }
                 }
             }
             .onChange(of: lines.count) {
@@ -235,6 +242,7 @@ private struct LyricsLineRow: View {
     let size: CGFloat
     let reduceMotion: Bool
     var entered = true
+    var settled = true
     var order = 0
     let action: () -> Void
 
@@ -250,7 +258,7 @@ private struct LyricsLineRow: View {
     }
 
     private var blur: CGFloat {
-        guard !userScrolling, !reduceMotion, abs(distance) > 1 else { return 0 }
+        guard settled, !userScrolling, !reduceMotion, abs(distance) > 1 else { return 0 }
         return min(CGFloat(abs(distance) - 1) * 0.8, 2.6)
     }
 

@@ -254,19 +254,46 @@ private extension String {
 }
 
 /// Remembers the parsed lines of the last lyrics text.
+///
+/// Lyrics are parsed off the main thread as soon as they arrive (`prepare`), so
+/// opening the lyrics never has to run the regular expressions in the middle of
+/// the cover's morph. A body that asks before that finished parses right away.
 @MainActor
 final class LyricsParseCache {
     static let shared = LyricsParseCache()
     private var source: String?
     private var parsed: [LyricLine] = []
+    private var preparing: String?
 
     func lines(for synced: String?) -> [LyricLine] {
         guard let synced else { return [] }
-        if synced != source {
-            source = synced
-            parsed = LyricsParser.lines(from: synced)
-        }
+        // Identity first: the same String storage is compared without reading it.
+        if source == synced { return parsed }
+        source = synced
+        parsed = LyricsParser.lines(from: synced)
         return parsed
+    }
+
+    /// Parses new lyrics in the background, ready for the next time they are shown.
+    /// Callable from anywhere: the player is not tied to the main actor.
+    nonisolated static func prepare(_ synced: String?) {
+        guard let synced else { return }
+        Task { @MainActor in shared.prepare(synced) }
+    }
+
+    private func prepare(_ synced: String) {
+        guard synced != source, synced != preparing else { return }
+        preparing = synced
+        Task.detached(priority: .utility) {
+            let lines = LyricsParser.lines(from: synced)
+            await MainActor.run {
+                let cache = LyricsParseCache.shared
+                if cache.preparing == synced { cache.preparing = nil }
+                guard cache.source != synced else { return }
+                cache.source = synced
+                cache.parsed = lines
+            }
+        }
     }
 }
 
@@ -419,19 +446,33 @@ private struct LyricsWordFlow: Layout {
         var height: CGFloat = 0
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+    /// Each word is measured once per layout pass, not again for every row and placement.
+    struct Cache {
+        var sizes: [CGSize]
+        var rows: (width: CGFloat, rows: [Row])?
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(sizes: subviews.map { $0.sizeThatFits(.unspecified) })
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = makeCache(subviews: subviews)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews, cache: &cache)
         let height = rows.reduce(0) { $0 + $1.height } + rowSpacing * CGFloat(max(rows.count - 1, 0))
         return CGSize(width: rows.map(\.width).max() ?? 0, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = arrange(width: bounds.width, subviews: subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let rows = arrange(width: bounds.width, subviews: subviews, cache: &cache)
         var y = bounds.minY
         for row in rows {
             let shift = trailing ? bounds.width - row.width : 0
             for item in row.items {
-                let size = subviews[item.index].sizeThatFits(.unspecified)
+                let size = cache.sizes[item.index]
                 subviews[item.index].place(
                     at: CGPoint(x: bounds.minX + shift + item.x, y: y + row.height - size.height),
                     anchor: .topLeading,
@@ -442,9 +483,15 @@ private struct LyricsWordFlow: Layout {
         }
     }
 
-    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+    private func arrange(width: CGFloat, subviews: Subviews, cache: inout Cache) -> [Row] {
+        if let known = cache.rows, known.width == width { return known.rows }
+        let rows = arrange(width: width, subviews: subviews, sizes: cache.sizes)
+        cache.rows = (width, rows)
+        return rows
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews, sizes: [CGSize]) -> [Row] {
         let limit = width + 0.5
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         let gaps = subviews.map { $0[LyricsWordSpace.self] ? space : 0 }
 
         // Words that may not be split across rows.

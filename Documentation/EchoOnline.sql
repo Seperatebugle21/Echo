@@ -150,6 +150,25 @@ create table if not exists public.inbox (
 );
 create index if not exists inbox_recipient on public.inbox (recipient, id desc);
 
+-- Your own playlists on all your devices (Echo Online → Playlists on all devices; off by default).
+-- One row per playlist with its songs in order: [{ "t": title, "a": artist, "l": album, "d": seconds }].
+-- Every device of the account keeps its playlists in step with these rows; songs a device
+-- does not have show in the playlist with a download button.
+create table if not exists public.account_playlists (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null default auth.uid() references public.profiles on delete cascade,
+  name text not null check (char_length(name) between 1 and 100),
+  tracks jsonb not null default '[]'::jsonb check (jsonb_typeof(tracks) = 'array' and jsonb_array_length(tracks) <= 5000),
+  -- The device that changed it last, as shown in Echo.
+  device text not null default '' check (char_length(device) <= 80),
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+create index if not exists account_playlists_owner on public.account_playlists (owner, created_at);
+-- A playlist deleted on one device stays as an empty, deleted row, so the other devices remove it too
+-- (a row that is simply missing is put back instead of deleting anything).
+alter table public.account_playlists add column if not exists deleted boolean not null default false;
+
 -- MARK: Helpers
 
 create or replace function public.echo_are_friends(a uuid, b uuid) returns boolean
@@ -233,6 +252,7 @@ alter table public.rooms enable row level security;
 alter table public.room_commands enable row level security;
 alter table public.room_members enable row level security;
 alter table public.room_messages enable row level security;
+alter table public.account_playlists enable row level security;
 
 drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select to authenticated using (true);
@@ -305,6 +325,10 @@ create policy "room messages read" on public.room_messages for select to authent
 drop policy if exists "room messages write" on public.room_messages;
 create policy "room messages write" on public.room_messages for insert to authenticated
   with check (user_id = auth.uid() and echo_in_room(room_id));
+
+drop policy if exists "account playlists own" on public.account_playlists;
+create policy "account playlists own" on public.account_playlists for all to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
 
 drop policy if exists "inbox read" on public.inbox;
 create policy "inbox read" on public.inbox for select to authenticated using (auth.uid() in (sender, recipient));
@@ -631,7 +655,8 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on
   public.profiles, public.activity, public.friendships, public.listens,
   public.shared_playlists, public.shared_playlist_members, public.shared_playlist_tracks,
-  public.rooms, public.room_members, public.room_messages, public.inbox
+  public.rooms, public.room_members, public.room_messages, public.inbox,
+  public.account_playlists
   to authenticated;
 grant select on public.room_commands to authenticated;
 grant usage, select on all sequences in schema public to authenticated;

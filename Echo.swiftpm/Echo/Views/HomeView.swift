@@ -19,6 +19,11 @@ struct HomeView: View {
     @State private var selectedSong: Song?
     @State private var optionsFeedback = 0
     @State private var podcastRecommendations = PodcastRecommendationsModel()
+    /// The pending rebuild of Home's lists; a newer change replaces it.
+    @State private var prepareTask: Task<Void, Never>?
+    /// The library revisions the lists were last built from, so returning to Home
+    /// does not rebuild them when nothing changed.
+    @State private var preparedRevision: HomePreparedRevision?
     @Namespace private var zoom
     /// Written while scrolling; only the small motion views read it, so Home's body is never rebuilt per frame.
     @State private var scroll = HomeScrollState()
@@ -82,13 +87,16 @@ struct HomeView: View {
                 Button("action_close") { smartModel.dismissError() }
             } message: { Text(LocalizedStringKey(smartModel.errorKey ?? "smart_file_unavailable")) }
             .task(id: podcastRecommendations.taskID) { await podcastRecommendations.load() }
-            .onAppear(perform: prepare)
-            .onChange(of: library.songRevision) { prepare() }
-            .onChange(of: library.favoriteRevision) { prepare() }
-            .onChange(of: library.artistGroups.map(\.id)) { prepareArtists() }
+            .onAppear { schedulePrepare(onlyIfChanged: true) }
+            // Play dates change with every song: the rebuild waits until the song-change
+            // animation has started and runs its sorting off the main thread.
+            .onChange(of: library.songRevision) { schedulePrepare() }
+            .onChange(of: library.favoriteRevision) { schedulePrepare() }
+            // The artist index is rebuilt in the background after the library changes.
+            .onChange(of: library.isLoadingArtists) { if !library.isLoadingArtists { prepareArtists() } }
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
-                    prepare()
+                    schedulePrepare()
                     podcastRecommendations.refreshIfStale()
                     Task { await smartModel.prepare(library: library); await smartModel.updateListening() }
                 }
@@ -103,7 +111,7 @@ struct HomeView: View {
 
     private var visibleSections: [HomeSection] {
         let current = HomeFilter(rawValue: filterRaw) ?? .all
-        return HomeConfiguration.decode(storedLayout).sections.filter { current.includes($0) }
+        return HomeLayoutMemo.sections(storedLayout).filter { current.includes($0) }
     }
 
     @ViewBuilder
@@ -180,21 +188,17 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
+        // The greeting sits in the top corner, centered on the row of buttons beside it.
+        HStack(alignment: .center, spacing: 8) {
             // The title grows from the left edge and the buttons from the right edge,
             // so pulling Home down never pushes anything off screen.
             HomeHeaderMotion(scroll: scroll, anchor: .leading) {
                 TimelineView(.everyMinute) { context in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: HomeGreeting.dateLine(for: context.date))
-                            .font(.caption.weight(.semibold)).tracking(1.6)
-                            .foregroundStyle(.secondary).lineLimit(1)
-                        Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
-                            .font(.largeTitle.weight(.heavy))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .contentTransition(.opacity)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
+                        .font(.largeTitle.weight(.heavy))
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .contentTransition(.opacity)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
             Spacer(minLength: 4)
@@ -210,8 +214,9 @@ struct HomeView: View {
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
             }
-            .padding(.top, 4)
-        }.padding(.horizontal, 20)
+        }
+        .padding(.top, 8)
+        .padding(.horizontal, 20)
     }
 
     private func headerButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
@@ -250,7 +255,7 @@ struct HomeView: View {
                         .echoZoomDestination("home-playlist-\(playlist.id)", in: zoom)
                 } label: {
                     HomeShortcutTile(title: Text(verbatim: playlist.displayName()), symbol: "music.note.list",
-                                     song: library.songs(in: playlist).first)
+                                     song: firstSong(of: playlist))
                         .echoZoomSource("home-playlist-\(playlist.id)", in: zoom)
                 }
             }
@@ -261,7 +266,13 @@ struct HomeView: View {
 
     private var playlistArtworkSong: Song? {
         guard let playlist = library.playlists.first else { return nil }
-        return library.songs(in: playlist).first
+        return firstSong(of: playlist)
+    }
+
+    /// The first song of a playlist without building the whole list.
+    private func firstSong(of playlist: Playlist) -> Song? {
+        if playlist.smartDefinition != nil { return library.songs(in: playlist).first }
+        return playlist.songIDs.lazy.compactMap { library.song(withID: $0) }.first
     }
 
     private func songRail(_ songs: [Song], width: CGFloat) -> some View {
@@ -306,26 +317,49 @@ struct HomeView: View {
         }
     }
 
-    private func prepare() {
+    private func schedulePrepare(onlyIfChanged: Bool = false) {
+        let revision = HomePreparedRevision(songs: library.songRevision, favorites: library.favoriteRevision)
+        if onlyIfChanged, revision == preparedRevision { return }
+        prepareTask?.cancel()
+        // The very first build is immediate, so Home never opens empty.
+        let first = preparedRevision == nil
+        prepareTask = Task { @MainActor in
+            if !first {
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+            }
+            await prepare(revision: revision, synchronously: first)
+        }
+    }
+
+    private func prepare(revision: HomePreparedRevision, synchronously: Bool) async {
         // getURL builds a path; check the file to exclude missing/download-in-progress tracks.
         // Files only need checking once: a play date or other metadata change would
         // otherwise check every song on disk while a song-change animation runs.
-        localSongs = library.songs.filter {
+        let local = library.songs.filter {
             $0.podcastEpisodeID == nil && HomeFileCheck.exists($0, library: library)
         }
-        let localIDs = Set(localSongs.map(\.id))
+        let lists: HomeSongLists
+        if synchronously {
+            lists = HomeSongLists(local)
+        } else {
+            lists = await Task.detached(priority: .userInitiated) { HomeSongLists(local) }.value
+            guard !Task.isCancelled else { return }
+        }
+        let localIDs = Set(local.map(\.id))
+        localSongs = local
         favorites = library.favoriteSongs.filter { localIDs.contains($0.id) }
-        recent = localSongs.filter { $0.lastPlayed != nil }
-            .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
-        added = localSongs.sorted { $0.dateAdded > $1.dateAdded }
-        session.prepareIfNeeded(songs: localSongs, favorites: favorites, favoriteSongIDs: library.favoriteSongIDs,
+        if recent != lists.recent { recent = lists.recent }
+        if added != lists.added { added = lists.added }
+        session.prepareIfNeeded(songs: local, favorites: favorites, favoriteSongIDs: library.favoriteSongIDs,
                                 recommendationManager: recommendations)
         picks = session.recommendedSongs ?? []
-        let selections = session.mixes(songs: localSongs, favoriteSongIDs: library.favoriteSongIDs,
+        let selections = session.mixes(songs: local, favoriteSongIDs: library.favoriteSongIDs,
                                        recommendationManager: recommendations)
         mixes = zip(HomePersonalMix.Kind.allCases, selections).compactMap { kind, songs in
             songs.isEmpty ? nil : HomePersonalMix(kind: kind, songs: songs)
         }
+        preparedRevision = revision
         prepareArtists()
     }
 
@@ -333,16 +367,13 @@ struct HomeView: View {
         let favoriteIDs = Set(library.favoriteSongIDs)
         let available = Set(localSongs.map(\.id))
         let playCounts = recommendations.learningData.mapValues(\.playCount)
-        let scores = Dictionary(uniqueKeysWithValues: library.artistGroups.map { artist in
-            (artist.id, artist.songs.reduce(0) {
-                $0 + playCounts[$1.id, default: 0] + (favoriteIDs.contains($1.id) ? 6 : 0)
-            })
-        })
-        let ranked = library.artistGroups.filter { $0.songs.contains { available.contains($0.id) } }.sorted { lhs, rhs in
-            let left = scores[lhs.id, default: 0], right = scores[rhs.id, default: 0]
-            return left == right ? lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending : left > right
+        let groups = library.artistGroups
+        Task { @MainActor in
+            let ranked = await Task.detached(priority: .userInitiated) {
+                HomeSongLists.rankArtists(groups, available: available, favorites: favoriteIDs, playCounts: playCounts)
+            }.value
+            if artistIDs != ranked { artistIDs = ranked }
         }
-        artistIDs = Array(ranked.prefix(12)).map(\.id)
     }
 
     private func play(_ song: Song, _ queue: [Song]) {
@@ -409,13 +440,58 @@ private struct HomeCompactBar: View {
 /// Remembers which song files exist; only songs not seen before touch the disk.
 @MainActor
 enum HomeFileCheck {
-    private static var present = Set<String>()
+    /// Song → the file name that was found for it (a new file is checked again).
+    private static var present: [UUID: String] = [:]
 
     static func exists(_ song: Song, library: MusicLibraryManager) -> Bool {
-        let key = "\(song.id)|\(song.fileName)"
-        if present.contains(key) { return true }
+        if present[song.id] == song.fileName { return true }
         guard let url = library.getURL(for: song), FileManager.default.fileExists(atPath: url.path) else { return false }
-        present.insert(key)
+        present[song.id] = song.fileName
         return true
+    }
+}
+
+struct HomePreparedRevision: Equatable {
+    let songs: UInt64
+    let favorites: UInt64
+}
+
+/// Home's sorted lists, built off the main thread. Only the first 50 of each are
+/// kept: Home shows at most a rail of 12 and plays from the newest 50.
+struct HomeSongLists: Sendable {
+    let recent: [Song]
+    let added: [Song]
+
+    init(_ songs: [Song]) {
+        recent = Array(songs.filter { $0.lastPlayed != nil }
+            .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+            .prefix(50))
+        added = Array(songs.sorted { $0.dateAdded > $1.dateAdded }.prefix(50))
+    }
+
+    /// The twelve artists played and favorited most, among those with a song on this device.
+    static func rankArtists(_ groups: [ArtistGroup], available: Set<UUID>, favorites: Set<UUID>,
+                            playCounts: [UUID: Int]) -> [String] {
+        let scored = groups.compactMap { artist -> (id: String, name: String, score: Int)? in
+            guard artist.songs.contains(where: { available.contains($0.id) }) else { return nil }
+            let score = artist.songs.reduce(0) { $0 + playCounts[$1.id, default: 0] + (favorites.contains($1.id) ? 6 : 0) }
+            return (artist.id, artist.name, score)
+        }
+        return scored.sorted { lhs, rhs in
+            lhs.score == rhs.score ? lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending : lhs.score > rhs.score
+        }.prefix(12).map(\.id)
+    }
+}
+
+/// The Home layout is stored as JSON; it is decoded once per change, not on every redraw.
+@MainActor
+enum HomeLayoutMemo {
+    private static var last: (stored: String, sections: [HomeSection])?
+
+    static func sections(_ stored: String) -> [HomeSection] {
+        if let last, last.stored == stored { return last.sections }
+        let sections = HomeConfiguration.decode(stored).sections
+        last = (stored, sections)
+        return sections
     }
 }

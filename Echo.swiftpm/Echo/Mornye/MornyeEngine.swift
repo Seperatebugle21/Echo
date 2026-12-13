@@ -23,6 +23,7 @@ final class MornyeEngine {
         static let playerCommand = Notification.Name("MornyeHostPlayerCommand")
         static let present = Notification.Name("MornyeHostPresent")
         static let playback = Notification.Name("MornyeHostPlayback")
+        static let backgroundExpiring = Notification.Name("MornyeHostBackgroundExpiring")
     }
 
     private(set) var engine: FlutterEngine?
@@ -110,6 +111,20 @@ final class MornyeEngine {
             let playing = note.userInfo?["playing"] as? Bool ?? false
             guard playing else { return }
             Task { @MainActor in MornyeEngine.shared.mornyeStartedPlaying() }
+        })
+        // iOS ends the short grace period of Mornye's downloads after about half a
+        // minute in the background. While Echo keeps the app running (a continued-
+        // processing task for Fetch, or audio playing) Mornye must not cancel and pause
+        // its queue then: the song would hang at 80–100 % and the next one would stay
+        // "preparing" until Echo is opened again. Answered synchronously (queue nil).
+        observers.append(center.addObserver(forName: Name.backgroundExpiring, object: nil, queue: nil) { note in
+            let reply = note.userInfo?["reply"] as? (Bool) -> Void
+            let keepsRunning = MainActor.assumeIsolated {
+                FetchBackgroundState.continuedTaskRunning
+                    || AudioPlayerManager.shared.isPlaying
+                    || UIApplication.shared.applicationState == .active
+            }
+            reply?(keepsRunning)
         })
         AudioPlayerManager.playbackStarted = {
             Task { @MainActor in MornyeEngine.shared.echoStartedPlaying() }

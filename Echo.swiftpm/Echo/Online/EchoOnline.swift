@@ -167,6 +167,7 @@ final class EchoOnline {
         session = nil
         me = nil
         friends = []; requests = []; sharedPlaylists = []; liveRooms = []; leaderboard = []; discovery = []; inbox = []
+        AccountPlaylistSync.shared.signedOut()
         OnlineKeychain.save(nil)
         if let token { Task { _ = try? await self.raw("/auth/v1/logout", method: "POST", body: nil, token: token) } }
     }
@@ -247,7 +248,7 @@ final class EchoOnline {
     }()
 
     @discardableResult
-    private func send(_ path: String, method: String = "GET", body: Any? = nil, signedIn: Bool = true, prefer: String? = nil) async throws -> Data {
+    func send(_ path: String, method: String = "GET", body: Any? = nil, signedIn: Bool = true, prefer: String? = nil) async throws -> Data {
         if signedIn {
             guard let current = session else { throw OnlineError.signedOut }
             if current.expiresAt < Date() { try await refreshSession() }
@@ -281,7 +282,7 @@ final class EchoOnline {
         try await send("/rest/v1/rpc/\(name)", method: "POST", body: params)
     }
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
+    func get<T: Decodable>(_ path: String) async throws -> T {
         try OnlineJSON.decoder.decode(T.self, from: try await send("/rest/v1/\(path)"))
     }
 
@@ -355,6 +356,7 @@ final class EchoOnline {
         lastError = problems.isEmpty ? nil : problems.joined(separator: "\n")
         await loadInbox()
         await syncPlaylists()
+        await AccountPlaylistSync.shared.sync()
     }
 
     /// Friends, requests and rooms without the full refresh (the background loop).
@@ -472,6 +474,7 @@ final class EchoOnline {
                 tick += 1
                 if tick % 6 == 0 { try? await self.rpcVoid("echo_heartbeat") }
                 if Date().timeIntervalSince(self.lastSync) > 90 || self.linkedPlaylistsChanged() { await self.syncPlaylists() }
+                await AccountPlaylistSync.shared.syncIfNeeded()
                 if tick % 9 == 0, let rooms: [OnlineLiveRoom] = try? await self.rpc("echo_live_rooms") { self.liveRooms = rooms }
                 if tick % 3 == 0 { await self.loadInbox() }
                 if tick % 3 == 1 { await self.refreshFriends() }

@@ -471,6 +471,7 @@ struct OnlineHubView: View {
                 }
                 activitySection
                 roomsSection
+                OnlineAccountPlaylistsCard()
                 playlistsSection
                 discoverySection
                 leaderboardSection
