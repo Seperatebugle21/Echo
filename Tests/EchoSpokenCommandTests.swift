@@ -109,4 +109,21 @@ final class EchoSpokenCommandTests: XCTestCase {
         XCTAssertEqual(Set(EchoSpokenCommand.Language.allCases.map(\.rawValue)),
                        ["en", "nl", "fr", "de", "es", "it", "pt", "pl", "tr", "ja", "ko", "zh-Hans"])
     }
+
+    func testPlainRepeatAndPlayMusicInEveryLanguage() {
+        let repeats = ["repeat", "Repeat this song in Echo", "herhaal", "Herhaal dit nummer", "zet herhalen aan",
+                       "répète", "wiederholen", "repite", "ripeti", "powtórz", "tekrarla", "リピート", "반복", "重复播放"]
+        for text in repeats { XCTAssertEqual(EchoSpokenCommand.parse(text)?.action, .repeatOne, text) }
+        let music: [(String, EchoSpokenCommand.Language)] = [
+            ("play music", .en), ("Speel muziek", .nl), ("speel iets af in Echo", .nl), ("joue de la musique", .fr),
+            ("spiel Musik", .de), ("pon música", .es), ("riproduci musica", .it), ("toca música", .pt),
+            ("puść muzykę", .pl), ("müzik çal", .tr), ("音楽をかけて", .ja), ("음악 틀어 줘", .ko), ("播放音乐", .zh),
+        ]
+        for (text, language) in music {
+            XCTAssertEqual(EchoSpokenCommand.parse(text)?.action, .playMusic, text)
+            XCTAssertEqual(EchoSpokenCommand.parse(text)?.language, language, text)
+        }
+        XCTAssertEqual(EchoSpokenCommand.parse("zet herhalen uit")?.action, .repeatOff)
+        XCTAssertEqual(EchoSpokenCommand.parse("herhaal de playlist")?.action, .repeatAll)
+    }
 }

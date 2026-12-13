@@ -274,12 +274,12 @@ class AudioPlayerManager:
 
 
     var shuffleEnabled =
-        false
+        false { didSet { if shuffleEnabled != oldValue { syncRemoteModes() } } }
 
 
     var repeatMode:
         RepeatMode =
-        .off { didSet { requestFlowRefill() } }
+        .off { didSet { requestFlowRefill(); if repeatMode != oldValue { syncRemoteModes() } } }
 
 
     // ========================================================
@@ -595,6 +595,33 @@ class AudioPlayerManager:
             self?.previous()
             return .success
         }
+        // Siri's own "repeat" / "shuffle" (with or without "in Echo") arrive here while
+        // Echo is the Now Playing app. Without these targets Siri answers that Echo
+        // doesn't support it.
+        commands.changeRepeatModeCommand.isEnabled = true
+        register(commands.changeRepeatModeCommand) { [weak self] event in
+            guard let self, let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            let mode: RepeatMode
+            switch event.repeatType {
+            case .one: mode = .one
+            case .all: mode = .all
+            default: mode = .off
+            }
+            self.setRepeatMode(mode)
+            return .success
+        }
+        commands.changeShuffleModeCommand.isEnabled = true
+        register(commands.changeShuffleModeCommand) { [weak self] event in
+            guard let self, let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            let enabled = event.shuffleType != .off
+            self.setShuffle(enabled)
+            return .success
+        }
+        register(commands.togglePlayPauseCommand) { [weak self] _ in
+            self?.togglePlayPause()
+            return .success
+        }
+        syncRemoteModes()
         commands.changePlaybackPositionCommand.isEnabled = true
         register(commands.changePlaybackPositionCommand) { [weak self] event in
             guard let self, let event = event as? MPChangePlaybackPositionCommandEvent else {
@@ -603,6 +630,17 @@ class AudioPlayerManager:
             self.seek(to: event.positionTime)
             return .success
         }
+    }
+
+    /// Tells the system (Siri, Control Center, CarPlay) Echo's current repeat and shuffle state.
+    private func syncRemoteModes() {
+        let commands = MPRemoteCommandCenter.shared()
+        commands.changeRepeatModeCommand.currentRepeatType = switch repeatMode {
+        case .one: .one
+        case .all: .all
+        case .off: .off
+        }
+        commands.changeShuffleModeCommand.currentShuffleType = shuffleEnabled ? .items : .off
     }
 
     /// Removes Echo's Lock Screen command targets while another player owns them.
@@ -625,6 +663,8 @@ class AudioPlayerManager:
         commands.skipForwardCommand.isEnabled = isPodcast
         commands.nextTrackCommand.isEnabled = true
         commands.previousTrackCommand.isEnabled = !isPodcast
+        commands.changeRepeatModeCommand.isEnabled = true
+        commands.changeShuffleModeCommand.isEnabled = true
         if currentSong != nil { updateNowPlaying() }
     }
 

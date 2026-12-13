@@ -1074,15 +1074,13 @@ struct PlayPlaylistIntent:
 }
 
 @MainActor
-private enum EchoSiriPlayback {
+enum EchoSiriPlayback {
     static func playPlaylist(id: UUID) throws {
         let library = MusicLibraryManager.shared
         guard let playlist = library.playlists.first(where: { $0.id == id }) else {
             throw EchoSiriError.playlistNotFound
         }
-        let songs = library.songs(in: playlist).filter { song in
-            library.getURL(for: song).map { FileManager.default.fileExists(atPath: $0.path) } == true
-        }
+        let songs = library.songs(in: playlist).filter(isPlayable)
         guard let first = songs.first, let url = library.getURL(for: first) else {
             throw EchoSiriError.playlistEmpty
         }
@@ -1090,8 +1088,42 @@ private enum EchoSiriPlayback {
         audio.allSongs = library.songs
         audio.play(song: first, url: url, queue: songs)
     }
-}
 
+    static func isPlayable(_ song: Song) -> Bool {
+        song.podcastEpisodeID == nil &&
+            MusicLibraryManager.shared.getURL(for: song).map { FileManager.default.fileExists(atPath: $0.path) } == true
+    }
+
+    /// "Play music": a varied mix from what you play, finish and favorite most,
+    /// which then keeps going with taste-based autoplay.
+    static func playForYou(shuffled: Bool = false) throws {
+        let library = MusicLibraryManager.shared
+        let available = library.songs.filter(isPlayable)
+        guard !available.isEmpty else { throw EchoSiriError.audioFileMissing }
+        let ranked = RecommendationManager.shared.recommendations(
+            from: available, favoriteSongIDs: library.favoriteSongIDs, limit: min(available.count, 200)
+        )
+        var mix = HomeMusicSelection.diverse(ranked.isEmpty ? available.shuffled() : ranked, limit: 50)
+        // Start somewhere among the best picks, so asking twice doesn't give the same song.
+        if shuffled { mix.shuffle() }
+        else if mix.count > 1 { mix.swapAt(0, Int.random(in: 0..<min(mix.count, 8))) }
+        try play(mix, autoplayFrom: available)
+    }
+
+    /// Plays the given songs in order and lets taste-based autoplay continue afterwards.
+    static func play(_ songs: [Song], autoplayFrom pool: [Song]? = nil) throws {
+        let library = MusicLibraryManager.shared
+        let playable = songs.filter(isPlayable)
+        guard let first = playable.first, let url = library.getURL(for: first) else {
+            throw EchoSiriError.audioFileMissing
+        }
+        let audio = AudioPlayerManager.shared
+        if audio.flowActive { audio.stopEchoFlow() }
+        audio.allSongs = library.songs
+        audio.play(song: first, url: url, queue: playable)
+        audio.fillAutoNext(from: pool ?? library.songs.filter(isPlayable))
+    }
+}
 
 // ============================================================
 // MARK: - Play Favorites
@@ -1163,65 +1195,50 @@ struct PlayFavoritesIntent:
 
 
 // ============================================================
-// MARK: - Shuffle
+// MARK: - Play Music (taste)
 // ============================================================
 
-struct EnableShuffleIntent:
-    AudioPlaybackIntent {
+/// "Play music in Echo": no song or playlist needed, Echo picks to your taste.
+struct PlayMusicIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_play_music_title"
+    static var description = IntentDescription("siri_play_music_description")
+    static var openAppWhenRun = false
 
-    static var title:
-        LocalizedStringResource =
-        "siri_shuffle_on_title"
-
-
-    static var openAppWhenRun =
-        false
-
-
-    func perform()
-        async throws
-        -> some IntentResult {
-
-        await MainActor.run {
-
-            AudioPlayerManager.shared
-                .setShuffle(
-                    true
-                )
-        }
-
-
-        return .result()
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        try EchoSiriPlayback.playForYou()
+        return .result(dialog: "\(EchoSiriText.string("siri_reply_for_you"))")
     }
 }
 
 
-struct DisableShuffleIntent:
-    AudioPlaybackIntent {
+// ============================================================
+// MARK: - Shuffle
+// ============================================================
 
-    static var title:
-        LocalizedStringResource =
-        "siri_shuffle_off_title"
+struct EnableShuffleIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_shuffle_on_title"
+    static var openAppWhenRun = false
 
-
-    static var openAppWhenRun =
-        false
-
-
-    func perform()
-        async throws
-        -> some IntentResult {
-
-        await MainActor.run {
-
-            AudioPlayerManager.shared
-                .setShuffle(
-                    false
-                )
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        // "Shuffle my music" with nothing playing starts a shuffled mix instead of failing.
+        if AudioPlayerManager.shared.currentSong == nil {
+            try EchoSiriPlayback.playForYou(shuffled: true)
+            AudioPlayerManager.shared.setShuffle(true)
+            return .result(dialog: "\(EchoSiriText.string("siri_reply_for_you"))")
         }
+        let reply = try EchoVoiceActions.perform(.shuffleOn)
+        return .result(dialog: "\(reply)")
+    }
+}
 
 
-        return .result()
+struct DisableShuffleIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_shuffle_off_title"
+    static var openAppWhenRun = false
+
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let reply = try EchoVoiceActions.perform(.shuffleOff)
+        return .result(dialog: "\(reply)")
     }
 }
 
@@ -1230,104 +1247,35 @@ struct DisableShuffleIntent:
 // MARK: - Repeat
 // ============================================================
 
-struct RepeatCurrentSongIntent:
-    AudioPlaybackIntent {
+struct RepeatCurrentSongIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_repeat_one_title"
+    static var openAppWhenRun = false
 
-    static var title:
-        LocalizedStringResource =
-        "siri_repeat_one_title"
-
-
-    static var openAppWhenRun =
-        false
-
-
-    func perform()
-        async throws
-        -> some IntentResult {
-
-        try await MainActor.run {
-
-            let audio =
-                AudioPlayerManager.shared
-
-
-            guard audio.currentSong !=
-                    nil
-            else {
-
-                throw EchoSiriError
-                    .nothingPlaying
-            }
-
-
-            audio.setRepeatMode(
-                .one
-            )
-        }
-
-
-        return .result()
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let reply = try EchoVoiceActions.perform(.repeatOne)
+        return .result(dialog: "\(reply)")
     }
 }
 
 
-struct RepeatAllIntent:
-    AudioPlaybackIntent {
+struct RepeatAllIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_repeat_all_title"
+    static var openAppWhenRun = false
 
-    static var title:
-        LocalizedStringResource =
-        "siri_repeat_all_title"
-
-
-    static var openAppWhenRun =
-        false
-
-
-    func perform()
-        async throws
-        -> some IntentResult {
-
-        await MainActor.run {
-
-            AudioPlayerManager.shared
-                .setRepeatMode(
-                    .all
-                )
-        }
-
-
-        return .result()
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let reply = try EchoVoiceActions.perform(.repeatAll)
+        return .result(dialog: "\(reply)")
     }
 }
 
 
-struct DisableRepeatIntent:
-    AudioPlaybackIntent {
+struct DisableRepeatIntent: AudioPlaybackIntent {
+    static var title: LocalizedStringResource = "siri_repeat_off_title"
+    static var openAppWhenRun = false
 
-    static var title:
-        LocalizedStringResource =
-        "siri_repeat_off_title"
-
-
-    static var openAppWhenRun =
-        false
-
-
-    func perform()
-        async throws
-        -> some IntentResult {
-
-        await MainActor.run {
-
-            AudioPlayerManager.shared
-                .setRepeatMode(
-                    .off
-                )
-        }
-
-
-        return .result()
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        let reply = try EchoVoiceActions.perform(.repeatOff)
+        return .result(dialog: "\(reply)")
     }
 }
 
@@ -1337,49 +1285,87 @@ struct DisableRepeatIntent:
 // ============================================================
 
 struct EchoShortcuts: AppShortcutsProvider {
-    // Apple's limit is ten automatically discoverable App Shortcuts. Additional
-    // intents remain available as actions in Shortcuts, including free-form commands.
+    // Apple's limit is ten automatically discoverable App Shortcuts. Everything else
+    // (pause, next, repeat all, sleep timer, ...) works through Siri's own media
+    // commands, which Echo answers via the remote command center and SiriKit, and
+    // stays available as actions in Shortcuts, including free-form commands.
+    // Every phrase has a translation in AppShortcuts.xcstrings for all languages.
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: PlayMusicIntent(), phrases: [
+            "Play music in \(.applicationName)",
+            "Play music with \(.applicationName)",
+            "Play music on \(.applicationName)",
+            "Play something in \(.applicationName)",
+            "Play some music in \(.applicationName)",
+            "Play my music in \(.applicationName)",
+            "Play music for me in \(.applicationName)",
+            "Put on some music in \(.applicationName)",
+            "Start music in \(.applicationName)",
+            "Play \(.applicationName)"
+        ], shortTitle: "siri_play_music_title", systemImageName: "sparkles")
         AppShortcut(intent: PlaySongIntent(), phrases: [
             "Play \(\.$song) in \(.applicationName)",
-            "Start \(\.$song) with \(.applicationName)"
+            "Start \(\.$song) with \(.applicationName)",
+            "Play \(\.$song) with \(.applicationName)",
+            "Play the song \(\.$song) in \(.applicationName)",
+            "Listen to \(\.$song) in \(.applicationName)"
         ], shortTitle: "siri_play_song_title", systemImageName: "play.fill")
         AppShortcut(intent: PlayPlaylistIntent(), phrases: [
             "Play playlist \(\.$playlist) in \(.applicationName)",
-            "Start playlist \(\.$playlist) with \(.applicationName)"
+            "Start playlist \(\.$playlist) with \(.applicationName)",
+            "Play my playlist \(\.$playlist) in \(.applicationName)",
+            "Play the playlist \(\.$playlist) with \(.applicationName)"
         ], shortTitle: "siri_play_playlist_title", systemImageName: "music.note.list")
         AppShortcut(intent: PlayFavoritesIntent(), phrases: [
             "Play favorites in \(.applicationName)",
-            "Play my favorites with \(.applicationName)"
+            "Play my favorites with \(.applicationName)",
+            "Play my favorite songs in \(.applicationName)",
+            "Play my liked songs in \(.applicationName)"
         ], shortTitle: "siri_play_favorites_title", systemImageName: "heart.fill")
         AppShortcut(intent: EnableShuffleIntent(), phrases: [
             "Shuffle in \(.applicationName)",
             "Shuffle this song in \(.applicationName)",
-            "Turn shuffle on in \(.applicationName)"
+            "Turn shuffle on in \(.applicationName)",
+            "Turn on shuffle in \(.applicationName)",
+            "Shuffle my music in \(.applicationName)",
+            "Enable shuffle in \(.applicationName)"
         ], shortTitle: "siri_shuffle_on_title", systemImageName: "shuffle")
         AppShortcut(intent: DisableShuffleIntent(), phrases: [
             "Turn shuffle off in \(.applicationName)",
-            "Disable shuffle in \(.applicationName)"
+            "Disable shuffle in \(.applicationName)",
+            "Turn off shuffle in \(.applicationName)",
+            "Stop shuffling in \(.applicationName)"
         ], shortTitle: "siri_shuffle_off_title", systemImageName: "shuffle")
         AppShortcut(intent: RepeatCurrentSongIntent(), phrases: [
             "Repeat this song in \(.applicationName)",
-            "Loop this track in \(.applicationName)"
+            "Loop this track in \(.applicationName)",
+            "Repeat in \(.applicationName)",
+            "Repeat this in \(.applicationName)",
+            "Repeat the song in \(.applicationName)",
+            "Turn repeat on in \(.applicationName)",
+            "Turn on repeat in \(.applicationName)",
+            "Put this song on repeat in \(.applicationName)",
+            "Loop this song in \(.applicationName)",
+            "Repeat this song with \(.applicationName)"
         ], shortTitle: "siri_repeat_one_title", systemImageName: "repeat.1")
-        AppShortcut(intent: RepeatAllIntent(), phrases: [
-            "Repeat all in \(.applicationName)"
-        ], shortTitle: "siri_repeat_all_title", systemImageName: "repeat")
         AppShortcut(intent: DisableRepeatIntent(), phrases: [
             "Stop repeating in \(.applicationName)",
-            "Turn repeat off in \(.applicationName)"
+            "Turn repeat off in \(.applicationName)",
+            "Turn off repeat in \(.applicationName)",
+            "Disable repeat in \(.applicationName)",
+            "Stop the loop in \(.applicationName)"
         ], shortTitle: "siri_repeat_off_title", systemImageName: "repeat")
         AppShortcut(intent: StartEchoFlowIntent(), phrases: [
             "Start flow in \(.applicationName)",
             "Start flow from this song in \(.applicationName)",
-            "Flow with \(.applicationName)"
+            "Flow with \(.applicationName)",
+            "Turn flow on in \(.applicationName)"
         ], shortTitle: "siri_flow_title", systemImageName: "waveform")
         AppShortcut(intent: FavoriteCurrentSongIntent(), phrases: [
             "Favorite this song in \(.applicationName)",
-            "Like this song in \(.applicationName)"
+            "Like this song in \(.applicationName)",
+            "Add this song to favorites in \(.applicationName)",
+            "Save this song in \(.applicationName)"
         ], shortTitle: "siri_favorite_title", systemImageName: "heart")
     }
     static var shortcutTileColor: ShortcutTileColor = .red

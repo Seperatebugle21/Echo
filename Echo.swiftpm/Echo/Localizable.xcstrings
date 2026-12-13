@@ -4243,73 +4243,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playback requested."
+            "value" : "Resuming playback."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afspelen hervat aangevraagd."
+            "value" : "Ik speel verder."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reprise de la lecture demandée."
+            "value" : "Je reprends la lecture."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fortsetzen der Wiedergabe angefordert."
+            "value" : "Wiedergabe wird fortgesetzt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reproducción solicitada."
+            "value" : "Reanudo la reproducción."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Riproduzione richiesta."
+            "value" : "Riprendo la riproduzione."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reprodução pedida."
+            "value" : "A retomar a reprodução."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wznowiono odtwarzanie."
+            "value" : "Wznawiam odtwarzanie."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Çalma istendi."
+            "value" : "Çalmaya devam ediyorum."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再生を再開しました。"
+            "value" : "再生を再開します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "재생을 다시 시작했습니다."
+            "value" : "다시 재생할게요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已继续播放。"
+            "value" : "继续播放。"
           }
         }
       }
@@ -4320,73 +4320,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next command completed."
+            "value" : "Playing the next song."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opdracht ‘volgende’ uitgevoerd."
+            "value" : "Volgend nummer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Commande « suivant » effectuée."
+            "value" : "Morceau suivant."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Befehl „Weiter“ ausgeführt."
+            "value" : "Nächster Titel."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Siguiente completado."
+            "value" : "Siguiente canción."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brano successivo eseguito."
+            "value" : "Brano successivo."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seguinte concluído."
+            "value" : "Música seguinte."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przełączono na następny."
+            "value" : "Następny utwór."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sonrakine geçildi."
+            "value" : "Sonraki şarkı."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "次の曲に移動しました。"
+            "value" : "次の曲を再生します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다음 곡으로 넘어갔습니다."
+            "value" : "다음 곡을 재생할게요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已切换到下一首。"
+            "value" : "播放下一首。"
           }
         }
       }
@@ -4397,73 +4397,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Previous command completed."
+            "value" : "Going back."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opdracht ‘vorige’ uitgevoerd."
+            "value" : "Vorig nummer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Commande « précédent » effectuée."
+            "value" : "Morceau précédent."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Befehl „Zurück“ ausgeführt."
+            "value" : "Vorheriger Titel."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anterior completado."
+            "value" : "Canción anterior."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brano precedente eseguito."
+            "value" : "Brano precedente."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anterior concluído."
+            "value" : "Música anterior."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przełączono na poprzedni."
+            "value" : "Poprzedni utwór."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öncekine geçildi."
+            "value" : "Önceki şarkı."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "前の曲に移動しました。"
+            "value" : "前の曲に戻ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이전 곡으로 돌아갔습니다."
+            "value" : "이전 곡으로 돌아갈게요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已切换到上一首。"
+            "value" : "播放上一首。"
           }
         }
       }
@@ -172065,6 +172065,314 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从播放列表中移除"
+          }
+        }
+      }
+    },
+    "siri_play_music_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play music"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speel muziek"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouer de la musique"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musik abspielen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproducir música"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci musica"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocar música"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwórz muzykę"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Müzik çal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽を再生"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음악 재생"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放音乐"
+          }
+        }
+      }
+    },
+    "siri_play_music_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays music from your library that fits your taste, then keeps going with songs you like."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speelt muziek uit je bibliotheek die bij je smaak past en gaat daarna verder met nummers die je leuk vindt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joue la musique de ta bibliothèque qui correspond à tes goûts, puis continue avec des titres que tu aimes."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spielt Musik aus deiner Mediathek, die zu deinem Geschmack passt, und macht mit Titeln weiter, die du magst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproduce música de tu biblioteca según tus gustos y sigue con canciones que te gustan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduce musica della tua libreria in base ai tuoi gusti e continua con brani che ti piacciono."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca música da tua biblioteca de acordo com os teus gostos e continua com músicas de que gostas."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarza muzykę z Twojej biblioteki dopasowaną do Twojego gustu, a potem gra dalej utwory, które lubisz."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitaplığından zevkine uygun müzik çalar ve sevdiğin şarkılarla devam eder."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリから好みに合った音楽を再生し、好きな曲で続けます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보관함에서 취향에 맞는 음악을 재생하고 좋아하는 노래로 이어 갑니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从你的资料库中播放符合你口味的音乐，并继续播放你喜欢的歌曲。"
+          }
+        }
+      }
+    },
+    "siri_reply_for_you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing music for you."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ik speel muziek voor je af."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je mets de la musique pour toi."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich spiele Musik für dich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pongo música para ti."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metto un po' di musica per te."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tocar música para ti."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puszczam muzykę dla Ciebie."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senin için müzik çalıyorum."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたに合わせた音楽を再生します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취향에 맞는 음악을 재생할게요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在为你播放音乐。"
+          }
+        }
+      }
+    },
+    "siri_for_you_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music for you"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muziek voor jou"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musique pour toi"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musik für dich"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Música para ti"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica per te"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Música para ti"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muzyka dla Ciebie"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senin için müzik"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたへのおすすめ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나를 위한 음악"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为你推荐的音乐"
           }
         }
       }

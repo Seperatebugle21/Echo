@@ -227,17 +227,37 @@ final class EchoMediaIntentHandler:
             }
 
 
+            if let identifier = intent.mediaItems?.first?.identifier,
+               let item = EchoSiriMediaPicks.item(for: identifier) {
+                completion([.success(with: item)])
+                return
+            }
+
+            // "Play music in Echo", "Play something", "Shuffle my music": no
+            // title at all. Echo picks to your taste instead of saying it
+            // doesn't support that.
             guard let search =
-                intent.mediaSearch
+                intent.mediaSearch,
+                  EchoSiriMediaPicks.hasTerms(search)
             else {
 
                 completion(
                     [
-                        .needsValue()
+                        .success(
+                            with:
+                                EchoSiriMediaPicks.forYouItem()
+                        )
                     ]
                 )
 
 
+                return
+            }
+
+            // "Play music by <artist>" / "Play some <genre>".
+            if search.mediaType == .artist || search.mediaType == .genre,
+               let item = EchoSiriMediaPicks.resolveGroup(search) {
+                completion([.success(with: item)])
                 return
             }
 
@@ -415,6 +435,19 @@ final class EchoMediaIntentHandler:
             }
 
 
+            // Not a title or playlist: maybe an artist or genre.
+            if let item = EchoSiriMediaPicks.resolveGroup(search) {
+                completion([.success(with: item)])
+                return
+            }
+
+            // Only "music"/"songs" itself (Siri sometimes passes that as the name).
+            if EchoSiriMediaPicks.isGenericMusic(name) {
+                completion([.success(with: EchoSiriMediaPicks.forYouItem())])
+                return
+            }
+
+
             completion(
                 [
                     .unsupported()
@@ -565,6 +598,23 @@ final class EchoMediaIntentHandler:
             let audio =
                 AudioPlayerManager.shared
 
+
+            // =================================================
+            // Taste mix, artist or genre
+            // =================================================
+
+            let identifier = intent.mediaItems?.first?.identifier
+            if identifier.flatMap(EchoSiriMediaPicks.item(for:)) != nil ||
+                intent.mediaSearch.map(EchoSiriMediaPicks.hasTerms) != true && intent.mediaItems?.isEmpty != false {
+                if EchoSiriMediaPicks.play(identifier: identifier ?? EchoSiriMediaPicks.forYouID,
+                                           shuffled: intent.playShuffled == true) {
+                    applyOptions(intent: intent, audio: audio)
+                    success(completion)
+                } else {
+                    completion(INPlayMediaIntentResponse(code: .failure, userActivity: nil))
+                }
+                return
+            }
 
             // =================================================
             // Resolved identifier
@@ -1251,5 +1301,107 @@ final class EchoMediaIntentHandler:
                     nil
             )
         )
+    }
+}
+
+
+// ============================================================
+// MARK: - Siri media picks (taste mix, artist, genre)
+// ============================================================
+
+/// Requests Siri sends without a title ("play music in Echo") or with an artist
+/// or genre instead of a song, which Echo used to reject as unsupported.
+@MainActor
+enum EchoSiriMediaPicks {
+    static let forYouID = "echo.forYou"
+    private static let artistPrefix = "echo.artist:"
+    private static let genrePrefix = "echo.genre:"
+
+    static func hasTerms(_ search: INMediaSearch) -> Bool {
+        let terms = [search.mediaName, search.artistName, search.albumName]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            + (search.genreNames ?? []) + (search.moodNames ?? [])
+        return terms.contains { !$0.isEmpty && !isGenericMusic($0) }
+    }
+
+    /// "music", "muziek", "something", ... carry no title.
+    static func isGenericMusic(_ value: String) -> Bool {
+        let generic: Set<String> = [
+            "music", "some music", "my music", "songs", "something", "anything", "a song",
+            "muziek", "wat muziek", "mijn muziek", "iets", "nummers", "liedjes",
+            "musique", "de la musique", "ma musique", "quelque chose",
+            "musik", "etwas", "etwas musik", "meine musik",
+            "musica", "mi musica", "algo", "qualcosa", "la mia musica",
+            "a minha musica", "alguma coisa", "muzyka", "muzyke", "cos",
+            "muzik", "bir seyler", "音楽", "何か", "음악", "아무거나", "音乐", "歌",
+        ]
+        let key = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        return key.isEmpty || generic.contains(key)
+    }
+
+    static func forYouItem() -> INMediaItem {
+        INMediaItem(identifier: forYouID, title: EchoSiriText.string("siri_for_you_title"), type: .music, artwork: nil)
+    }
+
+    static func item(for identifier: String) -> INMediaItem? {
+        if identifier == forYouID { return forYouItem() }
+        if identifier.hasPrefix(artistPrefix) {
+            let name = String(identifier.dropFirst(artistPrefix.count))
+            return INMediaItem(identifier: identifier, title: name, type: .artist, artwork: nil, artist: name)
+        }
+        if identifier.hasPrefix(genrePrefix) {
+            return INMediaItem(identifier: identifier, title: String(identifier.dropFirst(genrePrefix.count)), type: .genre, artwork: nil)
+        }
+        return nil
+    }
+
+    /// An artist or genre in the library that matches the request, if any.
+    static func resolveGroup(_ search: INMediaSearch) -> INMediaItem? {
+        let library = MusicLibraryManager.shared
+        let playable = library.songs.filter(EchoSiriPlayback.isPlayable)
+        let artistQueries = [search.artistName, search.mediaName].compactMap { $0 }.filter { !$0.isEmpty && !isGenericMusic($0) }
+        for query in artistQueries {
+            let best = Dictionary(grouping: playable, by: \.artist)
+                .filter { $0.key.count >= 2 }
+                .map { (artist: $0.key, score: EchoSiriMatcher.score(candidate: $0.key, query: query)) }
+                .filter { $0.score >= 650 }
+                .max { $0.score < $1.score }
+            if let best { return item(for: artistPrefix + best.artist) }
+        }
+        let genreQueries = (search.genreNames ?? []) + [search.mediaName].compactMap { $0 }
+        for query in genreQueries where !query.isEmpty && !isGenericMusic(query) {
+            let genres = Set(playable.compactMap(\.genre).filter { $0.count >= 3 })
+            if let genre = genres
+                .map({ (genre: $0, score: EchoSiriMatcher.score(candidate: $0, query: query)) })
+                .filter({ $0.score >= 700 })
+                .max(by: { $0.score < $1.score })?.genre {
+                return item(for: genrePrefix + genre)
+            }
+        }
+        return nil
+    }
+
+    /// Starts playback for a pick; false when nothing playable matched.
+    static func play(identifier: String, shuffled: Bool) -> Bool {
+        do {
+            if identifier.hasPrefix(artistPrefix) || identifier.hasPrefix(genrePrefix) {
+                let library = MusicLibraryManager.shared
+                let isArtist = identifier.hasPrefix(artistPrefix)
+                let value = String(identifier.dropFirst(isArtist ? artistPrefix.count : genrePrefix.count))
+                let songs = library.songs.filter {
+                    EchoSiriPlayback.isPlayable($0) && (isArtist ? $0.artist == value : $0.genre == value)
+                }
+                let ranked = RecommendationManager.shared.recommendations(
+                    from: songs, favoriteSongIDs: library.favoriteSongIDs, limit: songs.count
+                )
+                try EchoSiriPlayback.play(shuffled ? songs.shuffled() : (ranked.isEmpty ? songs : ranked))
+            } else {
+                try EchoSiriPlayback.playForYou(shuffled: shuffled)
+            }
+            return true
+        } catch {
+            return false
+        }
     }
 }

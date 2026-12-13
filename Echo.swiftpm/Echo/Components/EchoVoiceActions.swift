@@ -53,13 +53,16 @@ enum EchoVoiceActions {
             guard library.isFavorite(song) == enabled else { throw EchoSiriError.operationFailed }
             key = enabled ? "siri_reply_favorite" : "siri_reply_unfavorite"
         case .shuffleOn, .shuffleOff:
-            _ = try requireCurrent()
+            if action == .shuffleOn { _ = try requireCurrent() }
             audio.setShuffle(action == .shuffleOn)
             key = action == .shuffleOn ? "siri_reply_shuffle_on" : "siri_reply_shuffle_off"
         case .repeatOne, .repeatAll, .repeatOff:
-            _ = try requireCurrent()
+            if action != .repeatOff { _ = try requireCurrent() }
             audio.setRepeatMode(action == .repeatOne ? .one : action == .repeatAll ? .all : .off)
             key = action == .repeatOne ? "siri_reply_repeat_one" : action == .repeatAll ? "siri_reply_repeat_all" : "siri_reply_repeat_off"
+        case .resume where audio.currentSong == nil:
+            // Nothing to resume yet: start music to the listener's taste instead of failing.
+            try EchoSiriPlayback.playForYou(); key = "siri_reply_for_you"
         case .pause, .resume:
             _ = try requireCurrent()
             audio.setPlaybackDesired(action == .resume)
@@ -78,6 +81,8 @@ enum EchoVoiceActions {
             audio.startSleepTimer(minutes: minutes); key = "siri_reply_sleep"
         case .cancelSleep:
             audio.cancelSleepTimer(); key = "siri_reply_sleep_off"
+        case .playMusic:
+            try EchoSiriPlayback.playForYou(); key = "siri_reply_for_you"
         }
         return EchoSiriText.string(key, language: language)
     }
