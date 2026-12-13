@@ -211,7 +211,7 @@ private struct HomeDiscoveryCard<Content: View>: View {
         .foregroundStyle(.primary).padding(16)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
         .contentShape(.rect(cornerRadius: 18))
-        .background(.thinMaterial, in: .rect(cornerRadius: 18))
+        .echoSurface(18)
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.07)) }
     }
 }

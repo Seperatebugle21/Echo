@@ -23,7 +23,7 @@ struct AddedToQueueView: View {
                 Text(
                     "addedtoqueueview_added_to_queue"
                 )
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
                 Text(track.name)
                     .font(.headline)

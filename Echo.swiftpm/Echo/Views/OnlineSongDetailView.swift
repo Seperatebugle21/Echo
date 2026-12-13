@@ -17,7 +17,7 @@ struct OnlineSongDetailView: View {
             VStack(spacing: 24) {
                 CatalogArtwork(url: track.artworkURL, size: 220)
                 VStack(spacing: 6) {
-                    Text(track.title).font(.title2.bold())
+                    Text(track.title).font(EchoDesign.sectionFont)
                     Text(track.artistName).font(.headline).foregroundStyle(.secondary)
                     if let album = track.album, !album.isEmpty {
                         Text(album).font(.subheadline).foregroundStyle(.secondary)

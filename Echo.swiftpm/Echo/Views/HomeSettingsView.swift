@@ -12,7 +12,7 @@ struct HomeSettingsView: View {
                     HStack(spacing: 12) {
                         CustomizationIcon(symbol: "house.fill", size: 52)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("home_editor_intro_title").font(.title2.bold())
+                            Text("home_editor_intro_title").font(EchoDesign.sectionFont)
                             Text("customization_home_count \(configuration.sections.count)")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }

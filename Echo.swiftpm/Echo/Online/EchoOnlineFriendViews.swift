@@ -111,7 +111,7 @@ struct OnlineTrackCard: View {
             .accessibilityLabel(local != nil ? "home_play" : "fetchurlviews_download")
         }
         .padding(12)
-        .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+        .echoSurface(20)
     }
 }
 
@@ -128,7 +128,7 @@ struct OnlinePinnedSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("online_pinned", systemImage: "pin.fill").font(.title2.bold()).padding(.horizontal, 20)
+            Label("online_pinned", systemImage: "pin.fill").font(EchoDesign.sectionFont).padding(.horizontal, 20)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(tracks, id: \.key) { track in
@@ -252,7 +252,7 @@ struct OnlineStatsSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.thinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+        .echoSurface(16)
     }
 
     private func chart(_ days: [OnlineStats.Day]) -> some View {
@@ -270,7 +270,7 @@ struct OnlineStatsSection: View {
             .frame(height: 70, alignment: .bottom)
         }
         .padding(14)
-        .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+        .echoSurface(18)
         .padding(.horizontal, 20)
     }
 
@@ -281,7 +281,7 @@ struct OnlineStatsSection: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+        .echoSurface(18)
         .padding(.horizontal, 20)
     }
 }
@@ -459,12 +459,12 @@ struct OnlineProfileEditor: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .padding(.horizontal, 20)
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("online_pinned", systemImage: "pin.fill").font(.title2.bold())
+                        Label("online_pinned", systemImage: "pin.fill").font(EchoDesign.sectionFont)
                         Spacer()
                         Button { pickPinned = true } label: { Image(systemName: "plus.circle.fill").font(.title2).symbolRenderingMode(.hierarchical) }
                             .disabled((online.me?.pinned.count ?? 0) >= 5)

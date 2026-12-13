@@ -171,7 +171,7 @@ private struct FetchSpotlightCard: View {
                         .foregroundStyle(.white.opacity(0.8))
                 }
                 Text(item.title)
-                    .font(.title2.bold())
+                    .font(EchoDesign.sectionFont)
                     .foregroundStyle(.white)
                     .lineLimit(2)
                 if let line = item.detail ?? (item.artist.isEmpty ? nil : item.artist) {

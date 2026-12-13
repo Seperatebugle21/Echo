@@ -50,8 +50,11 @@ Echo is a native music and podcast player that collects a personal library, podc
 ## Brand Commitments
 
 - Name: **Echo**. Sub-features keep the "Echo ___" naming (Echo Link, Echo Online, Echo Intelligence, Echo Share).
-- **Liquid Glass identity** is binding across platforms: glass surfaces, the floating tab bar and mini player, and Now Playing driven by the cover (drifting cover backdrop, colors from the artwork).
-- The listener's chosen accent (ten presets plus a custom color) applies to buttons, highlights, favorites and playback states. Design must work with any accent, not one brand color.
+- **Native iOS 26 chrome:** Liquid Glass belongs to the navigation layer (tab bar, toolbars, mini player, sheets), never to content. Navigation and controls stay standard iOS.
+- **Default look is the category standard:** Echo sits alongside Apple Music and Spotify, and their craft level is the bar. Album art is the colour in the app, and Now Playing is driven by the cover.
+- **Switchable feel (Settings → Appearance → Style):** Standard (default), Hi-fi (calm graphite and grey with one signal yellow, plus a tick-scale progress bar, like a well-made 1960s audio object), and Crate (each section in its own printed-sleeve ink, compressed heavy titles, album shelves that flip like records in a crate). Styles change type, palette, density and one signature move. They never change layout, navigation or controls.
+- **Light / dark choice is untouchable:** System, Light and Dark appearance stay available in every style.
+- The accent picker, custom solid and gradient backgrounds, and the cover-tinted app background are no longer commitments. The redesign may simplify or replace them.
 - 13 app icons in `Design/AppIcons/` are the existing marks.
 - Voice in shipped copy and docs: plain, direct and factual. It says what happens and what it depends on, without hype.
 

@@ -104,7 +104,7 @@ struct FetchCompletionView: View {
 
             VStack(spacing: 4) {
                 Text(target.title)
-                    .font(.title2.bold())
+                    .font(EchoDesign.sectionFont)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 if case .album(_, let artist) = target, !artist.isEmpty {

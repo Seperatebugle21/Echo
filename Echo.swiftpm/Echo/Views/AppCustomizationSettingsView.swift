@@ -3,7 +3,6 @@ import SwiftUI
 struct AppCustomizationSettingsView: View {
     @AppStorage(HomeConfiguration.storageKey) private var storedHome = ""
     @AppStorage(TabBarConfiguration.storageKey) private var storedTabs = ""
-    @Environment(\.echoSystemColorScheme) private var systemScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     private let theme = EchoTheme.shared
     private var home: HomeConfiguration { .decode(storedHome) }
@@ -13,12 +12,12 @@ struct AppCustomizationSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("customization_intro_title").font(.title2.bold())
+                    Text("customization_intro_title").font(EchoDesign.sectionFont)
                     Text("customization_intro_detail").font(.subheadline).foregroundStyle(.secondary)
                 }
                 CustomizationAppPreview(sections: home.sections, tabs: tabs)
                 AppIconPanel()
-                AccentColorPanel()
+                if theme.style == .standard { AccentColorPanel() }
                 PlayerFeelPanel()
                 VStack(alignment: .leading, spacing: 12) {
                     Text("customization_layout_title").font(.title3.bold()).accessibilityAddTraits(.isHeader)
@@ -42,12 +41,14 @@ struct AppCustomizationSettingsView: View {
                 NavigationLink { ThemeSettingsView() } label: {
                     CustomizationDestinationCard(title: "settings_appearance_title", detail: "customization_appearance_detail", symbol: "circle.lefthalf.filled") {
                         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                        let palette = theme.palette(for: systemScheme)
                         layout {
-                            appearanceSwatch("appearance_light", colors: [.white, Color(white: 0.92)], foreground: .black)
-                            appearanceSwatch("appearance_dark", colors: [Color(white: 0.12), .black], foreground: .white)
-                            appearanceSwatch("theme_custom", colors: [Color(echoHex: palette.first), Color(echoHex: palette.gradient ? palette.second : palette.first)],
-                                             foreground: palette.whiteText ? .white : .black)
+                            ForEach(EchoStyle.allCases) { style in
+                                VStack(spacing: 6) {
+                                    EchoStyleSwatch(style: style).frame(height: 72)
+                                    Text(style.titleKey).font(.caption.weight(theme.style == style ? .semibold : .regular))
+                                        .foregroundStyle(theme.style == style ? Color.primary : Color.secondary)
+                                }
+                            }
                         }.accessibilityHidden(true)
                     }
                 }.buttonStyle(HomePressStyle()).accessibilityIdentifier("customization-appearance")
@@ -110,16 +111,8 @@ private struct AccentColorPanel: View {
                     }
                 }
                 .accessibilityIdentifier("accent-from-artwork")
-                Toggle(isOn: $theme.backgroundFromArtwork) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("customization_artwork_background").font(.subheadline.weight(.semibold))
-                        Text("customization_artwork_background_detail").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("background-from-artwork")
             }
             .onChange(of: theme.accentFromArtwork) { artworkToggleChanged() }
-            .onChange(of: theme.backgroundFromArtwork) { artworkToggleChanged() }
             Divider()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 10)], spacing: 12) {
                 ForEach(EchoAccentPreset.allCases) { preset in
@@ -275,7 +268,7 @@ private struct PlayerFeelPanel: View {
                     .foregroundStyle(.secondary)
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+            .echoSurface(22)
 
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("appearance_motion_artwork", isOn: $motionArtwork)
@@ -285,7 +278,7 @@ private struct PlayerFeelPanel: View {
                     .foregroundStyle(.secondary)
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+            .echoSurface(22)
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("haptics_title").font(.headline)
@@ -300,7 +293,7 @@ private struct PlayerFeelPanel: View {
                     .foregroundStyle(.secondary)
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+            .echoSurface(22)
         }
     }
 }

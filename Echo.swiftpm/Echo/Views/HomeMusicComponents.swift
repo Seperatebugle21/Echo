@@ -16,8 +16,8 @@ struct HomePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.primary)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.78 : 1)
             .animation(
                 reduceMotion ? nil : configuration.isPressed ? EchoMotion.snappy : EchoMotion.release,
                 value: configuration.isPressed
@@ -28,7 +28,7 @@ struct HomePressStyle: ButtonStyle {
 struct HomeSectionTitle: View {
     let title: LocalizedStringKey
     var body: some View {
-        Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        EchoSectionHeading(title: title)
     }
 }
 
@@ -37,11 +37,8 @@ struct HomeSectionLink<Destination: View>: View {
     @ViewBuilder let destination: () -> Destination
     var body: some View {
         NavigationLink { destination().toolbarVisibility(.visible, for: .navigationBar) } label: {
-            HStack {
-                HomeSectionTitle(title: title)
-                Spacer()
-                Text("fetch_view_all").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
-            }.frame(minHeight: 44).contentShape(.rect)
+            EchoSectionHeading(title: title, showsChevron: true)
+                .frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(HomePressStyle()).padding(.horizontal, 20)
     }
 }

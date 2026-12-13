@@ -14,7 +14,7 @@ enum EchoPreview {
 
     static var opensPlayer: Bool { ["nowPlaying", "lyrics", "queue"].contains(screen ?? "") }
 
-    enum Sheet: String, Identifiable { case album, playlist, artist, songs, appearance; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case album, playlist, artist, songs, appearance, theme; var id: String { rawValue } }
     static var sheet: Sheet? { screen.flatMap(Sheet.init(rawValue:)) }
 }
 
@@ -51,6 +51,7 @@ struct EchoPreviewModifier: ViewModifier {
                         if let artist = library.artistGroups.first { ArtistDetailView(artist: artist) }
                     case .songs: SongsView()
                     case .appearance: AppCustomizationSettingsView()
+                    case .theme: ThemeSettingsView()
                     }
                 }
             }

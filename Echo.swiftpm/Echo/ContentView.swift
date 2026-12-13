@@ -28,6 +28,7 @@ struct ContentView: View {
             ForEach(tabConfiguration.tabs) { tab in
                 Tab(value: tab) {
                     tabContent(tab)
+                        .tint(EchoDesign.tint(tab))
                         .modifier(MiniPlayerDockModifier(
                             isMinimized: $miniPlayerHidden, isActive: selectedTab == tab
                         ))
@@ -37,6 +38,8 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        // Crate colours the selected tab in its own sleeve ink.
+        .tint(EchoDesign.tint(selectedTab))
         .accessibilityHidden(presentation.isVisible)
         .allowsHitTesting(!presentation.capturesTouches)
         .overlay {
@@ -150,8 +153,8 @@ struct ContentView: View {
                 selectedTab = tabConfiguration.startTab
             }
         }
-        .environment(presentation)
         .modifier(EchoPreviewModifier(presentation: presentation))
+        .environment(presentation)
         .sheet(item: $routedSheet) { item in
             switch item {
             case .fetch: FetchView()

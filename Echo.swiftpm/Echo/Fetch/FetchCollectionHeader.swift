@@ -68,7 +68,7 @@ struct FetchCollectionHeader: View {
 
             VStack(spacing: 5) {
                 Text(title)
-                    .font(.title2.bold())
+                    .font(EchoDesign.sectionFont)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
                 if let subtitle, !subtitle.isEmpty {

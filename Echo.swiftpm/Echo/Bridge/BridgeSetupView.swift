@@ -258,7 +258,7 @@ struct BridgeTransferSheet: View {
                 .font(.system(size: 64))
                 .foregroundStyle(.green)
                 .symbolEffect(.bounce, value: model.phase)
-            Text("bridge_done_title").font(.title2.bold())
+            Text("bridge_done_title").font(EchoDesign.sectionFont)
             VStack(alignment: .leading, spacing: 8) {
                 summaryRow("plus.circle.fill", bridgeText("bridge_done_added", "\(result.added)"))
                 if result.alreadyInMusic > 0 {
@@ -298,7 +298,7 @@ struct BridgeTransferSheet: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 56))
                 .foregroundStyle(.orange)
-            Text("bridge_failed_title").font(.title2.bold())
+            Text("bridge_failed_title").font(EchoDesign.sectionFont)
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

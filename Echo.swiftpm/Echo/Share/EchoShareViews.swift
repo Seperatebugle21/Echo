@@ -381,7 +381,7 @@ struct EchoShareImportView: View {
                         .textCase(.uppercase)
                         .foregroundStyle(.tint)
                     Text(receiver.payload.name.isEmpty ? EchoLocalization.string("share_title") : receiver.payload.name)
-                        .font(.title2.bold())
+                        .font(EchoDesign.sectionFont)
                     if let subtitle = receiver.payload.subtitle, !subtitle.isEmpty {
                         Text(subtitle).foregroundStyle(.secondary)
                     }

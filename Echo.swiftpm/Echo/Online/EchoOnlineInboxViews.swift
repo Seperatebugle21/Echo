@@ -91,7 +91,7 @@ struct OnlineInboxItemView: View {
                         .frame(width: 190, height: 190)
                         .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
                     Label(OL("online_inbox_kind_\(item.kind)"), systemImage: item.symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(item.title).font(.title2.weight(.bold)).multilineTextAlignment(.center)
+                    Text(item.title).font(EchoDesign.sectionFont).multilineTextAlignment(.center)
                     if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
                     HStack(spacing: 8) {
                         OnlineAvatar(name: item.senderName, color: item.avatarColor, url: item.avatarUrl, size: 26)
@@ -170,7 +170,7 @@ struct OnlineInboxItemView: View {
                         if index < item.tracks.count - 1 { Divider().padding(.leading, 72) }
                     }
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .padding(.horizontal, 20)
 
                 Button(role: .destructive) {

@@ -31,7 +31,7 @@ struct HomeView: View {
             GeometryReader { geometry in
                 let layout = HomeCardLayout(width: geometry.size.width)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 30) {
+                    VStack(alignment: .leading, spacing: EchoDesign.sectionSpacing) {
                         VStack(alignment: .leading, spacing: 16) {
                             header
                             HomeFilterBar(selection: filter)
@@ -45,10 +45,6 @@ struct HomeView: View {
                     }
                     // The compact bar below adds 44 points on top; this keeps the header where it was.
                     .padding(.top, -36)
-                    // The playing song's colors wash over the top of Home and scroll away with it.
-                    .background(alignment: .top) {
-                        HomeGlowMotion(scroll: scroll) { EchoAmbientGlow(height: 520) }.offset(y: -260)
-                    }
                     // ContentView already reserves the live MiniPlayer and tab safe areas.
                     .padding(.bottom, 24)
                 }
@@ -185,16 +181,12 @@ struct HomeView: View {
             // so pulling Home down never pushes anything off screen.
             HomeHeaderMotion(scroll: scroll, anchor: .leading) {
                 TimelineView(.everyMinute) { context in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: HomeGreeting.dateLine(for: context.date))
-                            .font(.caption.weight(.semibold)).tracking(1.6)
-                            .foregroundStyle(.secondary).lineLimit(1)
-                        Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
-                            .font(.largeTitle.weight(.heavy))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .contentTransition(.opacity)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
+                        .font(EchoDesign.displayFont())
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .contentTransition(.opacity)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 6)
                 }
             }
             Spacer(minLength: 4)
@@ -216,11 +208,9 @@ struct HomeView: View {
 
     private func headerButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 40, height: 40)
-                .background(.thinMaterial, in: .circle)
-                .overlay { Circle().strokeBorder(.primary.opacity(0.06)) }
+            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 44, height: 44)
                 .contentShape(.circle)
-        }.buttonStyle(HomePressStyle()).accessibilityLabel(label)
+        }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(label)
             .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : symbol == "person.2" ? "home-online" : "home-search")
     }
 
@@ -369,9 +359,7 @@ private struct HomeHeaderMotion<Content: View>: View {
     var body: some View {
         let y = reduceMotion ? 0 : scroll.offset
         content
-            .scaleEffect(y < 0 ? 1 + min(0.14, -y / 500) : 1, anchor: anchor)
-            .offset(y: y > 0 ? y * 0.3 : 0)
-            .opacity(y > 0 ? max(0, 1 - y / 140) : 1)
+            .opacity(y > 0 ? max(0, 1 - y / 90) : 1)
     }
 }
 

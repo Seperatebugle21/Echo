@@ -499,13 +499,15 @@ struct EchoCollectionPlayButtons: View {
             .buttonStyle(HomePressStyle())
             .accessibilityLabel("shuffle_action")
             Button(action: play) {
+                let style = EchoTheme.shared.style
+                let fill = style == .standard ? tint : EchoDesign.signal()
+                let glyph: Color = style == .standard ? .black.opacity(0.82) : EchoDesign.onSignal
                 Image(systemName: "play.fill")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(.black.opacity(0.8))
-                    .frame(width: 64, height: 64)
-                    .background(tint, in: .circle)
-                    .overlay { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1.5) }
-                    .shadow(color: tint.opacity(0.4), radius: 10, y: 4)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(glyph)
+                    .frame(width: 58, height: 58)
+                    .background(fill, in: style == .crate ? AnyShape(RoundedRectangle(cornerRadius: 3)) : AnyShape(Circle()))
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
                     .contentShape(.circle)
             }
             .buttonStyle(HomePressStyle())

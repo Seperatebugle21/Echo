@@ -82,282 +82,38 @@ struct LibraryView: View {
         NavigationStack {
 
             ScrollView {
-
-                LazyVStack(
-                    alignment: .leading,
-                    spacing: 34
-                ) {
-
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 14
-                    ) {
-
-                        Text(
-                            "libraryview_your_library"
-                        )
-                        .font(.title2.bold())
-                        .padding(.horizontal)
-
-                        ScrollView(
-                            .horizontal,
-                            showsIndicators: false
-                        ) {
-
-                            LazyHStack(
-                                spacing: 16
-                            ) {
-
-                                NavigationLink {
-
-                                    SongsView()
-                                        .echoZoomDestination("lib-songs", in: zoom)
-
-                                } label: {
-
-                                    LibraryFeatureCard(
-                                        title: "libraryview_songs",
-                                        subtitle:
-                                            String(
-                                                format:
-                                                    String(
-                                    localized: "libraryview_songs_count"
-                                ),
-                                                library.songs.count
-                                            )
-                                    ) {
-
-                                        SongsMosaicArtwork(
-                                            songs:
-                                                library.songs
-                                        )
-                                    }
-                                    .echoZoomSource("lib-songs", in: zoom)
-                                }
-                                .buttonStyle(HomePressStyle())
-                                .echoRailItem()
-
-                                NavigationLink {
-
-                                    PlaylistsView()
-                                        .echoZoomDestination("lib-playlists", in: zoom)
-
-                                } label: {
-
-                                    LibraryFeatureCard(
-                                        title: "libraryview_playlists",
-                                        subtitle:
-                                            String(
-                                                format:
-                                                    String(
-                                    localized: "libraryview_playlists_count"
-                                ),
-                                                library.playlists.count
-                                            )
-                                    ) {
-
-                                        PlaylistStackArtwork(
-                                            playlists:
-                                                library.playlists
-                                        )
-                                    }
-                                    .echoZoomSource("lib-playlists", in: zoom)
-                                }
-                                .buttonStyle(HomePressStyle())
-                                .echoRailItem()
-
-                                NavigationLink {
-
-                                    FavoritesView()
-                                        .echoZoomDestination("lib-favorites", in: zoom)
-
-                                } label: {
-
-                                    LibraryFeatureCard(
-                                        title: "libraryview_favorites",
-                                        subtitle:
-                                            String(
-                                                format:
-                                                    String(
-                                    localized: "libraryview_songs_count"
-                                ),
-                                                library.favoriteSongs.count
-                                            )
-                                    ) {
-
-                                        FavoritesFeatureArtwork(
-                                            songs:
-                                                library.favoriteSongs
-                                        )
-                                    }
-                                    .echoZoomSource("lib-favorites", in: zoom)
-                                }
-                                .buttonStyle(HomePressStyle())
-                                .echoRailItem()
-
-                                NavigationLink { FavoriteAlbumsView().echoZoomDestination("lib-favorite-albums", in: zoom) } label: {
-                                    LibraryFeatureCard(title: "library_favorite_albums",
-                                        subtitle: String(format: String(localized: "favorite_albums_count"), FavoriteAlbumsStore.shared.albums.count)) {
-                                        FavoriteAlbumsFeatureArtwork(albums: FavoriteAlbumsStore.shared.albums)
-                                    }
-                                    .echoZoomSource("lib-favorite-albums", in: zoom)
-                                }.buttonStyle(HomePressStyle())
-                                .echoRailItem()
-                            }
-                            .scrollTargetLayout()
-                            .padding(.vertical, 6)
+                VStack(alignment: .leading, spacing: EchoDesign.sectionSpacing) {
+                    VStack(spacing: 0) {
+                        LibraryIndexRow(title: "libraryview_playlists", symbol: "music.note.list", count: library.playlists.count) {
+                            PlaylistsView()
                         }
-                        .contentMargins(.horizontal, 16, for: .scrollContent)
-                        .scrollClipDisabled()
-                        .scrollTargetBehavior(.viewAligned)
-                    }
-                    .echoReveal(0)
-
-                    VStack(
-                        alignment: .leading,
-                        spacing: 14
-                    ) {
-
-                        Text(
-                            "libraryview_collections"
-                        )
-                        .font(.title2.bold())
-                        .padding(.horizontal)
-
-                        LazyVGrid(
-                            columns: [
-                                GridItem(
-                                    .flexible(),
-                                    spacing: 12
-                                ),
-                                GridItem(
-                                    .flexible(),
-                                    spacing: 12
-                                )
-                            ],
-                            spacing: 12
-                        ) {
-
-                            NavigationLink {
-
-                                ArtistsView()
-                                    .echoZoomDestination("lib-artists", in: zoom)
-
-                            } label: {
-
-                                CollectionCard(
-                                    title: "libraryview_artists",
-                                    subtitle:
-                                        String(
-                                            format:
-                                                String(
-                                    localized: "libraryview_artists_count"
-                                ),
-                                            artists.count
-                                        ),
-                                    symbol:
-                                        "person.2.fill"
-                                ) {
-
-                                    ArtistCollectionArtwork(
-                                        artists: artists
-                                    )
-                                }
-                                .echoZoomSource("lib-artists", in: zoom)
-                            }
-                            .buttonStyle(HomePressStyle())
-
-                            NavigationLink {
-
-                                AlbumsView()
-                                    .echoZoomDestination("lib-albums", in: zoom)
-
-                            } label: {
-
-                                CollectionCard(
-                                    title: "libraryview_albums",
-                                    subtitle:
-                                        String(
-                                            format:
-                                                String(
-                                    localized: "libraryview_albums_count"
-                                ),
-                                            albumGroups.count
-                                        ),
-                                    symbol:
-                                        "square.stack.fill"
-                                ) {
-
-                                    AlbumCollectionArtwork(
-                                        albums:
-                                            albumGroups
-                                    )
-                                }
-                                .echoZoomSource("lib-albums", in: zoom)
-                            }
-                            .buttonStyle(HomePressStyle())
-
-                            NavigationLink {
-
-                                RecentAddedView()
-                                    .echoZoomDestination("lib-added", in: zoom)
-
-                            } label: {
-
-                                CollectionCard(
-                                    title: "libraryview_recent_added",
-                                    subtitle:
-                                        recentAddedSubtitle,
-                                    symbol: "plus"
-                                ) {
-
-                                    CoverStackArtwork(
-                                        songs:
-                                            recentlyAddedSongs
-                                    )
-                                }
-                                .echoZoomSource("lib-added", in: zoom)
-                            }
-                            .buttonStyle(HomePressStyle())
-
-                            NavigationLink {
-
-                                RecentPlayedView()
-                                    .echoZoomDestination("lib-played", in: zoom)
-
-                            } label: {
-
-                                CollectionCard(
-                                    title: "libraryview_recent_played",
-                                    subtitle:
-                                        recentPlayedSubtitle,
-                                    symbol:
-                                        "clock.arrow.circlepath"
-                                ) {
-
-                                    CoverStackArtwork(
-                                        songs:
-                                            recentlyPlayedSongs
-                                    )
-                                }
-                                .echoZoomSource("lib-played", in: zoom)
-                            }
-                            .buttonStyle(HomePressStyle())
+                        LibraryIndexRow(title: "libraryview_artists", symbol: "music.microphone", count: artists.count) {
+                            ArtistsView()
                         }
-                        .padding(.horizontal)
+                        LibraryIndexRow(title: "libraryview_albums", symbol: "square.stack", count: albumGroups.count) {
+                            AlbumsView()
+                        }
+                        LibraryIndexRow(title: "libraryview_songs", symbol: "music.note", count: library.songs.count) {
+                            SongsView()
+                        }
+                        LibraryIndexRow(title: "libraryview_favorites", symbol: "heart", count: library.favoriteSongs.count) {
+                            FavoritesView()
+                        }
+                        LibraryIndexRow(title: "library_favorite_albums", symbol: "heart.square", count: FavoriteAlbumsStore.shared.albums.count) {
+                            FavoriteAlbumsView()
+                        }
+                        LibraryIndexRow(title: "libraryview_recent_played", symbol: "clock.arrow.circlepath", count: nil, showsDivider: false) {
+                            RecentPlayedView()
+                        }
                     }
-                    .echoReveal(1)
-                    .echoScrollSection()
+                    .padding(.horizontal, EchoDesign.gutter)
+
                     PodcastLibraryFolders()
-                        .padding(.horizontal)
-                        .echoReveal(2)
-                        .echoScrollSection()
+                        .padding(.horizontal, EchoDesign.gutter)
+
+                    LibraryRecentlyAddedGrid(albums: albumGroups)
                 }
-                .padding(.top, 8)
-                .background(alignment: .top) {
-                    EchoAmbientGlow(height: 460).offset(y: -260)
-                }
+                .padding(.top, 4)
                 .padding(.bottom, 120)
             }
 
@@ -374,7 +130,7 @@ struct LibraryView: View {
                     Group {
                     HStack(alignment: .center) {
                         Text("libraryview_title")
-                            .font(.largeTitle.bold())
+                            .font(EchoDesign.displayFont())
                             .accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 16)
                         Button {
@@ -438,7 +194,7 @@ struct LibraryView: View {
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                         .padding(24)
-                        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                        .echoSurface(16)
                         .shadow(radius: 10)
                     }
                 }
@@ -825,6 +581,95 @@ struct FavoritesFeatureArtwork: View {
                 )
                 .foregroundStyle(Color.accentColor)
             }
+        }
+    }
+}
+
+/// One line of the Library index: icon, name, count and a chevron, like a music app's library.
+struct LibraryIndexRow<Destination: View>: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let count: Int?
+    var showsDivider = true
+    @ViewBuilder let destination: () -> Destination
+    private let theme = EchoTheme.shared
+
+    var body: some View {
+        NavigationLink { destination() } label: {
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
+                    Image(systemName: symbol)
+                        .font(.title3)
+                        .foregroundStyle(.tint)
+                        .frame(width: 30)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(EchoDesign.rowTitleFont)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let count {
+                        Text(verbatim: count.formatted())
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 54)
+                if showsDivider {
+                    Rectangle().fill(.separator).frame(height: 0.5).padding(.leading, 44)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(HomePressStyle())
+    }
+}
+
+/// The newest albums as a two-column grid of covers.
+struct LibraryRecentlyAddedGrid: View {
+    let albums: [AlbumGroup]
+
+    private var newest: [AlbumGroup] {
+        Array(albums
+            .sorted { ($0.songs.map(\.dateAdded).max() ?? .distantPast) > ($1.songs.map(\.dateAdded).max() ?? .distantPast) }
+            .prefix(8))
+    }
+
+    var body: some View {
+        if !albums.isEmpty {
+            VStack(alignment: .leading, spacing: EchoDesign.headingGap) {
+                NavigationLink { RecentAddedView() } label: {
+                    EchoSectionHeading(title: "libraryview_recent_added", showsChevron: true)
+                        .frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(HomePressStyle())
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top),
+                                    GridItem(.flexible(), spacing: 16, alignment: .top)], spacing: 22) {
+                    ForEach(newest) { album in
+                        NavigationLink { AlbumDetailView(album: album) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if let song = album.songs.first {
+                                    SongArtworkView(song: song, cornerRadius: 12)
+                                        .aspectRatio(1, contentMode: .fit)
+                                        .accessibilityHidden(true)
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(album.name).font(EchoDesign.tileTitleFont).foregroundStyle(.primary).lineLimit(1)
+                                    Text(album.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(HomePressStyle())
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .padding(.horizontal, EchoDesign.gutter)
         }
     }
 }
@@ -1765,36 +1610,29 @@ struct SongCollectionView: View {
 }
 
 struct LibrarySongRow: View {
-
     let song: Song
+    @Environment(AudioPlayerManager.self) private var player
 
     var body: some View {
-
+        let current = player.currentSong?.id == song.id
         HStack(spacing: 12) {
-
-            SongArtworkView(
-                song: song,
-                cornerRadius: 10
-            )
-            .frame(width: 50, height: 50)
-
-            VStack(
-                alignment: .leading,
-                spacing: 2
-            ) {
-
+            SongArtworkView(song: song, cornerRadius: 8)
+                .frame(width: 48, height: 48)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.body)
+                    .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                     .lineLimit(1)
-
                 Text(song.artist)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-
-            Spacer()
+            Spacer(minLength: 8)
+            if current {
+                EchoPlayingIndicator(isPlaying: player.isPlaying, color: .accentColor)
+            }
         }
     }
 }
@@ -1815,13 +1653,14 @@ struct SongArtworkView: View {
             )
             .clipped()
         }
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius:
-                    cornerRadius,
-                style: .continuous
-            )
-        )
+        .clipShape(RoundedRectangle(cornerRadius: EchoDesign.artworkRadius(cornerRadius), style: .continuous))
+        // A hairline keeps pale covers from bleeding into the page.
+        .overlay {
+            if cornerRadius > 0 {
+                RoundedRectangle(cornerRadius: EchoDesign.artworkRadius(cornerRadius), style: .continuous)
+                    .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+            }
+        }
     }
 
     /// Decode at the size the cover is drawn, rounded to a few steps so the same

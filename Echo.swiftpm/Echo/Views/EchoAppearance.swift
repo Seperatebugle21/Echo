@@ -40,6 +40,13 @@ struct EchoThemePalette: Codable, Equatable {
     @ObservationIgnored private var paletteCache: [String: ArtworkPalette?] = [:]
     @ObservationIgnored private var paletteOrder: [String] = []
     var mode: String { didSet { defaults.set(mode, forKey: "appearanceMode") } }
+    /// The feel of the app: Standard, Hi-fi or Crate.
+    var style: EchoStyle {
+        didSet {
+            defaults.set(style.rawValue, forKey: EchoStyle.storageKey)
+            EchoDesign.applyNavigationAppearance(style)
+        }
+    }
     var darkStyle: String { didSet { defaults.set(darkStyle, forKey: "darkBackgroundStyle") } }
     var sharedPalette: EchoThemePalette { didSet { save() } }
     var light: EchoThemePalette { didSet { save() } }
@@ -66,7 +73,10 @@ struct EchoThemePalette: Codable, Equatable {
         accent = EchoAccentColor(hex: defaults.string(forKey: EchoAccentColor.storageKey) ?? EchoAccentColor.defaultHex)
         accentFromArtwork = defaults.bool(forKey: Self.accentFromArtworkKey)
         backgroundFromArtwork = defaults.bool(forKey: Self.backgroundFromArtworkKey)
-        mode = defaults.string(forKey: "appearanceMode") ?? "system"
+        // Custom backgrounds were retired with the redesign; their installs follow the system.
+        let storedMode = defaults.string(forKey: "appearanceMode") ?? "system"
+        mode = ["system", "light", "dark"].contains(storedMode) ? storedMode : "system"
+        style = EchoStyle(rawValue: defaults.string(forKey: EchoStyle.storageKey) ?? "") ?? .standard
         darkStyle = defaults.string(forKey: "darkBackgroundStyle") ?? "charcoal"
         let legacy = EchoThemePalette(gradient: defaults.bool(forKey: "theme.gradient"),
             first: defaults.string(forKey: "theme.first") ?? "182235",
@@ -142,13 +152,14 @@ private struct EchoThemeRootModifier: ViewModifier {
     @Environment(\.colorScheme) private var systemScheme
     private let theme = EchoTheme.shared
     func body(content: Content) -> some View {
+        let tint = EchoDesign.tint()
         content
             .environment(\.echoSystemColorScheme, systemScheme)
-            .environment(\.colorScheme, theme.mode == "custom" ? theme.palette(for: systemScheme).textScheme : systemScheme)
             .preferredColorScheme(theme.colorScheme)
-            .tint(theme.accentColor)
+            .tint(tint)
             // Existing artwork uses Color.accentColor; keep it aligned with native controls.
-            .accentColor(theme.accentColor)
+            .accentColor(tint)
+            .onAppear { EchoDesign.applyNavigationAppearance(theme.style) }
     }
 }
 
@@ -165,34 +176,17 @@ extension Color {
     }
 }
 
+/// The style's ground behind scroll views and lists. Standard keeps iOS's own backgrounds.
 private struct EchoBackgroundModifier: ViewModifier {
     private let theme = EchoTheme.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.echoSystemColorScheme) private var systemScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var usesCharcoal: Bool { colorScheme == .dark && theme.darkStyle == "charcoal" }
-    private var palette: EchoThemePalette { theme.palette(for: systemScheme) }
-    private var artworkColors: [Color]? {
-        guard theme.backgroundFromArtwork, let artwork = theme.artworkPalette else { return nil }
-        return (colorScheme == .dark ? artwork.darkBackground : artwork.lightBackground)
-            .map { Color(red: $0.r, green: $0.g, blue: $0.b) }
-    }
 
     func body(content: Content) -> some View {
+        let style = theme.style
         content
-            .scrollContentBackground(theme.mode == "custom" || usesCharcoal || artworkColors != nil ? .hidden : .automatic)
+            .scrollContentBackground(style == .standard ? .automatic : .hidden)
             .background {
-                if let artworkColors {
-                    LinearGradient(colors: artworkColors, startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-                } else if theme.mode == "custom" {
-                    palette.background.ignoresSafeArea()
-                } else if usesCharcoal {
-                    Color(red: 0.11, green: 0.12, blue: 0.14).ignoresSafeArea()
-                }
+                if style != .standard { EchoDesign.ground.ignoresSafeArea() }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: palette)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: theme.artworkPalette)
     }
 }
 
@@ -201,102 +195,118 @@ struct ThemeSettingsView: View {
     static let fullCoverKey = "nowPlayingFullCover"
     @Bindable private var theme = EchoTheme.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.echoSystemColorScheme) private var systemScheme
-    private var palette: EchoThemePalette { theme.palette(for: systemScheme) }
-    private func binding<Value>(_ keyPath: WritableKeyPath<EchoThemePalette, Value>) -> Binding<Value> {
-        Binding(get: { palette[keyPath: keyPath] }, set: { value in
-            var updated = palette
-            updated[keyPath: keyPath] = value
-            theme.setPalette(updated, for: systemScheme)
-        })
-    }
-    private let presets = ["182235", "000000", "202228", "F4E9D8", "DCEDE6", "364C43", "533859", "BDD5EF"]
+
     var body: some View {
         Form {
-            Section("settings_appearance_title") {
+            Section {
                 Picker("settings_appearance_title", selection: $theme.mode) {
                     Text("appearance_system").tag("system")
                     Text("appearance_light").tag("light")
                     Text("appearance_dark").tag("dark")
-                    Text("theme_custom").tag("custom")
-                }.pickerStyle(.segmented)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } header: {
+                Text("appearance_mode_header")
             }
-            if theme.mode != "custom" {
-                Section("appearance_dark_background") {
-                    HStack(spacing: 16) {
-                        darkCard("black", hex: "000000", key: "appearance_background_black")
-                        darkCard("charcoal", hex: "1C1F24", key: "appearance_background_charcoal")
-                    }.listRowBackground(Color.clear)
-                }
-            } else {
-                Section {
-                    Toggle("theme_separate_palettes", isOn: $theme.separatePalettes)
-                    if theme.separatePalettes {
-                        Text(LocalizedStringKey(systemScheme == .dark ? "theme_editing_dark" : "theme_editing_light"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+            Section {
+                ForEach(EchoStyle.allCases) { style in
+                    Button {
+                        withAnimation(reduceMotion ? nil : EchoMotion.fluid) { theme.style = style }
+                    } label: {
+                        EchoStyleRow(style: style, selected: theme.style == style)
                     }
-                } footer: {
-                    Text("theme_separate_palettes_detail")
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(theme.style == style ? .isSelected : [])
+                    .accessibilityIdentifier("style-\(style.rawValue)")
                 }
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("theme_preview").font(.title2.bold())
-                        Text("theme_preview_detail").opacity(0.75)
-                        Label("libraryview_songs", systemImage: "music.note")
-                            .padding().frame(maxWidth: .infinity, alignment: .leading)
-                            .background((palette.whiteText ? Color.white : .black).opacity(0.12), in: .rect(cornerRadius: 16))
-                    }.foregroundStyle(palette.whiteText ? Color.white : .black)
-                        .padding(20).frame(maxWidth: .infinity)
-                        .background(palette.background, in: .rect(cornerRadius: 24))
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                Section("theme_background") {
-                    Picker("theme_background", selection: binding(\.gradient)) {
-                        Text("theme_solid").tag(false)
-                        Text("theme_gradient").tag(true)
-                    }.pickerStyle(.segmented)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))]) {
-                        ForEach(presets, id: \.self) { hex in
-                            Button { binding(\.first).wrappedValue = hex } label: {
-                                Circle().fill(Color(echoHex: hex)).frame(width: 38, height: 38)
-                                    .overlay { if palette.first == hex { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white).shadow(radius: 2) } }
-                                    .frame(width: 44, height: 44)
-                            }.buttonStyle(.plain).accessibilityLabel(Text("theme_color_code \(hex)"))
-                                .accessibilityAddTraits(palette.first == hex ? .isSelected : [])
+            } header: {
+                Text("style_header")
+            } footer: {
+                Text("style_footer")
+            }
+        }
+        .echoBackground()
+        .navigationTitle("settings_appearance_title")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A row that shows what a style looks like: its ground, a cover, its title type and its progress scale.
+struct EchoStyleRow: View {
+    let style: EchoStyle
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 14) {
+            EchoStyleSwatch(style: style)
+                .frame(width: 92, height: 92)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(style.titleKey).font(.headline)
+                Text(style.detailKey).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary.opacity(0.5))
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}
+
+/// A small, fixed drawing of a style, independent of the style in use.
+struct EchoStyleSwatch: View {
+    let style: EchoStyle
+
+    var body: some View {
+        let ground: Color = switch style {
+        case .standard: .echoDynamic(light: 0xFFFFFF, dark: 0x000000)
+        case .hifi: .echoDynamic(light: 0xECEDEE, dark: 0x121212)
+        case .crate: Color(echoHex: "D9411F")
+        }
+        let signal: Color = switch style {
+        case .standard: Color(echoHex: EchoTheme.shared.accent.hex)
+        case .hifi: Color(echoHex: "F2B705")
+        case .crate: .white
+        }
+        let radius: CGFloat = switch style { case .standard: 14; case .hifi: 8; case .crate: 3 }
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(ground)
+            VStack(alignment: .leading, spacing: 6) {
+                RoundedRectangle(cornerRadius: style == .standard ? 5 : style == .hifi ? 2 : 0, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(echoHex: "2D5B6B"), Color(echoHex: "D8AE4A")],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 38, height: 38)
+                Text(verbatim: "Aa")
+                    .font(style == .crate ? Font.system(size: 18, weight: .black).width(.compressed)
+                          : Font.system(size: 16, weight: style == .hifi ? .semibold : .bold))
+                    .foregroundStyle(style == .crate ? Color.white : Color.primary)
+                switch style {
+                case .standard:
+                    Capsule().fill(signal).frame(height: 4)
+                case .hifi:
+                    HStack(spacing: 2.5) {
+                        ForEach(0..<14, id: \.self) { index in
+                            Rectangle().fill(index < 8 ? Color.primary : Color.primary.opacity(0.25))
+                                .frame(width: 1, height: index % 5 == 0 ? 8 : 5)
                         }
                     }
-                    ColorPicker("theme_first_color", selection: colorBinding(first: true), supportsOpacity: false)
-                    if palette.gradient {
-                        ColorPicker("theme_second_color", selection: colorBinding(first: false), supportsOpacity: false)
-                        Picker("theme_direction", selection: binding(\.direction)) {
-                            Text("theme_horizontal").tag("horizontal")
-                            Text("theme_vertical").tag("vertical")
-                            Text("theme_diagonal").tag("diagonal")
-                        }
-                    }
-                    Picker("theme_text", selection: binding(\.whiteText)) {
-                        Text("theme_black_text").tag(false)
-                        Text("theme_white_text").tag(true)
-                    }.pickerStyle(.segmented)
+                    .overlay(alignment: .leading) { Rectangle().fill(signal).frame(width: 2, height: 10).offset(x: 28) }
+                case .crate:
+                    Rectangle().fill(signal).frame(height: 6)
                 }
             }
-        }.echoBackground().navigationTitle("settings_appearance_title").navigationBarTitleDisplayMode(.inline)
-            .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.88), value: theme.mode)
-            .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.88), value: palette.gradient)
-    }
-    private func colorBinding(first: Bool) -> Binding<Color> {
-        Binding(get: { Color(echoHex: first ? palette.first : palette.second) }, set: { color in
-            binding(first ? \.first : \.second).wrappedValue = color.echoHex
-        })
-    }
-    private func darkCard(_ style: String, hex: String, key: LocalizedStringKey) -> some View {
-        Button { theme.darkStyle = style } label: {
-            VStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 16).fill(Color(echoHex: hex)).frame(height: 70)
-                    .overlay { if theme.darkStyle == style { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white).font(.title2) } }
-                Text(key).font(.subheadline)
-            }.frame(maxWidth: .infinity)
-        }.buttonStyle(.plain).accessibilityAddTraits(theme.darkStyle == style ? .isSelected : [])
+            .padding(10)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5)
+        }
+        .accessibilityHidden(true)
     }
 }
 

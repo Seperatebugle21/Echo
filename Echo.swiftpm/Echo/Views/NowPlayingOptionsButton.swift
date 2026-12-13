@@ -224,7 +224,7 @@ struct SleepTimerView: View {
                 .glassEffect(.regular.tint(.indigo.opacity(0.25)), in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("sleep_title").font(.title2.bold())
+                Text("sleep_title").font(EchoDesign.sectionFont)
                 Text("sleep_detail").font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

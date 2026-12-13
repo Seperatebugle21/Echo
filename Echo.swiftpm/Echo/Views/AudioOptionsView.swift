@@ -13,7 +13,7 @@ struct AudioOptionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("audio_design_title").font(.title2.bold())
+                    Text("audio_design_title").font(EchoDesign.sectionFont)
                     Text("audio_design_detail").font(.subheadline).foregroundStyle(.secondary)
                 }
                 VStack(alignment: .leading, spacing: 20) {
@@ -162,7 +162,7 @@ struct AudioTransitionPreviewView: View {
                     HStack(spacing: 14) {
                         CustomizationIcon(symbol: transition.symbol, size: 54)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(LocalizedStringKey(transition.key)).font(.title2.bold())
+                            Text(LocalizedStringKey(transition.key)).font(EchoDesign.sectionFont)
                             Text(LocalizedStringKey(transition.detailKey)).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }

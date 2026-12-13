@@ -69,7 +69,7 @@ struct PlaylistsView: View {
     private var favoritesSection: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text("favorites_title")
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
             NavigationLink {
                 FavoritesView()
@@ -84,7 +84,7 @@ struct PlaylistsView: View {
     private var playlistsSection: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text("playlists_title")
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
             if library.playlists.isEmpty {
                 ContentUnavailableView {
@@ -196,7 +196,7 @@ private struct PlaylistOverviewSummary: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background(.thinMaterial, in: .rect(cornerRadius: 24))
+        .echoSurface(24)
         .accessibilityElement(children: .contain)
     }
 }
@@ -227,7 +227,7 @@ private struct FavoritesOverviewCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .background(.thinMaterial, in: .rect(cornerRadius: 24))
+        .echoSurface(24)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

@@ -10,14 +10,14 @@ struct EqualizerView: View {
             VStack(spacing: 20) {
                 HStack(spacing: 16) {
                     Image(systemName: "slider.vertical.3").font(.title).foregroundStyle(tint)
-                        .frame(width: 52, height: 52).background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
+                        .frame(width: 52, height: 52).echoSurface(16)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("equalizerview_title").font(.headline)
                         Text(settings.configuration.preset.title).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("equalizerview_enabled", isOn: Binding(get: { settings.configuration.enabled }, set: { settings.setEnabled($0) })).labelsHidden()
-                }.padding(18).background(.thinMaterial, in: .rect(cornerRadius: 24))
+                }.padding(18).echoSurface(24)
                 VStack(alignment: .leading, spacing: 18) {
                     EqualizerCurve(gains: settings.configuration.gains).frame(height: 150)
                     if typeSize.isAccessibilitySize {
@@ -40,7 +40,7 @@ struct EqualizerView: View {
                         }
                     }
                     Text("equalizerview_headroom_hint").font(.footnote).foregroundStyle(.secondary)
-                }.padding(18).background(.thinMaterial, in: .rect(cornerRadius: 24))
+                }.padding(18).echoSurface(24)
                     .disabled(!settings.configuration.enabled).opacity(settings.configuration.enabled ? 1 : 0.45)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("equalizerview_preset").font(.headline)
@@ -57,7 +57,7 @@ struct EqualizerView: View {
                                 .accessibilityAddTraits(settings.configuration.preset == preset ? [.isSelected] : [])
                         }
                     }
-                }.padding(18).background(.thinMaterial, in: .rect(cornerRadius: 24))
+                }.padding(18).echoSurface(24)
                 Text("equalizerview_saved_hint").font(.footnote).foregroundStyle(.secondary)
             }.padding().frame(maxWidth: 900).frame(maxWidth: .infinity)
         }.echoBackground().navigationTitle("equalizerview_title").navigationBarTitleDisplayMode(.inline)

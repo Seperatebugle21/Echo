@@ -37,7 +37,7 @@ struct SpotifyTrackDetailView: View {
                     ) {
 
                         Text(track.name)
-                            .font(.title2.bold())
+                            .font(EchoDesign.sectionFont)
                             .multilineTextAlignment(.center)
 
                         Text(track.artist)
@@ -441,7 +441,7 @@ private struct DownloadStartedSheet: View {
                 Text(
                     statusTitle
                 )
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
                 Text(
                     track.name

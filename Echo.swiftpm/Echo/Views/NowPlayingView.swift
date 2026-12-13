@@ -224,7 +224,7 @@ struct NowPlayingView: View {
         .task {
             guard let preview = EchoPreview.panel else { return }
             try? await Task.sleep(for: .seconds(1.2))
-            panel = preview
+            toggle(preview)
         }
         // The screen stays on while the lyrics are open in the visible player.
         .onChange(of: panel == .lyrics && tracksSliderGeometry, initial: true) { _, reading in
@@ -518,7 +518,7 @@ struct NowPlayingView: View {
         let scale: CGFloat = big ? 1 : 0.76
         return VStack(alignment: .leading, spacing: 4) {
             ScrollingText(text: song.title)
-                .font(.title2.weight(.bold))
+                .font(EchoDesign.sectionFont)
                 .foregroundStyle(.white)
                 .frame(height: 30)
             NowPlayingArtistButton(song: song)
@@ -1086,17 +1086,16 @@ private struct NowPlayingProgress: View {
                 let width = max(1, geometry.size.width - 14)
                 let fraction = min(1, max(0, displayPosition / max(1, audioPlayer.duration)))
                 // The bar swells while you hold it, like the system media controls.
-                Capsule()
-                    .fill(.white.opacity(scrub.isActive ? 0.3 : 0.22))
-                    .overlay(alignment: .leading) {
-                        Rectangle()
-                            .fill(.white.opacity(scrub.isActive ? 1 : 0.88))
-                            .frame(width: min(geometry.size.width, max(0, width * fraction + 7)))
-                    }
-                    .clipShape(.capsule)
-                    .frame(height: 12)
+                // Its form follows the style: capsule, dial ticks or printed bar.
+                EchoProgressScale(
+                    value: fraction,
+                    active: true,
+                    fill: .white.opacity(scrub.isActive ? 1 : 0.9),
+                    track: .white.opacity(scrub.isActive ? 0.3 : 0.22)
+                )
+                    .frame(height: EchoTheme.shared.style == .hifi ? 16 : 12)
                     .animation(EchoMotion.motion(EchoMotion.bouncy, reduceMotion: reduceMotion)) { bar in
-                        bar.scaleEffect(y: scrub.isActive ? 1 : 0.42)
+                        bar.scaleEffect(y: scrub.isActive || EchoTheme.shared.style == .hifi ? 1 : 0.42)
                     }
                     .frame(maxHeight: .infinity)
                 .frame(height: 44)

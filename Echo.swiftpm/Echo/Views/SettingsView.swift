@@ -13,23 +13,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 18) {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 30, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                            .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeat(.periodic(delay: 2.5)))
-                            .frame(width: 68, height: 68)
-                            .background(Color.accentColor.opacity(0.12), in: .rect(cornerRadius: 22))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("settingsview_intro_title").font(.title2.bold())
-                            Text("settingsview_intro_subtitle").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 12)
-                    .echoReveal(0)
-                    .listRowBackground(Color.clear)
-                }
                 personalization
                 connections
                 Section("settings_section_library") {
@@ -151,6 +134,10 @@ struct SettingsView: View {
             NavigationLink { EqualizerView() } label: {
                 SettingsRow(title: "settingsview_equalizer", subtitle: "settingsview_equalizer_detail", symbol: "slider.vertical.3", color: .pink)
             }
+            NavigationLink { ThemeSettingsView() } label: {
+                SettingsRow(title: "settings_appearance_title", subtitle: "settings_appearance_detail", symbol: "circle.lefthalf.filled", color: .gray)
+            }
+            .accessibilityIdentifier("settings-appearance")
             NavigationLink { AppCustomizationSettingsView() } label: {
                 SettingsRow(title: "settings_app_customization", subtitle: "home_customization_title", symbol: "paintbrush.pointed.fill", color: .purple)
             }
@@ -209,7 +196,7 @@ struct SettingsView: View {
                 SettingsRow(title: "settings_delete_all_music", symbol: "trash.fill", color: .red)
             }
         } header: {
-            Label("settings_section_danger", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            Text("settings_section_danger")
         } footer: { Text("settingsview_danger_detail") }
     }
 }
@@ -219,18 +206,26 @@ private struct SettingsRow: View {
     var subtitle: LocalizedStringKey? = nil
     let symbol: String
     let color: Color
+    private let theme = EchoTheme.shared
+
+    /// iOS Settings' solid icon squares; Hi-fi keeps them graphite, Crate prints them square.
+    private var fill: Color {
+        theme.style == .hifi ? .echoDynamic(light: 0x2C2C2E, dark: 0x3A3A3C) : color
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
-                .frame(width: 34, height: 34)
-                .background(color.opacity(0.12), in: .rect(cornerRadius: 10))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(fill, in: .rect(cornerRadius: theme.style == .crate ? 2 : 7, style: .continuous))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary)
+                if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(.secondary) }
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 3)
         }
     }
 }

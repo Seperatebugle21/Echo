@@ -69,7 +69,7 @@ struct HomeOnlineAlbumSection: View {
         Group {
             if !store.homeAlbums.isEmpty {
                 VStack(alignment: .leading, spacing: 13) {
-                    Text("home_online_albums").font(.title2.bold()).padding(.horizontal, 20)
+                    Text("home_online_albums").font(EchoDesign.sectionFont).padding(.horizontal, 20)
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(store.homeAlbums) { album in

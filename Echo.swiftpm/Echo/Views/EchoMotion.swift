@@ -59,53 +59,35 @@ struct EchoPlayerControlStyle: ButtonStyle {
 /// so the rail feels like it flows instead of being cut off.
 private struct EchoRailItemModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let theme = EchoTheme.shared
     func body(content: Content) -> some View {
-        let strength: Double = reduceMotion ? 0 : 1
-        content.scrollTransition(.interactive(timingCurve: .easeOut), axis: .horizontal) { view, phase in
-            view
-                .scaleEffect(1 - abs(phase.value) * 0.08 * strength)
-                .opacity(1 - abs(phase.value) * 0.35 * strength)
+        if theme.style == .crate && !reduceMotion {
+            // Crate's signature: covers tilt back as they leave, like records flipped in a crate.
+            content.scrollTransition(.interactive(timingCurve: .easeOut), axis: .horizontal) { view, phase in
+                view
+                    .rotation3DEffect(.degrees(phase.value * -28), axis: (x: 0, y: 1, z: 0),
+                                      anchor: phase.value < 0 ? .trailing : .leading, perspective: 0.55)
+                    .scaleEffect(1 - abs(phase.value) * 0.06)
+            }
+        } else {
+            content
         }
     }
 }
 
-/// Sections settle into place as they scroll in and recede as they scroll out.
+/// Sections used to shrink and fade while scrolling; content now stays put, which
+/// reads calmer and costs nothing per frame. Kept so call sites stay unchanged.
 private struct EchoScrollSectionModifier: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func body(content: Content) -> some View {
-        let strength: Double = reduceMotion ? 0 : 1
-        content.scrollTransition(.interactive, axis: .vertical) { view, phase in
-            view
-                .scaleEffect(1 - abs(phase.value) * 0.05 * strength)
-                .opacity(1 - abs(phase.value) * 0.4 * strength)
-        }
-    }
+    func body(content: Content) -> some View { content }
 }
 
-/// A one-time staggered entrance: content rises, sharpens and fades in.
+/// Pages load straight into their content: no staggered entrance.
 private struct EchoRevealModifier: ViewModifier {
     let index: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : 14)
-            .onAppear {
-                guard !shown else { return }
-                // Short and barely staggered: content is visible, and so tappable,
-                // almost at once instead of after half a second.
-                let delay = Double(min(index, 6)) * 0.025
-                withAnimation(reduceMotion ? .easeOut(duration: 0.15)
-                              : .spring(response: 0.32, dampingFraction: 0.9).delay(delay)) {
-                    shown = true
-                }
-            }
-    }
+    func body(content: Content) -> some View { content }
 }
 
-/// A colored glow made from the content itself, like light passing through the artwork.
+/// A soft, offset shadow under artwork, like a printed sleeve lifted off the page.
 private struct EchoArtworkGlowModifier: ViewModifier {
     let radius: CGFloat
     let opacity: Double
@@ -113,15 +95,8 @@ private struct EchoArtworkGlowModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
-                content
-                    .blur(radius: radius)
-                    .opacity(colorScheme == .dark ? opacity : opacity * 0.8)
-                    .scaleEffect(0.94)
-                    .offset(y: radius * 0.55)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.22 * opacity / 0.65),
+                    radius: radius * 0.75, x: 0, y: radius * 0.45)
     }
 }
 
@@ -393,14 +368,11 @@ struct EchoArtworkWash: View {
     @State private var image: UIImage?
     private let theme = EchoTheme.shared
 
-    private var drawsBase: Bool {
-        theme.mode != "custom" && !theme.backgroundFromArtwork
-            && !(colorScheme == .dark && theme.darkStyle == "charcoal")
-    }
+    private var drawsBase: Bool { true }
 
     var body: some View {
         ZStack(alignment: .top) {
-            if drawsBase { Color(uiColor: .systemGroupedBackground) }
+            if drawsBase { theme.style == .standard ? Color(uiColor: .systemGroupedBackground) : EchoDesign.ground }
             ZStack {
                 if let image {
                     EchoLivingBackdrop(image: image, animated: false, dim: 0)

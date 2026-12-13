@@ -158,7 +158,7 @@ struct OnlineRoomView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
-        .background(.thinMaterial, in: .rect(cornerRadius: 28, style: .continuous))
+        .echoSurface(28)
         .padding(.horizontal, 20)
     }
 
@@ -226,7 +226,7 @@ struct OnlineRoomView: View {
                         if index < room.queue.count - 1 { Divider().padding(.leading, 70) }
                     }
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                .echoSurface(18)
             }
         }
         .padding(.horizontal, 20)
@@ -262,7 +262,7 @@ struct OnlineRoomView: View {
                 .lineLimit(1...4)
                 .focused($typing)
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .onSubmit(send)
             Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 32)) }
                 .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -380,7 +380,7 @@ struct OnlineSharedPlaylistView: View {
                     Image(systemName: "person.2.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
                         .padding(7).background(Color.accentColor, in: .circle).offset(x: 6, y: 6)
                 }
-            Text(live.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
+            Text(live.name).font(EchoDesign.sectionFont).multilineTextAlignment(.center)
             if !live.description.isEmpty {
                 Text(live.description).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
@@ -490,7 +490,7 @@ struct OnlineSharedPlaylistView: View {
                 if index < tracks.count - 1 { Divider().padding(.leading, 72) }
             }
         }
-        .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+        .echoSurface(20)
         .padding(.horizontal, 20)
         .confirmationDialog(Text(OL("online_playlist_remove_song")),
                             isPresented: Binding(get: { removingTrack != nil }, set: { if !$0 { removingTrack = nil } }),
@@ -777,7 +777,7 @@ struct OnlinePlaylistShareSheet: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(14)
-            .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+            .echoSurface(18)
             .foregroundStyle(.primary)
         }
         .buttonStyle(HomePressStyle())

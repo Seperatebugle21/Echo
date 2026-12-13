@@ -45,7 +45,7 @@ struct HomeNowPlayingSpotlight: View {
                     Label("homeview_empty_title", systemImage: "music.note").font(.headline)
                     Text("homeview_empty_description").font(.subheadline).foregroundStyle(.secondary)
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial, in: .rect(cornerRadius: 22))
+                    .echoSurface(22)
             }
         }.sensoryFeedback(.selection, trigger: playbackFeedback)
     }

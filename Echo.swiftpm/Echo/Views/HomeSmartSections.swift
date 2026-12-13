@@ -303,7 +303,7 @@ struct HomeSmartSections: View {
 extension View {
     func smartCard() -> some View {
         self.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.thinMaterial, in: .rect(cornerRadius: 18))
+            .echoSurface(18)
             .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.06)) }
             .contentShape(.rect(cornerRadius: 18))
     }

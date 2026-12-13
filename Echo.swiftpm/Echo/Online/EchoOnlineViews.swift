@@ -129,7 +129,7 @@ struct OnlineWelcomeView: View {
                         .font(.system(size: 54, weight: .semibold))
                         .foregroundStyle(.tint)
                         .padding(.top, 24)
-                    Text("online_title").font(.largeTitle.weight(.heavy))
+                    Text("online_title").font(EchoDesign.displayFont())
                     Text("online_intro").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 24)
@@ -141,7 +141,7 @@ struct OnlineWelcomeView: View {
                     feature("trophy.fill", "online_feature_leaderboard")
                 }
                 .padding(18)
-                .background(.thinMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+                .echoSurface(22)
                 .padding(.horizontal, 20)
 
                 VStack(spacing: 10) {
@@ -186,7 +186,7 @@ struct OnlineWelcomeView: View {
                     }
                     .padding(.horizontal, 16).frame(minHeight: 50)
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                .echoSurface(18)
                 .padding(.horizontal, 20)
 
                 if let message {
@@ -324,7 +324,7 @@ struct OnlinePhoneSignInView: View {
                         }
                     }
                     .padding(.horizontal, 16).frame(minHeight: 54)
-                    .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                    .echoSurface(18)
                     .padding(.horizontal, 20)
 
                     if let message {
@@ -388,14 +388,14 @@ struct OnlineUsernameView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     Image(systemName: "at.circle.fill").font(.system(size: 52, weight: .semibold)).foregroundStyle(.tint).padding(.top, 20)
-                    Text("online_choose_username").font(.title2.weight(.bold))
+                    Text("online_choose_username").font(EchoDesign.sectionFont)
                     Text("online_username_footer").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
                     HStack(spacing: 14) {
                         Image(systemName: "at").foregroundStyle(.secondary).frame(width: 24)
                         TextField(OL("online_username"), text: $name).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                     .padding(.horizontal, 16).frame(minHeight: 54)
-                    .background(.thinMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+                    .echoSurface(18)
                     .padding(.horizontal, 20)
                     if let message {
                         Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center).padding(.horizontal, 24)
@@ -520,7 +520,7 @@ struct OnlineHubView: View {
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("online_title").font(.largeTitle.weight(.heavy))
+                Text("online_title").font(EchoDesign.displayFont())
                 if let me = online.me { Text("@\(me.username)").font(.subheadline).foregroundStyle(.secondary) }
             }
             Spacer()
@@ -566,7 +566,7 @@ struct OnlineHubView: View {
                     .background(.tint, in: .capsule).foregroundStyle(.white)
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+            .echoSurface(20)
         }
         .buttonStyle(HomePressStyle())
         .padding(.horizontal, 20)
@@ -587,7 +587,7 @@ struct OnlineHubView: View {
                     .background(.tint, in: .capsule).foregroundStyle(.white)
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+            .echoSurface(20)
         }
         .buttonStyle(HomePressStyle())
         .padding(.horizontal, 20)
@@ -689,7 +689,7 @@ struct OnlineHubView: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(12)
-        .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+        .echoSurface(20)
         .foregroundStyle(.primary)
     }
 
@@ -764,7 +764,7 @@ struct OnlineHubView: View {
                         if item.id != online.discovery.prefix(5).last?.id { Divider().padding(.leading, 78) }
                     }
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .padding(.horizontal, 20)
             }
         }
@@ -782,7 +782,7 @@ struct OnlineHubView: View {
                         if index < min(4, online.leaderboard.count - 1) { Divider().padding(.leading, 104) }
                     }
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .padding(.horizontal, 20)
             }
         }
@@ -815,7 +815,7 @@ struct OnlineHubView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+            .echoSurface(20)
             .padding(.horizontal, 20)
         }
     }
@@ -831,7 +831,7 @@ struct OnlineHubView: View {
                 Spacer()
             }
             .padding(16)
-            .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+            .echoSurface(20)
         }
         .buttonStyle(HomePressStyle())
         .padding(.horizontal, 20)
@@ -969,7 +969,7 @@ struct OnlineLeaderboardView: View {
                         if index < online.leaderboard.count - 1 { Divider().padding(.leading, 104) }
                     }
                 }
-                .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                .echoSurface(20)
                 .padding(.horizontal, 20)
                 Text("online_leaderboard_footer").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 24)
             }
@@ -1029,7 +1029,7 @@ struct OnlineDiscoveryView: View {
                             if item.id != online.discovery.last?.id { Divider().padding(.leading, 78) }
                         }
                     }
-                    .background(.thinMaterial, in: .rect(cornerRadius: 20, style: .continuous))
+                    .echoSurface(20)
                     .padding(.horizontal, 20)
                 }
             }

@@ -25,6 +25,9 @@ enum HomeGreeting {
 
 struct HomeFilterBar: View {
     @Binding var selection: HomeFilter
+    private var chipShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: EchoTheme.shared.style == .standard ? 18 : EchoDesign.cornerRadius(18), style: .continuous)
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var chip
 
@@ -39,19 +42,18 @@ struct HomeFilterBar: View {
                     } label: {
                         Text(LocalizedStringKey(filter.titleKey))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(selected ? Color.white : Color.primary)
+                            .foregroundStyle(selected ? EchoDesign.onSignal : Color.primary)
                             .padding(.horizontal, 16)
                             .frame(height: 36)
                             .background {
                                 if selected {
-                                    Capsule().fill(Color.accentColor)
+                                    chipShape.fill(EchoDesign.signal())
                                         .matchedGeometryEffect(id: "chip", in: chip)
                                 } else {
-                                    Capsule().fill(.thinMaterial)
-                                        .overlay { Capsule().strokeBorder(.primary.opacity(0.06)) }
+                                    chipShape.fill(EchoDesign.surface)
                                 }
                             }
-                            .contentShape(.capsule)
+                            .contentShape(chipShape)
                     }
                     .buttonStyle(HomePressStyle())
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -73,24 +75,26 @@ struct HomeShortcutTile: View {
     let symbol: String
     let song: Song?
     var accent = false
+    private let theme = EchoTheme.shared
 
     var body: some View {
-        HStack(spacing: 10) {
+        let radius = EchoDesign.cornerRadius(10)
+        HStack(spacing: 12) {
             ZStack {
-                Rectangle().fill(accent ? Color.accentColor.opacity(0.85) : Color.accentColor.opacity(0.18))
+                Rectangle().fill(accent ? EchoDesign.signal() : EchoDesign.surfaceSunken)
                 if let song, !accent {
                     SongArtworkView(song: song, cornerRadius: 0)
                 } else {
                     Image(systemName: symbol)
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(accent ? Color.white : Color.accentColor)
+                        .foregroundStyle(accent ? EchoDesign.onSignal : Color.secondary)
                 }
             }
             .frame(width: 56, height: 56)
             .clipped()
             .accessibilityHidden(true)
             title
-                .font(.subheadline.weight(.semibold))
+                .font(theme.style == .crate ? Font.subheadline.weight(.heavy).width(.condensed) : .subheadline.weight(.semibold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .multilineTextAlignment(.leading)
@@ -98,10 +102,9 @@ struct HomeShortcutTile: View {
         }
         .frame(height: 56)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: .rect(cornerRadius: 14, style: .continuous))
-        .clipShape(.rect(cornerRadius: 14, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.06)) }
-        .contentShape(.rect(cornerRadius: 14))
+        .echoSurface(10)
+        .clipShape(.rect(cornerRadius: radius, style: .continuous))
+        .contentShape(.rect(cornerRadius: radius))
     }
 }
 

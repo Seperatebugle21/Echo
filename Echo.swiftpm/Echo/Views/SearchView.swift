@@ -242,9 +242,6 @@ struct SearchView: View {
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 120)
-                .background(alignment: .top) {
-                    EchoAmbientGlow(height: 420).offset(y: -240)
-                }
                 .animation(motion, value: trimmedQuery.isEmpty)
                 .animation(motion, value: searchFocused)
                 .animation(motion, value: results.query)
@@ -267,7 +264,7 @@ struct SearchView: View {
     private var header: some View {
         HStack(alignment: .center) {
             Text("searchview_title")
-                .font(.largeTitle.weight(.heavy))
+                .font(EchoDesign.displayFont())
             Spacer()
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape")
@@ -379,7 +376,7 @@ struct SearchView: View {
     }
 
     private func sectionTitle(_ key: LocalizedStringKey) -> some View {
-        Text(key).font(.title2.bold()).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
+        Text(key).font(EchoDesign.sectionFont).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
     }
 
 
@@ -388,7 +385,7 @@ struct SearchView: View {
     private func recentSearchesSection(_ queries: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("searchview_recent_searches").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("searchview_recent_searches").font(EchoDesign.sectionFont).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("searchview_clear_recent", action: clearRecentSearches)
                     .font(.subheadline.weight(.semibold))
@@ -723,7 +720,7 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .echoSurface(20)
             .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.primary.opacity(0.06)) }
             .padding(.horizontal, 20)
             .animation(motion, value: songs.map(\.id))

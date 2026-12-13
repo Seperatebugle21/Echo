@@ -241,7 +241,7 @@ private struct PodcastsHeader: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("podcasts_title")
-                    .font(.largeTitle.bold())
+                    .font(EchoDesign.displayFont())
                 Text("podcasts_overview_subtitle")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -285,7 +285,7 @@ private struct PodcastResumeHero: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("podcasts_continue")
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
             NavigationLink {
                 PodcastDetailView(show: episode.show)
@@ -374,7 +374,7 @@ struct PodcastLibraryLinks: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.title2.bold())
+            Text(title).font(EchoDesign.sectionFont)
             // Three persistent cards: no lazy glass region that can lose its drawing.
             Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
@@ -417,7 +417,7 @@ private struct PodcastLibraryShortcut: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-            .background(.regularMaterial, in: .rect(cornerRadius: 24))
+            .echoSurface(24)
             .overlay {
                 RoundedRectangle(cornerRadius: 24).strokeBorder(color.opacity(0.22), lineWidth: 1)
                     .allowsHitTesting(false)
@@ -546,7 +546,7 @@ private struct PodcastSectionHeader: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.title2.bold())
+                .font(EchoDesign.sectionFont)
 
             Spacer()
 
@@ -699,7 +699,7 @@ private struct PodcastSearchResults: View {
                 }
                 if scope != .episodes && !results.isEmpty {
                     HStack {
-                        Text("podcasts_title").font(.title2.bold())
+                        Text("podcasts_title").font(EchoDesign.sectionFont)
                         Spacer()
                         if scope == .all && results.count > 5 {
                             Button("podcasts_show_all") { scope = .shows }.font(.subheadline)
@@ -707,11 +707,11 @@ private struct PodcastSearchResults: View {
                     }
                     ForEach(scope == .all ? Array(results.prefix(5)) : results) { show in
                         PodcastShowLink(show: show).padding(14)
-                            .background(.regularMaterial, in: .rect(cornerRadius: 22))
+                            .echoSurface(22)
                     }
                 }
                 if scope != .shows && !episodes.isEmpty {
-                    Text("podcasts_episodes_title").font(.title2.bold())
+                    Text("podcasts_episodes_title").font(EchoDesign.sectionFont)
                     ForEach(episodes) { episode in
                         VStack(alignment: .leading, spacing: 8) {
                             NavigationLink { PodcastDetailView(show: episode.show) } label: {
