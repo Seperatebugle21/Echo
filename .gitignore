@@ -3,3 +3,14 @@
 
 # Built by Scripts/build-idevice.sh
 /IDevice/
+
+# Impeccable: engine binaries are fetched per platform; hook cache and live state stay local
+**/skills/impeccable/scripts/bin/
+**/skills/impeccable/scripts/config.json
+**/.impeccable/hook.cache.json
+**/.impeccable/hook.pending.json
+.impeccable/live/
+.impeccable/history/
+.impeccable/config.local.json
+.impeccable/critique/*
+!.impeccable/critique/ignore.md
