@@ -315,6 +315,7 @@ private struct OnboardingWelcomePage: View {
                     .echoSurface(14)
                     .contentShape(.rect)
                 }
+                .tint(.primary)
                 .accessibilityLabel(Text("settings_language_section"))
                 .entrance(active, 3)
             }

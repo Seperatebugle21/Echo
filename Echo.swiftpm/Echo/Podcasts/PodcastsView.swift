@@ -232,31 +232,12 @@ private struct PodcastsOverview: View {
 
 private struct PodcastsHeader: View {
     var body: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("podcasts_title")
-                    .font(EchoDesign.displayFont())
-                Text("podcasts_overview_subtitle")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            NavigationLink {
-                PodcastLibraryView(kind: .downloads)
-            } label: {
-                Image(systemName: "arrow.down.circle")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .buttonStyle(HomePressStyle())
-            .accessibilityLabel("podcasts_downloads")
-        }
-        .padding(.horizontal)
-        .padding(.top, 6)
+        Text("podcasts_title")
+            .font(EchoDesign.displayFont())
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+            .padding(.top, 6)
     }
 }
 

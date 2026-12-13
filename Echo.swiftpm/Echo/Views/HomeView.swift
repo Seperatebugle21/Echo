@@ -176,22 +176,12 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
-            // The title grows from the left edge and the buttons from the right edge,
-            // so pulling Home down never pushes anything off screen.
-            HomeHeaderMotion(scroll: scroll, anchor: .leading) {
-                TimelineView(.everyMinute) { context in
-                    Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
-                        .font(EchoDesign.displayFont())
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .contentTransition(.opacity)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, 6)
-                }
-            }
-            Spacer(minLength: 4)
+        // Buttons on their own row, the greeting below at full width: it never has to
+        // truncate, and at large text sizes it wraps instead.
+        VStack(alignment: .leading, spacing: 2) {
             HomeHeaderMotion(scroll: scroll, anchor: .trailing) {
                 HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     headerButton("person.2", label: "online_title") { showOnline = true }
                         .overlay(alignment: .topTrailing) {
                             if EchoOnline.shared.badgeCount > 0 {
@@ -202,13 +192,24 @@ struct HomeView: View {
                     headerButton("gearshape", label: "tab_settings") { showSettings = true }
                 }
             }
-            .padding(.top, 4)
-        }.padding(.horizontal, 20)
+            HomeHeaderMotion(scroll: scroll, anchor: .leading) {
+                TimelineView(.everyMinute) { context in
+                    Text(LocalizedStringKey(HomeGreeting.key(for: context.date)))
+                        .font(EchoDesign.displayFont())
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentTransition(.opacity)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
     }
 
     private func headerButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 44, height: 44)
+            Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 40, height: 40)
                 .contentShape(.circle)
         }.buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(label)
             .accessibilityIdentifier(symbol == "gearshape" ? "home-settings" : symbol == "person.2" ? "home-online" : "home-search")

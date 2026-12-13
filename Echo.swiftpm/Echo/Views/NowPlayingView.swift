@@ -527,14 +527,17 @@ struct NowPlayingView: View {
             ScrollingText(text: song.title)
                 .font(EchoDesign.sectionFont)
                 .foregroundStyle(.white)
-                .frame(height: 30)
+                .frame(height: 34)
             NowPlayingArtistButton(song: song)
         }
+        // The block has a fixed slot in the player's layout; like other players it stops
+        // growing at xxLarge so the title is never clipped.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .id(song.id)
         .transition(titleTransition)
-        .frame(width: max(1, slot.width / scale), height: 58, alignment: .leading)
+        .frame(width: max(1, slot.width / scale), height: 64, alignment: .leading)
         .scaleEffect(scale, anchor: .topLeading)
-        .offset(x: slot.minX, y: slot.midY - 29 * scale)
+        .offset(x: slot.minX, y: slot.midY - 32 * scale)
     }
 
     // MARK: - Song info

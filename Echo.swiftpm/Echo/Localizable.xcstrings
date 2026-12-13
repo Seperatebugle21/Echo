@@ -6937,73 +6937,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Light, dark or a background made by you."
+            "value" : "A style sets Echo’s colours, type and shapes. Light or dark is set under Appearance."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Licht, donker of een achtergrond van jezelf."
+            "value" : "Een stijl bepaalt de kleuren, letters en vormen van Echo. Licht of donker stel je in bij Weergave."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clair, sombre ou un fond personnalisé."
+            "value" : "Un style définit les couleurs, la typographie et les formes d’Echo. Clair ou sombre se règle dans Apparence."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hell, dunkel oder dein eigener Hintergrund."
+            "value" : "Ein Stil bestimmt Farben, Schrift und Formen von Echo. Hell oder dunkel stellst du unter Erscheinungsbild ein."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claro, oscuro o un fondo creado por ti."
+            "value" : "Un estilo define los colores, la tipografía y las formas de Echo. Claro u oscuro se elige en Aspecto."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chiaro, scuro o uno sfondo creato da te."
+            "value" : "Uno stile definisce colori, caratteri e forme di Echo. Chiaro o scuro si sceglie in Aspetto."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claro, escuro ou um fundo criado por ti."
+            "value" : "Um estilo define as cores, a tipografia e as formas do Echo. Claro ou escuro escolhe-se em Aspeto."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jasny, ciemny lub tło stworzone przez Ciebie."
+            "value" : "Styl określa kolory, czcionki i kształty Echo. Jasny lub ciemny wybierzesz w sekcji Wygląd."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Açık, koyu veya senin oluşturduğun bir arka plan."
+            "value" : "Stil, Echo’nun renklerini, yazı tipini ve şekillerini belirler. Açık veya koyu, Görünüm’den ayarlanır."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ライト、ダーク、または自分で作った背景。"
+            "value" : "スタイルはEchoの色、文字、形を決めます。ライト／ダークは「外観」で設定します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "라이트, 다크 또는 직접 만든 배경."
+            "value" : "스타일은 Echo의 색상, 글꼴, 모양을 정합니다. 라이트 또는 다크는 외관에서 설정합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "浅色、深色，或由你定制的背景。"
+            "value" : "风格决定 Echo 的颜色、字体和形状。浅色或深色在“外观”中设置。"
           }
         }
       }

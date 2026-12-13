@@ -23,7 +23,7 @@ struct ListeningStatisticsView: View {
         ScrollView {
             VStack(spacing: 18) {
                 Picker("", selection: $kind) {
-                    ForEach(ListeningPeriodKind.allCases) { Text(LocalizedStringKey("stats_period_\($0.rawValue)")).tag($0) }
+                    ForEach(ListeningPeriodKind.allCases) { Text(LocalizedStringKey("stats_period_" + $0.rawValue)).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: kind) { offset = 0 }
@@ -339,7 +339,7 @@ struct ListeningStatisticsView: View {
     private func history(_ report: Report) -> some View {
         let maximum = max(1, report.history.map(\.summary.seconds).max() ?? 1)
         return VStack(alignment: .leading, spacing: 10) {
-            Text(LocalizedStringKey("stats_history_\(kind.rawValue)")).font(.headline)
+            Text(LocalizedStringKey("stats_history_" + kind.rawValue)).font(.headline)
             if report.history.count <= 1 {
                 Text("smart_history_unavailable").font(.caption).foregroundStyle(.secondary)
             }

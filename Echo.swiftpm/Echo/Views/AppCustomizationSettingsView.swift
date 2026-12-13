@@ -92,8 +92,6 @@ struct AppCustomizationSettingsView: View {
                 .accessibilityIdentifier("customization-tabs")
             } header: {
                 Text("customization_layout_title")
-            } footer: {
-                Text("customization_saved_detail")
             }
         }
         .echoBackground()

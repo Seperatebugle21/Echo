@@ -69,7 +69,20 @@ private final class HomeSpotlightGeometry { var frame: CGRect = .zero }
 
 /// Home before the first song: what to do next, with the two ways in.
 private struct HomeEmptyLibrary: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder private var actions: some View {
+        Button { AppRouter.shared.open(.fetch) } label: {
+            Label("library_add_fetch", systemImage: "arrow.down.circle")
+                .lineLimit(1).fixedSize()
+        }
+        .buttonStyle(EchoPrimaryButtonStyle())
+        .accessibilityIdentifier("home-empty-fetch")
+        Button { AppRouter.shared.open(.tab(.library)) } label: {
+            Label("library_add_files", systemImage: "square.and.arrow.down")
+                .lineLimit(1).fixedSize()
+        }
+        .buttonStyle(EchoPrimaryButtonStyle(prominent: false))
+        .accessibilityIdentifier("home-empty-import")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -86,23 +99,14 @@ private struct HomeEmptyLibrary: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                Button { AppRouter.shared.open(.fetch) } label: {
-                    Label("library_add_fetch", systemImage: "arrow.down.circle")
-                }
-                .buttonStyle(EchoPrimaryButtonStyle())
-                .accessibilityIdentifier("home-empty-fetch")
-                Button { AppRouter.shared.open(.tab(.library)) } label: {
-                    Label("library_add_files", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(EchoPrimaryButtonStyle(prominent: false))
-                .accessibilityIdentifier("home-empty-import")
+            // Side by side when both labels fit on one line, stacked otherwise.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { actions }
+                VStack(spacing: 10) { actions }
             }
         }
-        .padding(20)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .echoSurface(22)
     }
 }
 

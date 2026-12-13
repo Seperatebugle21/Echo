@@ -16,7 +16,7 @@ enum EchoStyle: String, CaseIterable, Identifiable, Sendable {
     static let storageKey = "appearanceStyle"
     var id: String { rawValue }
     var titleKey: LocalizedStringKey { LocalizedStringKey("style_" + rawValue) }
-    var detailKey: LocalizedStringKey { LocalizedStringKey("style_\(rawValue)_detail") }
+    var detailKey: LocalizedStringKey { LocalizedStringKey("style_" + rawValue + "_detail") }
 }
 
 // MARK: - Tokens

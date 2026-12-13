@@ -216,7 +216,7 @@ struct SourceCapabilityBadge: View {
     let capability: SourceDefinition.Capability
 
     var body: some View {
-        Label(LocalizedStringKey("sources_capability_\(capability.rawValue)"), systemImage: symbol)
+        Label(LocalizedStringKey("sources_capability_" + capability.rawValue), systemImage: symbol)
             .font(.caption2.weight(.semibold))
             .labelStyle(.titleAndIcon)
             .foregroundStyle(tint)
@@ -302,7 +302,7 @@ struct SourceSearchResults: View {
             ForEach([SourceItemKind.album, .artist, .playlist], id: \.self) { kind in
                 let items = results.filter { $0.kind == kind }
                 if !items.isEmpty, let installed = entry.installed {
-                    Section(LocalizedStringKey("extensions_results_\(kind.rawValue)")) {
+                    Section(LocalizedStringKey("extensions_results_" + kind.rawValue)) {
                         ForEach(items) { item in
                             NavigationLink {
                                 SourceCollectionView(entry: entry, installed: installed, item: item)
