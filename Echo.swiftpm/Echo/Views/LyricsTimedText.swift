@@ -63,7 +63,7 @@ enum LyricsParser {
     private static let idTag = try! NSRegularExpression(
         pattern: #"^\[([A-Za-z][\w-]*):(.*)\]$"#)
 
-    private struct Row {
+    struct Row {
         var time: Double
         var text: String
         var words: [LyricWord]
@@ -440,7 +440,7 @@ private struct LyricsWordFlow: Layout {
     var space: CGFloat
     var rowSpacing: CGFloat
 
-    private struct Row {
+    struct Row {
         var items: [(index: Int, x: CGFloat)] = []
         var width: CGFloat = 0
         var height: CGFloat = 0
