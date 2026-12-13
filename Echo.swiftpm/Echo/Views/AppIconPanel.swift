@@ -19,24 +19,14 @@ enum EchoAppIcon: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings → App customization → App icon.
+/// Settings → App customization → App icon. The grid alone: the caller gives it a section header.
 struct AppIconPanel: View {
     @State private var selected: EchoAppIcon = .classic
     @State private var changing = false
     @State private var failed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                CustomizationIcon(symbol: "app.badge.fill")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("app_icon_title").font(.headline)
-                    Text(selected.titleKey).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if changing { ProgressView() }
-            }
-            Text("app_icon_detail").font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72, maximum: 96), spacing: 14)], spacing: 16) {
                 ForEach(EchoAppIcon.allCases) { icon in
                     let isSelected = icon == selected
@@ -54,16 +44,7 @@ struct AppIconPanel: View {
                                 .padding(3)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2.5)
-                                }
-                                .overlay(alignment: .bottomTrailing) {
-                                    if isSelected {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.title3)
-                                            .symbolRenderingMode(.palette)
-                                            .foregroundStyle(.white, Color.accentColor)
-                                            .offset(x: 4, y: 4)
-                                    }
+                                        .strokeBorder(isSelected ? Color.primary : .clear, lineWidth: 2)
                                 }
                             Text(icon.titleKey)
                                 .font(.caption2.weight(isSelected ? .semibold : .regular))
@@ -86,8 +67,8 @@ struct AppIconPanel: View {
                     .font(.footnote).foregroundStyle(.orange)
             }
         }
-        .padding(18)
-        .customizationSurface()
+        .padding(.vertical, 8)
+        .opacity(changing ? 0.6 : 1)
         .accessibilityIdentifier("customization-app-icon")
         .onAppear { selected = EchoAppIcon.current }
     }

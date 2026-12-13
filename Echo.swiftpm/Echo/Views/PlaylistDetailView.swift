@@ -102,16 +102,21 @@ struct PlaylistDetailView: View {
                                   searchText: $searchText,
                                   searchActive: $searching) { colors in
             VStack(alignment: .leading, spacing: 12) {
-                EchoCollectionPill(text: Text(LocalizedStringKey(isSmart ? "smart_editor_title" : "collection_kind_playlist")), tint: colors.tint)
-
                 Text(currentPlaylist.displayName())
-                    .font(.system(size: 34, weight: .heavy))
+                    .font(EchoDesign.displayFont(.title))
                     .foregroundStyle(colors.tint)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text("songs_count_format \(songs.count)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    if isSmart {
+                        Image(systemName: "sparkles").accessibilityHidden(true)
+                        Text("smart_editor_title")
+                        Text(verbatim: "·")
+                    }
+                    Text("songs_count_format \(songs.count)")
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
 
                 HStack(spacing: 12) {
                     EchoCollectionIconButton(symbol: isSmart ? "slider.horizontal.3" : "pencil",
@@ -249,8 +254,8 @@ struct PlaylistDetailView: View {
                     .clipShape(.rect(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .font(.body)
+                        .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
                         .lineLimit(1)
                     Text(song.artist)
                         .font(.subheadline)
@@ -261,7 +266,7 @@ struct PlaylistDetailView: View {
                 if isCurrent {
                     Image(systemName: "waveform")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(Color.accentColor)
                         .symbolEffect(.variableColor.iterative, isActive: audioPlayer.isPlaying)
                 }
             }
@@ -269,7 +274,7 @@ struct PlaylistDetailView: View {
             .padding(.vertical, 8)
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(tint.opacity(isCurrent ? 0.14 : 0))
+                    .fill(Color.clear)
                     .padding(.horizontal, 8)
             }
             .contentShape(.rect)

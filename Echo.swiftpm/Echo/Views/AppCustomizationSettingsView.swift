@@ -3,76 +3,146 @@ import SwiftUI
 struct AppCustomizationSettingsView: View {
     @AppStorage(HomeConfiguration.storageKey) private var storedHome = ""
     @AppStorage(TabBarConfiguration.storageKey) private var storedTabs = ""
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private let theme = EchoTheme.shared
+    @AppStorage(ThemeSettingsView.fullCoverKey) private var fullCover = false
+    @AppStorage(MotionArtworkLibrary.enabledKey) private var motionArtwork = true
+    @AppStorage(EchoHaptics.key) private var hapticsLevel = "limited"
+    @Bindable private var theme = EchoTheme.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var home: HomeConfiguration { .decode(storedHome) }
     private var tabs: TabBarConfiguration { .decode(storedTabs) }
 
+    private var modeTitle: LocalizedStringKey {
+        switch theme.mode {
+        case "light": "appearance_light"
+        case "dark": "appearance_dark"
+        default: "appearance_system"
+        }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("customization_intro_title").font(EchoDesign.sectionFont)
-                    Text("customization_intro_detail").font(.subheadline).foregroundStyle(.secondary)
-                }
-                CustomizationAppPreview(sections: home.sections, tabs: tabs)
-                AppIconPanel()
-                if theme.style == .standard { AccentColorPanel() }
-                PlayerFeelPanel()
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("customization_layout_title").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                    NavigationLink { HomeSettingsView() } label: {
-                        CustomizationDestinationCard(title: "home_customization_title", detail: "customization_home_detail", symbol: "house.fill") {
-                            HStack(spacing: 10) {
-                                ForEach(Array(home.sections.prefix(3))) { section in
-                                    CustomizationIcon(symbol: section.symbol, size: 36)
-                                }
-                                Spacer(minLength: 0)
-                                Text("customization_home_count \(home.sections.count)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                            }.accessibilityHidden(true)
-                        }
-                    }.accessibilityIdentifier("customization-home")
-                    NavigationLink { TabBarSettingsView() } label: {
-                        CustomizationDestinationCard(title: "settingsview_tab_bar", detail: "settingsview_tab_bar_detail", symbol: "rectangle.bottomthird.inset.filled") {
-                            CustomizationTabsPreview(configuration: tabs)
-                        }
-                    }.accessibilityIdentifier("customization-tabs")
-                }.buttonStyle(HomePressStyle())
+        Form {
+            Section {
+                EchoStylePicker(selection: $theme.style)
+                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
                 NavigationLink { ThemeSettingsView() } label: {
-                    CustomizationDestinationCard(title: "settings_appearance_title", detail: "customization_appearance_detail", symbol: "circle.lefthalf.filled") {
-                        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                        layout {
-                            ForEach(EchoStyle.allCases) { style in
-                                VStack(spacing: 6) {
-                                    EchoStyleSwatch(style: style).frame(height: 72)
-                                    Text(style.titleKey).font(.caption.weight(theme.style == style ? .semibold : .regular))
-                                        .foregroundStyle(theme.style == style ? Color.primary : Color.secondary)
-                                }
-                            }
-                        }.accessibilityHidden(true)
-                    }
-                }.buttonStyle(HomePressStyle()).accessibilityIdentifier("customization-appearance")
-                Label("customization_saved_detail", systemImage: "checkmark.circle")
-                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    LabeledContent("settings_appearance_title") { Text(modeTitle) }
+                }
+                .accessibilityIdentifier("customization-appearance")
+            } header: {
+                Text("style_header")
+            } footer: {
+                Text("customization_appearance_detail")
             }
-            .padding(20)
-            .frame(maxWidth: 680)
-            .frame(maxWidth: .infinity)
+
+            Section {
+                AppIconPanel()
+            } header: {
+                Text("app_icon_title")
+            } footer: {
+                Text("app_icon_detail")
+            }
+
+            if theme.style == .standard {
+                AccentColorPanel()
+            }
+
+            Section {
+                Toggle(isOn: $fullCover) {
+                    Text("appearance_full_cover")
+                    Text("appearance_full_cover_detail")
+                }
+                Toggle(isOn: $motionArtwork) {
+                    Text("appearance_motion_artwork")
+                    Text("appearance_motion_artwork_detail")
+                }
+            } header: {
+                Text("appearance_now_playing_section")
+            }
+
+            Section {
+                Picker("haptics_title", selection: $hapticsLevel) {
+                    Text("haptics_full").tag("full")
+                    Text("haptics_limited").tag("limited")
+                    Text("haptics_off").tag("off")
+                }
+            } footer: {
+                Text("haptics_detail")
+            }
+
+            Section {
+                NavigationLink { HomeSettingsView() } label: {
+                    LabeledContent {
+                        Text("customization_home_count \(home.sections.count)")
+                    } label: {
+                        Text("home_customization_title")
+                        Text("customization_home_detail")
+                    }
+                }
+                .accessibilityIdentifier("customization-home")
+                NavigationLink { TabBarSettingsView() } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("settingsview_tab_bar")
+                            Text("settingsview_tab_bar_detail").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        CustomizationTabsPreview(configuration: tabs)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .accessibilityIdentifier("customization-tabs")
+            } header: {
+                Text("customization_layout_title")
+            } footer: {
+                Text("customization_saved_detail")
+            }
         }
         .echoBackground()
         .navigationTitle("settings_app_customization")
         .navigationBarTitleDisplayMode(.large)
     }
+}
 
-    private func appearanceSwatch(_ title: LocalizedStringKey, colors: [Color], foreground: Color) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "textformat").font(.title3.weight(.semibold))
-            Text(title).font(.caption).fixedSize(horizontal: false, vertical: true)
+/// The three styles side by side, each drawn as itself. Used in onboarding and in App customization.
+struct EchoStylePicker: View {
+    @Binding var selection: EchoStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
+            ForEach(EchoStyle.allCases) { style in
+                let selected = selection == style
+                Button {
+                    withAnimation(reduceMotion ? nil : EchoMotion.fluid) { selection = style }
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        EchoStyleSwatch(style: style)
+                            .frame(height: 100)
+                            .padding(3)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                    .strokeBorder(selected ? Color.primary : Color.primary.opacity(0.12),
+                                                  lineWidth: selected ? 2 : 0.5)
+                            }
+                        Text(style.titleKey)
+                            .font(.subheadline.weight(selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .padding(.leading, 3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(style.titleKey))
+                .accessibilityHint(Text(style.detailKey))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("style-tile-\(style.rawValue)")
+            }
         }
-        .foregroundStyle(foreground)
-        .padding(.vertical, 16).frame(maxWidth: .infinity)
-        .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
@@ -84,50 +154,28 @@ private struct AccentColorPanel: View {
             theme.accentFromArtwork = false
         })
     }
-    private var selectedTitle: LocalizedStringKey {
-        if theme.accentFromArtwork { return "customization_artwork_colors" }
-        return LocalizedStringKey(EchoAccentPreset.allCases.first { $0.color == theme.accent }?.titleKey ?? "theme_custom")
-    }
-    private func artworkToggleChanged() {
-        AudioPlayerManager.shared.updateThemeArtwork()
-    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                CustomizationIcon(symbol: "paintpalette.fill")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("customization_accent_title").font(.headline)
-                    Text(selectedTitle).font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "slider.horizontal.3").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+        Section {
+            Toggle(isOn: $theme.accentFromArtwork) {
+                Text("customization_artwork_colors")
+                Text("customization_artwork_colors_detail")
             }
-            Text("customization_accent_detail").font(.subheadline).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 12) {
-                Toggle(isOn: $theme.accentFromArtwork) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("customization_artwork_colors").font(.subheadline.weight(.semibold))
-                        Text("customization_artwork_colors_detail").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("accent-from-artwork")
-            }
-            .onChange(of: theme.accentFromArtwork) { artworkToggleChanged() }
-            Divider()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 10)], spacing: 12) {
+            .accessibilityIdentifier("accent-from-artwork")
+            .onChange(of: theme.accentFromArtwork) { AudioPlayerManager.shared.updateThemeArtwork() }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 12) {
                 ForEach(EchoAccentPreset.allCases) { preset in
                     let selected = !theme.accentFromArtwork && theme.accent == preset.color
                     Button { theme.accent = preset.color; theme.accentFromArtwork = false } label: {
                         Circle().fill(Color(echoHex: preset.color.hex))
                             .overlay {
                                 if selected {
-                                    Image(systemName: "checkmark").font(.body.bold())
+                                    Image(systemName: "checkmark").font(.subheadline.bold())
                                         .foregroundStyle(preset.color.usesWhiteForeground ? Color.white : .black)
                                 }
                             }
-                            .padding(5)
-                            .overlay { Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2) }
-                            .frame(width: 48, height: 48)
+                            .padding(4)
+                            .overlay { Circle().strokeBorder(selected ? Color.primary : .clear, lineWidth: 2) }
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(HomePressStyle())
                     .accessibilityLabel(LocalizedStringKey(preset.titleKey))
@@ -135,51 +183,26 @@ private struct AccentColorPanel: View {
                     .accessibilityIdentifier("accent-preset-" + preset.rawValue)
                 }
             }
-            Divider()
+            .padding(.vertical, 6)
+            .opacity(theme.accentFromArtwork ? 0.45 : 1)
             ColorPicker("customization_accent_custom", selection: colorBinding, supportsOpacity: false)
                 .accessibilityIdentifier("accent-custom-color")
-            Button {
+            Button("customization_accent_reset") {
                 theme.accent = EchoAccentColor(hex: EchoAccentColor.defaultHex)
                 theme.accentFromArtwork = false
-            } label: {
-                Label("customization_accent_reset", systemImage: "arrow.counterclockwise")
-                    .font(.subheadline).frame(minHeight: 44)
             }
             .disabled(theme.accent.hex == EchoAccentColor.defaultHex && !theme.accentFromArtwork)
+        } header: {
+            Text("customization_accent_title")
+        } footer: {
+            Text("customization_accent_detail")
         }
-        .padding(18).customizationSurface()
         .accessibilityIdentifier("customization-accent")
-    }
-}
-
-private struct CustomizationAppPreview: View {
-    let sections: [HomeSection]
-    let tabs: TabBarConfiguration
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text(verbatim: "Echo").font(.title.bold())
-                Spacer()
-                Text("customization_live_preview").font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.accentColor).padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color.accentColor.opacity(0.1), in: .capsule)
-            }
-            CustomizationHomePreview(sections: sections)
-            CustomizationTabsPreview(configuration: tabs)
-        }
-        .padding(20)
-        .background {
-            RoundedRectangle(cornerRadius: 26).fill(Color.accentColor.opacity(0.06))
-        }
-        .customizationSurface(cornerRadius: 26)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("customization_live_preview")
     }
 }
 
 struct CustomizationHomePreview: View {
     let sections: [HomeSection]
-    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         VStack(spacing: 8) {
             ForEach(Array(sections.prefix(3))) { section in
@@ -187,12 +210,8 @@ struct CustomizationHomePreview: View {
                     CustomizationIcon(symbol: section.symbol, size: 32)
                     Text(LocalizedStringKey(section.titleKey)).font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if !typeSize.isAccessibilitySize {
-                        Image(systemName: section == .nowPlaying ? "waveform" : "rectangle.split.3x1.fill")
-                            .font(.title3).foregroundStyle(Color.accentColor.opacity(0.6))
-                    }
                 }.padding(10)
-                    .background(.primary.opacity(0.04), in: .rect(cornerRadius: 16))
+                    .background(EchoDesign.surfaceSunken, in: .rect(cornerRadius: EchoDesign.cornerRadius(12), style: .continuous))
             }
         }.accessibilityHidden(true)
     }
@@ -203,97 +222,35 @@ private struct CustomizationTabsPreview: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(configuration.tabs) { tab in
-                Image(systemName: tab.symbol).font(.body.weight(.medium))
-                    .foregroundStyle(tab == configuration.startTab ? Color.accentColor : .secondary)
-                    .frame(maxWidth: .infinity).frame(height: 40)
-                    .background(tab == configuration.startTab ? Color.accentColor.opacity(0.1) : .clear, in: .rect(cornerRadius: 12))
+                Image(systemName: tab.symbol).font(.subheadline.weight(.medium))
+                    .foregroundStyle(tab == configuration.startTab ? Color.primary : Color.secondary)
+                    .frame(maxWidth: .infinity).frame(height: 30)
             }
-        }.padding(6).background(.primary.opacity(0.04), in: .rect(cornerRadius: 18))
-            .accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .background(EchoDesign.surfaceSunken, in: .rect(cornerRadius: EchoDesign.cornerRadius(10), style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 
-private struct CustomizationDestinationCard<Preview: View>: View {
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
-    let symbol: String
-    @ViewBuilder let preview: () -> Preview
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 12) {
-                CustomizationIcon(symbol: symbol)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary).padding(.top, 4)
-            }
-            preview()
-        }.padding(18).customizationSurface()
-    }
-}
-
+/// A symbol on a small solid square, the same mark Settings uses for its rows.
 struct CustomizationIcon: View {
     let symbol: String
     var size: CGFloat = 44
+    private let theme = EchoTheme.shared
     var body: some View {
+        let fill: Color = theme.style == .hifi ? Color(echoHex: "3A3A3C") : EchoDesign.signal()
+        let glyph: Color = theme.style == .hifi ? .white : EchoDesign.onSignal
         Image(systemName: symbol).font(size < 40 ? .subheadline.weight(.semibold) : .title3.weight(.semibold))
-            .foregroundStyle(Color.accentColor).frame(width: size, height: size)
-            .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: size * 0.3))
+            .foregroundStyle(glyph).frame(width: size, height: size)
+            .background(fill, in: .rect(cornerRadius: EchoDesign.cornerRadius(size * 0.26), style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
 extension View {
-    func customizationSurface(cornerRadius: CGFloat = 22) -> some View {
-        background(.thinMaterial, in: .rect(cornerRadius: cornerRadius))
-            .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.primary.opacity(0.07)) }
-    }
-}
-
-/// Now Playing's cover style and how much the app taps back.
-private struct PlayerFeelPanel: View {
-    @AppStorage(ThemeSettingsView.fullCoverKey) private var fullCover = false
-    @AppStorage(MotionArtworkLibrary.enabledKey) private var motionArtwork = true
-    @AppStorage(EchoHaptics.key) private var hapticsLevel = "limited"
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("appearance_now_playing_section").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("appearance_full_cover", isOn: $fullCover)
-                    .font(.headline)
-                Text("appearance_full_cover_detail")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .echoSurface(22)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("appearance_motion_artwork", isOn: $motionArtwork)
-                    .font(.headline)
-                Text("appearance_motion_artwork_detail")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .echoSurface(22)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("haptics_title").font(.headline)
-                Picker("haptics_title", selection: $hapticsLevel) {
-                    Text("haptics_full").tag("full")
-                    Text("haptics_limited").tag("limited")
-                    Text("haptics_off").tag("off")
-                }
-                .pickerStyle(.segmented)
-                Text("haptics_detail")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .echoSurface(22)
-        }
+    /// The plain card ground of the style in use.
+    func customizationSurface(cornerRadius: CGFloat = 20) -> some View {
+        echoSurface(cornerRadius)
     }
 }

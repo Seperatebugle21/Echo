@@ -4,7 +4,7 @@ struct EqualizerView: View {
     @State private var settings = EqualizerSettings.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let tint = LinearGradient(colors: [.accentColor, .cyan], startPoint: .bottomLeading, endPoint: .topTrailing)
+    private var tint: Color { EchoDesign.tint(.settings) }
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
@@ -93,8 +93,8 @@ private struct EqualizerCurve: View {
                     .stroke(.secondary.opacity(0.15), style: StrokeStyle(lineWidth: 1, dash: [3, 5]))
                 Path { path in
                     path.addPath(curve); path.addLine(to: CGPoint(x: width, y: height)); path.addLine(to: CGPoint(x: 0, y: height)); path.closeSubpath()
-                }.fill(LinearGradient(colors: [.accentColor.opacity(0.25), .cyan.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                curve.stroke(LinearGradient(colors: [.accentColor, .cyan], startPoint: .leading, endPoint: .trailing), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }.fill(LinearGradient(colors: [Color.accentColor.opacity(0.18), Color.accentColor.opacity(0)], startPoint: .top, endPoint: .bottom))
+                curve.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
         }.accessibilityHidden(true)
     }
@@ -109,7 +109,7 @@ private struct EqualizerFader: View {
             let y = 12 + CGFloat(12 - gain) / 24 * height
             ZStack(alignment: .top) {
                 Capsule().fill(.primary.opacity(0.08)).frame(width: 5).padding(.vertical, 12)
-                Capsule().fill(LinearGradient(colors: [.accentColor, .cyan], startPoint: .bottom, endPoint: .top))
+                Capsule().fill(Color.accentColor)
                     .frame(width: 5, height: max(1, geometry.size.height - y - 12)).offset(y: y)
                 RoundedRectangle(cornerRadius: 8).fill(.regularMaterial).frame(width: 30, height: 22)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(.primary.opacity(0.2), lineWidth: 1))

@@ -216,7 +216,7 @@ struct BridgeView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .echoSurface(28)
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
         .animation(.snappy, value: songCount)

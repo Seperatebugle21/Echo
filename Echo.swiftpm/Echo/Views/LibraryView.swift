@@ -1031,10 +1031,8 @@ struct ArtistDetailView: View {
     var body: some View {
         EchoCollectionPage(artworkSong: heroSong, searchText: $searchText) { colors in
             VStack(alignment: .leading, spacing: 12) {
-                EchoCollectionPill(text: Text("collection_kind_artist"), tint: colors.tint)
-
                 Text(artist.name)
-                    .font(.system(size: 34, weight: .heavy))
+                    .font(EchoDesign.displayFont(.title))
                     .foregroundStyle(colors.tint)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -1049,9 +1047,8 @@ struct ArtistDetailView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(colors.tint)
-                            .frame(width: 50, height: 50)
-                            .background(colors.tint.opacity(0.1), in: .circle)
-                            .overlay { Circle().strokeBorder(colors.tint.opacity(0.4), lineWidth: 1) }
+                            .frame(width: 48, height: 48)
+                            .background(EchoDesign.surface, in: .circle)
                             .contentShape(.circle)
                     }
                     .buttonStyle(HomePressStyle())
@@ -1106,8 +1103,8 @@ struct ArtistDetailView: View {
                     .clipShape(.rect(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .font(.body)
+                        .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
                         .lineLimit(1)
                     Text(song.album ?? song.artist)
                         .font(.subheadline)
@@ -1118,7 +1115,7 @@ struct ArtistDetailView: View {
                 if isCurrent {
                     Image(systemName: "waveform")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(Color.accentColor)
                         .symbolEffect(.variableColor.iterative, isActive: audioPlayer.isPlaying)
                 }
             }
@@ -1126,7 +1123,7 @@ struct ArtistDetailView: View {
             .padding(.vertical, 8)
             .background {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(tint.opacity(isCurrent ? 0.14 : 0))
+                    .fill(Color.clear)
                     .padding(.horizontal, 8)
             }
             .contentShape(.rect)
@@ -1300,20 +1297,14 @@ struct AlbumDetailView: View {
     var body: some View {
         EchoCollectionPage(artworkSong: songs.first, searchText: $searchText, searchActive: $searching) { colors in
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    EchoCollectionPill(text: Text("collection_kind_album"), tint: colors.tint)
-                    if let genre = songs.compactMap(\.genre).first(where: { !$0.isEmpty }) {
-                        EchoCollectionPill(text: Text(verbatim: genre), tint: colors.tint)
-                    }
-                }
                 Text(album.name)
-                    .font(.system(size: 34, weight: .heavy))
+                    .font(EchoDesign.displayFont(.title))
                     .foregroundStyle(colors.tint)
                     .fixedSize(horizontal: false, vertical: true)
 
                 artistLine
 
-                Text(verbatim: meta)
+                Text(verbatim: ([songs.compactMap(\.genre).first(where: { !$0.isEmpty })].compactMap { $0 } + [meta]).joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -1442,7 +1433,7 @@ struct AlbumDetailView: View {
                         if isCurrent {
                             Image(systemName: "waveform")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(tint)
+                                .foregroundStyle(Color.accentColor)
                                 .symbolEffect(.variableColor.iterative, isActive: audioPlayer.isPlaying)
                         } else {
                             Text(verbatim: "\(number)")
@@ -1454,8 +1445,8 @@ struct AlbumDetailView: View {
                     .frame(width: 26)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(song.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(tint)
+                            .font(.body)
+                            .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
                             .lineLimit(1)
                         Text(song.artist)
                             .font(.subheadline)
@@ -1473,7 +1464,7 @@ struct AlbumDetailView: View {
                 Image(systemName: "ellipsis")
                     .rotationEffect(.degrees(90))
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
@@ -1484,7 +1475,7 @@ struct AlbumDetailView: View {
         // The playing track sits on a soft tinted card, like Joi Tunes.
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(tint.opacity(isCurrent ? 0.14 : 0))
+                .fill(Color.clear)
                 .padding(.horizontal, 8)
         }
         .animation(.easeInOut(duration: 0.25), value: isCurrent)

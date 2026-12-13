@@ -21,7 +21,14 @@ struct NowPlayingView: View {
 
     /// Declared by the expanding surface so the flying cover can land exactly on the real one.
     static let coordinateSpaceName = "EchoNowPlayingSpace"
-    static let artworkCornerRadius: CGFloat = 22
+    /// Follows the style: a soft card (Standard), a near-square sleeve (Hi-fi, Crate).
+    static var artworkCornerRadius: CGFloat {
+        switch EchoTheme.shared.style {
+        case .standard: 14
+        case .hifi: 4
+        case .crate: 2
+        }
+    }
 
     /// Apple-style breathing: the cover sits back slightly while paused.
     static func artworkScale(isPlaying: Bool, isPreparing: Bool) -> CGFloat {
@@ -824,7 +831,7 @@ struct NowPlayingView: View {
     /// lyrics/queue header, breathes with play/pause when large, and changes with the song.
     private func coverLayer(frame: CGRect, big: Bool, full: Bool) -> some View {
         let playing = artworkScale == 1
-        let radius: CGFloat = full ? 0 : big ? Self.artworkCornerRadius : 10
+        let radius: CGFloat = full ? 0 : big ? Self.artworkCornerRadius : EchoDesign.artworkRadius(10)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let card = big && !full
         let cardShadow = card && !artworkHidden

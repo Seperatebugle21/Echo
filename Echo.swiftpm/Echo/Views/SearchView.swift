@@ -636,8 +636,6 @@ struct SearchView: View {
                 HStack(spacing: 16) {
                     SongArtworkView(song: song, cornerRadius: 14)
                         .frame(width: 92, height: 92)
-                        .echoArtworkGlow(radius: 16, opacity: 0.6)
-                        .shadow(color: .black.opacity(0.2), radius: 10, y: 6)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(song.title).font(.title3.bold()).foregroundStyle(.primary).lineLimit(2)
                         Text(song.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -645,24 +643,15 @@ struct SearchView: View {
                     Spacer(minLength: 0)
                     Image(systemName: audioPlayer.currentSong?.id == song.id && audioPlayer.isPlaying ? "waveform" : "play.fill")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(EchoDesign.onSignal)
                         .symbolEffect(.variableColor.iterative, isActive: audioPlayer.currentSong?.id == song.id && audioPlayer.isPlaying)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 46, height: 46)
-                        .background(Color.accentColor, in: .circle)
+                        .background(EchoDesign.signal(.search), in: .circle)
                 }
                 .padding(14)
-                .background {
-                    ZStack {
-                        Rectangle().fill(.thinMaterial)
-                        SongArtworkView(song: song, cornerRadius: 0)
-                            .blur(radius: 40)
-                            .opacity(0.35)
-                    }
-                }
-                .clipShape(.rect(cornerRadius: 22, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.primary.opacity(0.06)) }
-                .contentShape(.rect(cornerRadius: 22))
+                .echoSurface(22)
+                .contentShape(.rect(cornerRadius: EchoDesign.cornerRadius(22)))
             }
             .buttonStyle(HomePressStyle())
             .padding(.horizontal, 20)

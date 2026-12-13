@@ -217,11 +217,10 @@ struct SleepTimerView: View {
     private var header: some View {
         HStack(spacing: 14) {
             Image(systemName: player.sleepTimer.isActive ? "moon.zzz.fill" : "moon.stars.fill")
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.indigo.gradient)
+                .font(.title2)
+                .foregroundStyle(.tint)
                 .symbolEffect(.bounce, value: player.sleepTimer.isActive)
-                .frame(width: 50, height: 50)
-                .glassEffect(.regular.tint(.indigo.opacity(0.25)), in: .circle)
+                .frame(width: 36, height: 50)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("sleep_title").font(EchoDesign.sectionFont)
@@ -246,13 +245,13 @@ struct SleepTimerView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Circle()
                             .trim(from: 0, to: player.sleepTimer.remainingFraction(at: context.date))
-                            .stroke(Color.accentColor.gradient, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .animation(.linear(duration: 1), value: context.date)
                     }
                 } else {
                     Circle().trim(from: 0, to: 1)
-                        .stroke(Color.accentColor.gradient, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 }
                 Image(systemName: "moon.fill").font(.headline).foregroundStyle(Color.accentColor)
             }
@@ -260,7 +259,7 @@ struct SleepTimerView: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 SleepTimerStatus(state: player.sleepTimer)
-                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .font(EchoDesign.displayFont(.title).monospacedDigit())
                     .contentTransition(.numericText(countsDown: true))
                 if let deadline = player.sleepTimer.deadline {
                     Text("sleep_pauses_at \(deadline.formatted(date: .omitted, time: .shortened))")
@@ -281,7 +280,7 @@ struct SleepTimerView: View {
             .accessibilityLabel("sleep_cancel")
         }
         .padding(16)
-        .glassEffect(.regular.tint(Color.accentColor.opacity(0.12)), in: .rect(cornerRadius: 26))
+        .background(.primary.opacity(0.06), in: .rect(cornerRadius: EchoDesign.cornerRadius(22), style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

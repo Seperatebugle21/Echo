@@ -298,21 +298,19 @@ struct FetchTopResultCard: View {
     private var content: some View {
         HStack(spacing: 16) {
             FetchResultCover(result: result, size: 108)
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
+                .homeCoverShadow()
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(result.title)
-                    .font(.title3.bold())
+                    .font(EchoDesign.displayFont(.title3))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 HStack(spacing: 5) {
                     Text(result.kindLabel)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.13), in: Capsule())
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
                     if !result.subtitle.isEmpty {
+                        Text(verbatim: "·").font(.subheadline).foregroundStyle(.tertiary).accessibilityHidden(true)
                         Text(result.subtitle)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)

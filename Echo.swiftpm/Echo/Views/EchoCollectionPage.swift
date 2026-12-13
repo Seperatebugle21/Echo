@@ -4,7 +4,9 @@ import ImageIO
 
 /// Colors of an album or artist page, taken from its cover.
 struct EchoCollectionColors {
+    /// Text and outline buttons: neutral, so the cover is the only colour on the page.
     var tint: Color
+    /// The cover's colour, washed softly over the top of the page.
     var background: [Color]
     static let plain = EchoCollectionColors(tint: .primary, background: [])
 }
@@ -145,9 +147,7 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
         let dark = colorScheme == .dark
         let background = (dark ? palette.darkBackground : palette.lightBackground)
             .map { Color(red: $0.r, green: $0.g, blue: $0.b) }
-        let tint = (dark ? palette.accentForDark : palette.accentForLight)
-            .map { Color(red: $0.r, green: $0.g, blue: $0.b) } ?? .primary
-        return EchoCollectionColors(tint: tint, background: background)
+        return EchoCollectionColors(tint: .primary, background: background)
     }
 
     /// Collages and covers with a light border sit on the page as a rounded card.
@@ -203,11 +203,13 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         }
         .background {
-            ZStack {
-                if colors.background.count > 1 {
-                    LinearGradient(colors: colors.background, startPoint: .top, endPoint: .bottom)
-                } else if let color = colors.background.first {
-                    color
+            ZStack(alignment: .top) {
+                EchoTheme.shared.style == .standard ? Color(uiColor: .systemBackground) : EchoDesign.ground
+                // Standard lets the cover's colour fall softly over the top of the page.
+                if EchoTheme.shared.style == .standard, let color = colors.background.first {
+                    LinearGradient(colors: [color.opacity(colorScheme == .dark ? 0.55 : 0.35), color.opacity(0)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 560)
                 }
             }
             .ignoresSafeArea()
@@ -324,10 +326,10 @@ struct EchoCollectionPage<Info: View, Rows: View>: View {
                             cover(image)
                         }
                     }
-                    .clipShape(.rect(cornerRadius: 26, style: .continuous))
-                    .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
+                    .clipShape(.rect(cornerRadius: EchoDesign.artworkRadius(16), style: .continuous))
+                    .shadow(color: .black.opacity(0.22), radius: 16, y: 10)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 44)
             .padding(.top, topInset + 4)
             .accessibilityHidden(true)
         } else {
@@ -472,9 +474,8 @@ struct EchoCollectionIconButton: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(tint)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 50, height: 50)
-                .background(tint.opacity(0.1), in: .circle)
-                .overlay { Circle().strokeBorder(tint.opacity(0.4), lineWidth: 1) }
+                .frame(width: 48, height: 48)
+                .background(EchoDesign.surface, in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(HomePressStyle())
@@ -500,8 +501,8 @@ struct EchoCollectionPlayButtons: View {
             .accessibilityLabel("shuffle_action")
             Button(action: play) {
                 let style = EchoTheme.shared.style
-                let fill = style == .standard ? tint : EchoDesign.signal()
-                let glyph: Color = style == .standard ? .black.opacity(0.82) : EchoDesign.onSignal
+                let fill = EchoDesign.signal()
+                let glyph: Color = EchoDesign.onSignal
                 Image(systemName: "play.fill")
                     .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(glyph)
@@ -520,6 +521,6 @@ struct EchoCollectionPlayButtons: View {
 struct EchoCollectionDivider: View {
     let tint: Color
     var body: some View {
-        Rectangle().fill(tint.opacity(0.22)).frame(height: 1)
+        Rectangle().fill(.separator).frame(height: 0.5)
     }
 }

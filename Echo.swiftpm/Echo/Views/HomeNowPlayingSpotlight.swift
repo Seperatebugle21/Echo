@@ -41,11 +41,7 @@ struct HomeNowPlayingSpotlight: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { source.frame = $0 }
                 .frame(height: typeSize.isAccessibilitySize ? max(cardHeight, 280) : cardHeight)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("homeview_empty_title", systemImage: "music.note").font(.headline)
-                    Text("homeview_empty_description").font(.subheadline).foregroundStyle(.secondary)
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                    .echoSurface(22)
+                HomeEmptyLibrary()
             }
         }.sensoryFeedback(.selection, trigger: playbackFeedback)
     }
@@ -71,6 +67,45 @@ struct HomeNowPlayingSpotlight: View {
 
 private final class HomeSpotlightGeometry { var frame: CGRect = .zero }
 
+/// Home before the first song: what to do next, with the two ways in.
+private struct HomeEmptyLibrary: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Image(systemName: "music.note")
+                .font(.system(size: 28, weight: .regular))
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("homeview_empty_title")
+                    .font(EchoDesign.displayFont(.title2))
+                    .accessibilityAddTraits(.isHeader)
+                Text("homeview_empty_description")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                Button { AppRouter.shared.open(.fetch) } label: {
+                    Label("library_add_fetch", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(EchoPrimaryButtonStyle())
+                .accessibilityIdentifier("home-empty-fetch")
+                Button { AppRouter.shared.open(.tab(.library)) } label: {
+                    Label("library_add_files", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(EchoPrimaryButtonStyle(prominent: false))
+                .accessibilityIdentifier("home-empty-import")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .echoSurface(22)
+    }
+}
+
 /// The same noninteractive face is used while Home's card grows into Now Playing.
 struct HomeNowPlayingCardFace: View {
     let song: Song
@@ -90,12 +125,10 @@ struct HomeNowPlayingCardFace: View {
     var body: some View {
         let coverSide = min(116, size.width * 0.34)
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(LocalizedStringKey(player.currentSong == nil ? "home_ready_to_play" : "home_now_playing"))
-                    .font(.system(size: 9, weight: .semibold)).tracking(2)
-                    .contentTransition(.opacity)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(song.title).font(.title3.bold()).lineLimit(2)
+            VStack(alignment: .leading, spacing: 4) {
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(song.title).font(.title3.weight(.bold)).lineLimit(2)
                     Text(song.artist).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                 }
                 .id(song.id)
@@ -103,15 +136,14 @@ struct HomeNowPlayingCardFace: View {
                     : AnyTransition.asymmetric(
                         insertion: AnyTransition.offset(y: 12).combined(with: AnyTransition.opacity),
                         removal: AnyTransition.offset(y: -12).combined(with: AnyTransition.opacity)))
-                HomePlaybackWave()
-                    .frame(height: 28).padding(.top, 2)
+                Text(LocalizedStringKey(player.currentSong == nil ? "home_ready_to_play" : "home_now_playing"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .contentTransition(.opacity)
+                Spacer(minLength: 0)
                 HomePlaybackProgress(isActive: player.currentSong != nil)
             }.frame(maxWidth: .infinity, alignment: .leading)
             ZStack(alignment: .bottomTrailing) {
-                // The record slides out from behind the sleeve and spins while the song plays.
-                HomeSpinningVinyl(song: song, spinning: playing && !reduceMotion)
-                    .frame(width: coverSide, height: coverSide)
-                    .offset(x: playing ? 22 : 10)
                 SongArtworkView(song: song, cornerRadius: 12)
                     .id(song.id)
                     .transition(AnyTransition.scale(scale: 0.9).combined(with: AnyTransition.opacity))
@@ -121,7 +153,7 @@ struct HomeNowPlayingCardFace: View {
         .foregroundStyle(.white).padding(16)
         .frame(width: size.width, height: size.height)
         .background { HomeSpotlightSurface(song: song, animated: playing) }
-        .clipShape(.rect(cornerRadius: 22))
+        .clipShape(.rect(cornerRadius: EchoDesign.cornerRadius(22), style: .continuous))
         .animation(EchoMotion.motion(EchoMotion.fluid, reduceMotion: reduceMotion), value: song.id)
         .animation(EchoMotion.motion(EchoMotion.bouncy, reduceMotion: reduceMotion), value: playing)
         .overlay(alignment: .trailing) {
@@ -155,13 +187,9 @@ private struct HomePlaybackProgress: View {
         let time = isActive && player.currentTime.isFinite ? max(0, player.currentTime) : 0
         HStack(spacing: 6) {
             Text(verbatim: formatted(time))
-            GeometryReader { geometry in
-                Capsule().fill(.white.opacity(0.25))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Color.accentColor)
-                            .frame(width: geometry.size.width * (duration > 0 ? min(1, time / duration) : 0))
-                    }
-            }.frame(height: 4)
+            EchoProgressScale(value: duration > 0 ? time / duration : 0, active: true,
+                              fill: .white, track: .white.opacity(0.28))
+                .frame(height: EchoTheme.shared.style == .hifi ? 9 : 4)
             Text(verbatim: formatted(duration))
         }.font(.system(size: 10, weight: .medium)).monospacedDigit()
             .accessibilityElement(children: .ignore)

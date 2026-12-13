@@ -60,10 +60,8 @@ struct EchoStationCover: View {
     private func caption(size: CGFloat, color: Color, large: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: size * 0.02) {
             Text("station_label")
-                .font(.system(size: max(8, size * 0.065), weight: .heavy))
-                .tracking(1.2)
-                .textCase(.uppercase)
-                .foregroundStyle(color.opacity(0.85))
+                .font(.system(size: max(9, size * 0.07), weight: .semibold))
+                .foregroundStyle(color.opacity(0.8))
             Text(station.title)
                 .font(.system(size: max(12, size * (large ? 0.13 : 0.11)), weight: .heavy))
                 .foregroundStyle(color)

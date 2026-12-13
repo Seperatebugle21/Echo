@@ -141,7 +141,7 @@ struct ListeningStatisticsView: View {
             Label("smart_listening_time", systemImage: "headphones")
                 .font(.subheadline.weight(.semibold)).opacity(0.9)
             Text(SmartMusicFormatting.duration(current.seconds))
-                .font(.system(size: 46, weight: .bold, design: .rounded))
+                .font(EchoDesign.displayFont(.largeTitle).monospacedDigit())
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .contentTransition(.numericText())
             if current.seconds > 0 {
@@ -158,21 +158,10 @@ struct ListeningStatisticsView: View {
                 Text("stats_empty").font(.callout).opacity(0.9)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(EchoDesign.onSignal)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 110, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.12))
-                        .offset(x: 18, y: -10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        }
-        .shadow(color: Color.accentColor.opacity(0.3), radius: 16, y: 8)
+        .background(EchoDesign.signal(.home), in: .rect(cornerRadius: EchoDesign.cornerRadius(22), style: .continuous))
     }
 
     private func changeBadge(current: Double, previous: Double) -> some View {
@@ -228,7 +217,7 @@ struct ListeningStatisticsView: View {
                     BarMark(x: .value(EchoLocalization.string("smart_day"), day.id, unit: unit),
                             y: .value(EchoLocalization.string("smart_minutes"), day.seconds / 60))
                         .foregroundStyle(day.id == peak?.id
-                                         ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.7)], startPoint: .top, endPoint: .bottom))
+                                         ? AnyShapeStyle(Color.accentColor)
                                          : AnyShapeStyle(Color.accentColor.opacity(0.35)))
                         .cornerRadius(kind == .month ? 3 : 6)
                         .accessibilityLabel(bucketLabel(day.id))

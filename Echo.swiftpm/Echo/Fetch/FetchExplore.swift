@@ -166,8 +166,8 @@ private struct FetchSpotlightCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 if let heading = item.heading, !heading.isEmpty {
-                    Text(heading.uppercased())
-                        .font(.caption2.weight(.bold))
+                    Text(heading)
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.8))
                 }
                 Text(item.title)

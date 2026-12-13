@@ -377,9 +377,8 @@ struct EchoShareImportView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(LocalizedStringKey("share_kind_" + receiver.payload.kind.rawValue))
-                        .font(.caption.weight(.bold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.tint)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
                     Text(receiver.payload.name.isEmpty ? EchoLocalization.string("share_title") : receiver.payload.name)
                         .font(EchoDesign.sectionFont)
                     if let subtitle = receiver.payload.subtitle, !subtitle.isEmpty {

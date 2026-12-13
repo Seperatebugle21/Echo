@@ -266,9 +266,9 @@ struct FetchView: View {
         HStack(spacing: 14) {
             Image(systemName: "link")
                 .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(EchoDesign.onSignal)
                 .frame(width: 46, height: 46)
-                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(EchoDesign.signal(.fetch), in: RoundedRectangle(cornerRadius: EchoDesign.cornerRadius(12), style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("fetch_link_title")

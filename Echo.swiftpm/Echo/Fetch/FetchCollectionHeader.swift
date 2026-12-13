@@ -115,24 +115,24 @@ private struct FetchCollectionActionTile: View {
                 ZStack {
                     if action.busy {
                         ProgressView()
-                            .tint(action.prominent ? .white : .accentColor)
+                            .tint(action.prominent ? EchoDesign.onSignal : EchoDesign.tint(.fetch))
                     } else {
                         Image(systemName: action.systemImage)
                             .font(.system(size: 15, weight: .bold))
                     }
                 }
                 .frame(width: 32, height: 32)
-                .foregroundStyle(action.prominent ? Color.accentColor : Color.white)
-                .background(action.prominent ? Color.white : Color.accentColor, in: Circle())
+                .foregroundStyle(action.prominent ? EchoDesign.signal(.fetch) : EchoDesign.onSignal)
+                .background(action.prominent ? EchoDesign.onSignal : EchoDesign.signal(.fetch), in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(action.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(action.prominent ? Color.white : Color.primary)
+                        .foregroundStyle(action.prominent ? EchoDesign.onSignal : Color.primary)
                         .lineLimit(2)
                     Text(action.detail)
                         .font(.caption)
-                        .foregroundStyle(action.prominent ? Color.white.opacity(0.82) : Color.secondary)
+                        .foregroundStyle(action.prominent ? EchoDesign.onSignal.opacity(0.82) : Color.secondary)
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,17 +140,8 @@ private struct FetchCollectionActionTile: View {
             }
             .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
             .padding(14)
-            .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(action.prominent ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.primary.opacity(0.06)))
-            }
-            .overlay {
-                if !action.prominent {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.primary.opacity(0.07), lineWidth: 1)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .echoSurface(18, fill: action.prominent ? EchoDesign.signal(.fetch) : nil)
+            .contentShape(RoundedRectangle(cornerRadius: EchoDesign.cornerRadius(18), style: .continuous))
         }
         .buttonStyle(HomePressStyle())
         .disabled(action.disabled || action.busy)

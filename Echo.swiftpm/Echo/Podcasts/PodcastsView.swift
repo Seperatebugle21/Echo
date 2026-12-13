@@ -227,12 +227,6 @@ private struct PodcastsOverview: View {
             }
         }
         .padding(.bottom, 32)
-        // The artwork of what you are listening to tints the top of the page.
-        .background(alignment: .top) {
-            if let episode = continuing.first {
-                PodcastAmbientGlow(url: episode.artworkURL).offset(y: -260)
-            }
-        }
     }
 }
 
@@ -292,8 +286,6 @@ private struct PodcastResumeHero: View {
             } label: {
                 HStack(spacing: 16) {
                     PodcastArtwork(url: episode.artworkURL, size: 92)
-                        .echoArtworkGlow(radius: 16, opacity: 0.6)
-                        .shadow(color: .black.opacity(0.2), radius: 10, y: 5)
 
                     VStack(alignment: .leading, spacing: 7) {
                         Text(episode.show.title)
@@ -301,7 +293,7 @@ private struct PodcastResumeHero: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         Text(episode.title)
-                            .font(.title3.bold())
+                            .font(EchoDesign.rowTitleFont.weight(.semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(2)
 
@@ -319,47 +311,39 @@ private struct PodcastResumeHero: View {
             .buttonStyle(HomePressStyle())
 
             if let progress {
-                ProgressView(value: progress)
-                    .tint(.accentColor)
+                EchoProgressScale(value: progress, active: isCurrentEpisode, fill: EchoDesign.tint(.podcasts))
+                    .frame(height: 10)
+                    .accessibilityElement()
                     .accessibilityLabel("podcasts_progress")
                     .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
             }
 
-            GlassEffectContainer(spacing: 12) {
-                HStack(spacing: 12) {
-                    Button {
-                        if isCurrentEpisode {
-                            player.togglePlayPause()
-                        } else {
-                            player.playPodcast(episode)
-                        }
-                    } label: {
-                        Label(
-                            LocalizedStringKey(isCurrentEpisode && player.isPlaying ? "podcasts_pause" : "podcasts_resume"),
-                            systemImage: isCurrentEpisode && player.isPlaying ? "pause.fill" : "play.fill"
-                        )
-                        .font(.headline)
+            HStack(spacing: 12) {
+                Button {
+                    if isCurrentEpisode {
+                        player.togglePlayPause()
+                    } else {
+                        player.playPodcast(episode)
                     }
-                    .buttonStyle(.glassProminent)
-
-                    PodcastEpisodeMenu(episode: episode)
-                        .frame(width: 46, height: 46)
-                        .glassEffect(.regular.interactive(), in: .circle)
-
-                    Spacer()
+                } label: {
+                    Label(
+                        LocalizedStringKey(isCurrentEpisode && player.isPlaying ? "podcasts_pause" : "podcasts_resume"),
+                        systemImage: isCurrentEpisode && player.isPlaying ? "pause.fill" : "play.fill"
+                    )
+                    .contentTransition(.symbolEffect(.replace))
                 }
+                .buttonStyle(EchoPrimaryButtonStyle(tab: .podcasts))
+                .fixedSize(horizontal: true, vertical: false)
+
+                PodcastEpisodeMenu(episode: episode)
+                    .frame(width: 48, height: 48)
+                    .background(EchoDesign.surfaceSunken, in: .circle)
+
+                Spacer(minLength: 0)
             }
         }
-        .padding(20)
-        .background(
-            LinearGradient(
-                colors: [Color.accentColor.opacity(0.20), Color.accentColor.opacity(0.04)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .padding(18)
+        .echoSurface(22)
         .padding(.horizontal)
         .transaction { transaction in
             if reduceMotion { transaction.disablesAnimations = true }
@@ -373,58 +357,18 @@ struct PodcastLibraryLinks: View {
     private let store = PodcastStore.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(EchoDesign.sectionFont)
-            // Three persistent cards: no lazy glass region that can lose its drawing.
-            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                GridRow {
-                    PodcastLibraryShortcut(title: "podcasts_saved_shows", symbol: "dot.radiowaves.left.and.right",
-                        color: .purple, count: store.savedShows.count, kind: .shows)
-                    PodcastLibraryShortcut(title: "podcasts_saved_episodes", symbol: "bookmark.fill",
-                        color: .orange, count: store.savedEpisodes.count, kind: .episodes)
-                }
-                GridRow {
-                    PodcastLibraryShortcut(title: "podcasts_downloads", symbol: "arrow.down.circle.fill",
-                        color: .blue, count: store.downloadedEpisodes.count, kind: .downloads)
-                        .gridCellColumns(2)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(EchoDesign.sectionFont).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                LibraryIndexRow(title: "podcasts_saved_shows", symbol: "dot.radiowaves.left.and.right",
+                                count: store.savedShows.count) { PodcastLibraryView(kind: .shows) }
+                LibraryIndexRow(title: "podcasts_saved_episodes", symbol: "bookmark",
+                                count: store.savedEpisodes.count) { PodcastLibraryView(kind: .episodes) }
+                LibraryIndexRow(title: "podcasts_downloads", symbol: "arrow.down.circle",
+                                count: store.downloadedEpisodes.count, showsDivider: false) { PodcastLibraryView(kind: .downloads) }
             }
         }
         .padding(.horizontal, horizontalPadding)
-    }
-}
-
-private struct PodcastLibraryShortcut: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let color: Color
-    let count: Int
-    let kind: PodcastLibraryView.Kind
-
-    var body: some View {
-        NavigationLink {
-            PodcastLibraryView(kind: kind)
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(color)
-                    .frame(width: 42, height: 42)
-                    .background(color.opacity(0.14), in: .circle)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(count, format: .number).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-            .echoSurface(24)
-            .overlay {
-                RoundedRectangle(cornerRadius: 24).strokeBorder(color.opacity(0.22), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .contentShape(.rect(cornerRadius: 24))
-        }
-        .buttonStyle(HomePressStyle())
     }
 }
 
@@ -445,14 +389,14 @@ struct PodcastRecommendationsSection: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 140)
-                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                .echoSurface(22)
                 .padding(.horizontal)
             } else if failed {
                 ContentUnavailableView {
                     Label("podcasts_recommendations_error", systemImage: "wifi.exclamationmark")
                 } actions: {
                     Button("podcasts_retry", action: retry)
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal)
@@ -572,14 +516,12 @@ private struct PodcastEpisodeStrip: View {
             PodcastSectionHeader(title: title)
 
             ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 14) {
-                    LazyHStack(spacing: 14) {
-                        ForEach(episodes) { episode in
-                            PodcastEpisodeCompactCard(episode: episode).echoRailItem()
-                        }
+                LazyHStack(spacing: 14) {
+                    ForEach(episodes) { episode in
+                        PodcastEpisodeCompactCard(episode: episode).echoRailItem()
                     }
-                    .scrollTargetLayout()
                 }
+                .scrollTargetLayout()
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.hidden)
@@ -622,8 +564,9 @@ private struct PodcastEpisodeCompactCard: View {
             }
 
             if let progress {
-                ProgressView(value: progress)
-                    .tint(.accentColor)
+                EchoProgressScale(value: progress, active: isPlaying, fill: EchoDesign.tint(.podcasts))
+                    .frame(height: 10)
+                    .accessibilityElement()
                     .accessibilityLabel("podcasts_progress")
             }
 
@@ -639,12 +582,13 @@ private struct PodcastEpisodeCompactCard: View {
                     systemImage: isPlaying ? "pause.fill" : "play.fill"
                 )
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
+            .tint(EchoDesign.tint(.podcasts))
         }
         .padding(16)
         .frame(width: 280, alignment: .leading)
         .frame(minHeight: 174, alignment: .topLeading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .echoSurface(22)
     }
 }
 
@@ -985,7 +929,7 @@ struct PodcastEpisodeRow: View {
             }
         }
         .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .echoSurface(20)
     }
 }
 
@@ -1022,42 +966,5 @@ struct PodcastEpisodeMenu: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("podcasts_episode_options")
-    }
-}
-
-/// A soft wash of a podcast's artwork colors behind the top of a page.
-private struct PodcastAmbientGlow: View {
-    let url: URL?
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .blur(radius: 60)
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 460)
-        .clipped()
-        .saturation(1.4)
-        .opacity(colorScheme == .dark ? 0.5 : 0.35)
-        .mask {
-            LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
-        }
-        .animation(EchoMotion.ambient, value: image == nil)
-        .task(id: url) {
-            guard let url else { image = nil; return }
-            let loaded = await PodcastArtworkCache.shared.image(for: url)
-            guard !Task.isCancelled else { return }
-            image = loaded
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

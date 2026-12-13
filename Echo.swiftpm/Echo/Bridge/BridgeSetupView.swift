@@ -104,7 +104,7 @@ struct BridgeSetupView: View {
                 .disabled(device.connectionStatus == "Connecting...")
         }
         .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .echoSurface(22)
     }
 
     private func step<Action: View>(_ number: Int, symbol: String, title: LocalizedStringKey, detail: String,
@@ -127,7 +127,7 @@ struct BridgeSetupView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .echoSurface(24)
     }
 }
 
@@ -276,7 +276,7 @@ struct BridgeTransferSheet: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .echoSurface(22)
             Text("bridge_done_detail")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

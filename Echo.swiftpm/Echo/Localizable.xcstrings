@@ -15715,55 +15715,55 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NOW PLAYING"
+            "value" : "Now playing"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NU AAN HET SPELEN"
+            "value" : "Speelt nu"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EN COURS"
+            "value" : "En cours de lecture"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LÄUFT GERADE"
+            "value" : "Läuft gerade"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SONANDO AHORA"
+            "value" : "Sonando ahora"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IN RIPRODUZIONE"
+            "value" : "In riproduzione"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A TOCAR"
+            "value" : "A tocar agora"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TERAZ GRA"
+            "value" : "Teraz odtwarzane"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ŞİMDİ ÇALIYOR"
+            "value" : "Şimdi çalıyor"
           }
         },
         "ja" : {
@@ -15792,73 +15792,73 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "READY TO PLAY"
+            "value" : "Pick up where you left off"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KLAAR OM AF TE SPELEN"
+            "value" : "Ga verder waar je was"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PRÊT À ÉCOUTER"
+            "value" : "Reprenez où vous en étiez"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BEREIT ZUM ABSPIELEN"
+            "value" : "Mach weiter, wo du warst"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LISTO PARA SONAR"
+            "value" : "Sigue donde lo dejaste"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PRONTO DA ASCOLTARE"
+            "value" : "Riprendi da dove eri"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PRONTO A TOCAR"
+            "value" : "Continua onde ficaste"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GOTOWE DO ODTWORZENIA"
+            "value" : "Wróć tam, gdzie skończyłeś"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ÇALMAYA HAZIR"
+            "value" : "Kaldığın yerden devam et"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再生準備完了"
+            "value" : "続きから再生"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "재생 준비 완료"
+            "value" : "이어서 듣기"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "准备播放"
+            "value" : "从上次停下的地方继续"
           }
         }
       }
@@ -65766,73 +65766,73 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voeg muziek toe via Fetch of je bibliotheek."
+            "value" : "Importeer bestanden via het tabblad Bibliotheek of zoek nummers in Fetch. Daarna spelen ze offline."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add music via Fetch or your library."
+            "value" : "Import files from the Library tab, or find songs in Fetch. They play offline from then on."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoutez de la musique via Fetch ou votre bibliothèque."
+            "value" : "Importez des fichiers depuis l’onglet Bibliothèque ou trouvez des morceaux dans Fetch. Ils se lisent ensuite hors ligne."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Füge Musik über Fetch oder deine Mediathek hinzu."
+            "value" : "Importiere Dateien im Tab „Mediathek“ oder finde Songs in Fetch. Danach laufen sie offline."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añade música con Obtener o desde tu biblioteca."
+            "value" : "Importa archivos desde la pestaña Biblioteca o busca canciones en Obtener. Después suenan sin conexión."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aggiungi musica tramite Recupera o dalla tua libreria."
+            "value" : "Importa file dalla scheda Libreria o trova brani in Recupera. Da lì si ascoltano offline."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adiciona música através de Obter ou da tua biblioteca."
+            "value" : "Importa ficheiros no separador Biblioteca ou encontra músicas em Obter. Depois tocam offline."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dodaj muzykę przez Pobieranie lub z biblioteki."
+            "value" : "Zaimportuj pliki w karcie Biblioteka albo znajdź utwory w karcie Pobieranie. Potem grają offline."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Getir veya arşivin üzerinden müzik ekle."
+            "value" : "Arşiv sekmesinden dosya içe aktar veya Getir’de şarkı bul. Sonrasında çevrimdışı çalarlar."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取得またはライブラリから音楽を追加しましょう。"
+            "value" : "ライブラリタブからファイルを読み込むか、「取得」で曲を探しましょう。以降はオフラインで再生できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "받기 또는 보관함에서 음악을 추가하세요."
+            "value" : "보관함 탭에서 파일을 가져오거나 받기 탭에서 노래를 찾으세요. 그 뒤로는 오프라인으로 재생됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通过“获取”或资料库添加音乐。"
+            "value" : "在“资料库”标签页导入文件，或在“获取”中查找歌曲。之后即可离线播放。"
           }
         }
       }
@@ -65843,73 +65843,73 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nog geen muziek"
+            "value" : "Je bibliotheek is leeg"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Music Yet"
+            "value" : "Your library is empty"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas encore de musique"
+            "value" : "Votre bibliothèque est vide"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine Musik"
+            "value" : "Deine Mediathek ist leer"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aún no hay música"
+            "value" : "Tu biblioteca está vacía"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ancora nessuna musica"
+            "value" : "La tua libreria è vuota"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ainda não há música"
+            "value" : "A tua biblioteca está vazia"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brak muzyki"
+            "value" : "Twoja biblioteka jest pusta"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Henüz Müzik Yok"
+            "value" : "Kitaplığın boş"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音楽はまだありません"
+            "value" : "ライブラリは空です"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "음악이 아직 없습니다"
+            "value" : "보관함이 비어 있습니다"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还没有音乐"
+            "value" : "你的资料库是空的"
           }
         }
       }
@@ -79997,76 +79997,77 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je muziek, je bibliotheek en je luisterervaring — samengebracht op één plek."
+            "value" : "Speel de muziek die je hebt. Echo houdt alles op orde, leert wat je mooi vindt en haalt op wat ontbreekt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your music, your library and your listening experience — brought together in one place."
+            "value" : "Play the music you own. Echo keeps it in order, learns what you like and fetches what’s missing."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre musique, votre bibliothèque et votre expérience d’écoute — réunies au même endroit."
+            "value" : "Écoutez la musique que vous possédez. Echo la range, apprend vos goûts et récupère ce qui manque."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine Musik, deine Mediathek und dein Hörerlebnis — an einem Ort vereint."
+            "value" : "Hör die Musik, die dir gehört. Echo hält Ordnung, lernt deinen Geschmack und holt, was noch fehlt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu música, tu biblioteca y tu forma de escuchar, reunidas en un solo lugar."
+            "value" : "Escucha la música que tienes. Echo la mantiene en orden, aprende lo que te gusta y obtiene lo que falta."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La tua musica, la tua libreria e il tuo modo di ascoltare, riuniti in un unico posto."
+            "value" : "Ascolta la musica che possiedi. Echo la tiene in ordine, impara i tuoi gusti e recupera ciò che manca."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A tua música, a tua biblioteca e a tua forma de ouvir, reunidas num só lugar."
+            "value" : "Ouve a música que é tua. O Echo mantém tudo arrumado, aprende o que gostas e obtém o que falta."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Twoja muzyka, biblioteka i sposób słuchania — wszystko w jednym miejscu."
+            "value" : "Słuchaj muzyki, którą masz. Echo dba o porządek, uczy się, co lubisz, i pobiera to, czego brakuje."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Müziğin, arşivin ve dinleme deneyimin — hepsi tek bir yerde."
+            "value" : "Sahip olduğun müziği çal. Echo düzeni korur, neyi sevdiğini öğrenir ve eksik olanı getirir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あなたの音楽、ライブラリ、リスニング体験を、ひとつの場所に。"
+            "value" : "手持ちの音楽を再生。Echoが整理し、好みを学び、足りない曲を取得します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나의 음악, 보관함, 감상 경험을 한곳에."
+            "value" : "가지고 있는 음악을 재생하세요. Echo가 정리하고, 취향을 익히고, 빠진 곡을 받아 옵니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的音乐、资料库和聆听体验，汇聚一处。"
+            "value" : "播放你拥有的音乐。Echo 帮你整理、了解你的喜好，并获取缺少的歌曲。"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "onboarding_welcome_chip_library" : {
       "localizations" : {
@@ -80377,76 +80378,77 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo houdt je nummers, playlists en favorieten samen en maakt ze makkelijk om te bekijken."
+            "value" : "Nummers, albums, artiesten en playlists, gesorteerd zodra ze binnenkomen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo keeps your songs, playlists and favourites together and makes them easy to browse."
+            "value" : "Songs, albums, artists and playlists, sorted as soon as they arrive."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo réunit vos morceaux, listes de lecture et favoris pour les parcourir facilement."
+            "value" : "Titres, albums, artistes et playlists, classés dès leur arrivée."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo hält deine Songs, Playlists und Favoriten zusammen und macht sie leicht durchsuchbar."
+            "value" : "Titel, Alben, Künstler und Playlists, sortiert, sobald sie da sind."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo reúne tus canciones, playlists y favoritos y hace que sea fácil explorarlos."
+            "value" : "Canciones, álbumes, artistas y playlists, ordenados en cuanto llegan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo tiene insieme brani, playlist e preferiti e li rende facili da sfogliare."
+            "value" : "Brani, album, artisti e playlist, ordinati appena arrivano."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Echo mantém juntas as tuas músicas, playlists e favoritos e torna-os fáceis de explorar."
+            "value" : "Músicas, álbuns, artistas e playlists, organizados assim que chegam."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo trzyma razem utwory, playlisty i ulubione, i ułatwia ich przeglądanie."
+            "value" : "Utwory, albumy, wykonawcy i playlisty, uporządkowane od razu po dodaniu."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo şarkılarını, çalma listelerini ve favorilerini bir arada tutar ve göz atmayı kolaylaştırır."
+            "value" : "Şarkılar, albümler, sanatçılar ve çalma listeleri, gelir gelmez düzenlenir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echoは曲、プレイリスト、お気に入りをまとめて、見やすく管理します。"
+            "value" : "曲、アルバム、アーティスト、プレイリストを追加したその場で整理。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo는 노래, 플레이리스트, 즐겨찾기를 한데 모아 쉽게 둘러볼 수 있게 해 줍니다."
+            "value" : "노래, 앨범, 아티스트, 플레이리스트를 추가하는 즉시 정리합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo 将你的歌曲、歌单和收藏集中在一起，浏览起来轻松方便。"
+            "value" : "歌曲、专辑、艺人和歌单，一添加就整理好。"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "onboarding_library_tile_songs" : {
       "localizations" : {
@@ -81821,76 +81823,77 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetch helpt je muziek te vinden, te downloaden en rechtstreeks aan je Echo-bibliotheek toe te voegen."
+            "value" : "Zoek een nummer of plak een link. Ophalen zet het meteen in je bibliotheek."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetch helps you find music, download it and add it directly to your Echo library."
+            "value" : "Search for a song or paste a link. Fetch downloads it straight into your library."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetch vous aide à trouver de la musique, la télécharger et l’ajouter directement à votre bibliothèque Echo."
+            "value" : "Cherchez un titre ou collez un lien. Récupérer l’ajoute directement à votre bibliothèque."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fetch hilft dir, Musik zu finden, herunterzuladen und direkt zu deiner Echo-Mediathek hinzuzufügen."
+            "value" : "Such einen Titel oder füge einen Link ein. Abrufen lädt ihn direkt in deine Mediathek."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obtener te ayuda a encontrar música, descargarla y añadirla directamente a tu biblioteca de Echo."
+            "value" : "Busca una canción o pega un enlace. Obtener la descarga directamente en tu biblioteca."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recupera ti aiuta a trovare musica, scaricarla e aggiungerla direttamente alla tua libreria Echo."
+            "value" : "Cerca un brano o incolla un link. Recupera lo scarica direttamente nella tua libreria."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obter ajuda-te a encontrar música, transferi-la e adicioná-la diretamente à tua biblioteca do Echo."
+            "value" : "Procura uma música ou cola uma ligação. Obter descarrega-a diretamente para a tua biblioteca."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pobieranie pomaga znaleźć muzykę, pobrać ją i dodać prosto do biblioteki Echo."
+            "value" : "Wyszukaj utwór lub wklej link. Pobieranie doda go prosto do biblioteki."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Getir, müzik bulmana, indirmene ve doğrudan Echo arşivine eklemene yardımcı olur."
+            "value" : "Bir şarkı ara ya da bağlantı yapıştır. Getir onu doğrudan arşivine indirir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "取得を使えば、音楽を探してダウンロードし、そのままEchoのライブラリに追加できます。"
+            "value" : "曲を検索するか、リンクを貼り付け。「取得」がそのままライブラリにダウンロードします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "받기를 사용하면 음악을 찾아 다운로드하고 바로 Echo 보관함에 추가할 수 있습니다."
+            "value" : "노래를 검색하거나 링크를 붙여 넣으세요. 받기가 바로 보관함에 다운로드합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“获取”帮助你查找音乐、下载并直接添加到 Echo 资料库。"
+            "value" : "搜索歌曲或粘贴链接，“获取”会直接下载到你的资料库。"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "onboarding_fetch_engine_badge" : {
       "localizations" : {
@@ -83721,13 +83724,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alles staat klaar"
+            "value" : "Je bent klaar"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything is ready"
+            "value" : "You’re all set"
           }
         },
         "fr" : {
@@ -83739,19 +83742,19 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alles ist bereit"
+            "value" : "Alles bereit"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todo está listo"
+            "value" : "Todo listo"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "È tutto pronto"
+            "value" : "Tutto pronto"
           }
         },
         "pt" : {
@@ -83775,13 +83778,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "準備が整いました"
+            "value" : "準備完了"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모든 준비가 끝났습니다"
+            "value" : "준비 완료"
           }
         },
         "zh-Hans" : {
@@ -83790,83 +83793,85 @@
             "value" : "一切就绪"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "onboarding_ready_subtitle" : {
       "localizations" : {
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo is ingesteld en klaar voor je muziek."
+            "value" : "Voeg je eerste nummers toe vanuit Bestanden, of haal iets nieuws op."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo is set up and ready for your music."
+            "value" : "Add your first songs from Files, or fetch something new."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo est configuré et prêt pour votre musique."
+            "value" : "Ajoutez vos premiers titres depuis Fichiers, ou récupérez quelque chose de nouveau."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo ist eingerichtet und bereit für deine Musik."
+            "value" : "Füg deine ersten Titel aus „Dateien“ hinzu oder ruf etwas Neues ab."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo está configurado y listo para tu música."
+            "value" : "Añade tus primeras canciones desde Archivos u obtén algo nuevo."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo è configurato e pronto per la tua musica."
+            "value" : "Aggiungi i primi brani da File, oppure recupera qualcosa di nuovo."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Echo está configurado e pronto para a tua música."
+            "value" : "Adiciona as primeiras músicas a partir de Ficheiros, ou obtém algo novo."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo jest skonfigurowane i gotowe na Twoją muzykę."
+            "value" : "Dodaj pierwsze utwory z aplikacji Pliki albo pobierz coś nowego."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo kuruldu ve müziğin için hazır."
+            "value" : "İlk şarkılarını Dosyalar’dan ekle ya da yeni bir şey getir."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echoのセットアップが完了し、音楽を楽しむ準備ができました。"
+            "value" : "「ファイル」から最初の曲を追加するか、新しい曲を取得しましょう。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo 설정이 완료되어 음악을 즐길 준비가 되었습니다."
+            "value" : "파일 앱에서 첫 노래를 추가하거나 새로운 곡을 받아 보세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Echo 已设置完成，随时为你播放音乐。"
+            "value" : "从“文件”添加第一批歌曲，或获取新的音乐。"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "onboarding_ready_library" : {
       "localizations" : {
@@ -84101,76 +84106,77 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je kunt beschikbare opties later aanpassen via Instellingen."
+            "value" : "Alles hier kun je later wijzigen in Instellingen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can change available options later from Settings."
+            "value" : "Everything here can be changed later in Settings."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous pourrez modifier les options disponibles plus tard dans Réglages."
+            "value" : "Tout ceci peut être modifié plus tard dans Réglages."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verfügbare Optionen kannst du später in den Einstellungen ändern."
+            "value" : "All das kannst du später in den Einstellungen ändern."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puedes cambiar las opciones disponibles más tarde en Ajustes."
+            "value" : "Puedes cambiar todo esto más tarde en Ajustes."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puoi cambiare le opzioni disponibili più tardi nelle Impostazioni."
+            "value" : "Puoi modificare tutto più tardi in Impostazioni."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Podes alterar as opções disponíveis mais tarde nas Definições."
+            "value" : "Podes alterar tudo isto mais tarde em Definições."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dostępne opcje możesz później zmienić w Ustawieniach."
+            "value" : "Wszystko to możesz później zmienić w Ustawieniach."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kullanılabilir seçenekleri daha sonra Ayarlar’dan değiştirebilirsin."
+            "value" : "Bunların hepsini daha sonra Ayarlar’dan değiştirebilirsin."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "利用可能なオプションはあとから設定で変更できます。"
+            "value" : "これらはあとで「設定」から変更できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사용 가능한 옵션은 나중에 설정에서 변경할 수 있습니다."
+            "value" : "모든 항목은 나중에 설정에서 바꿀 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你可以稍后在“设置”中更改可用选项。"
+            "value" : "这些都可以稍后在“设置”中更改。"
           }
         }
-      }
+      },
+      "extractionState" : "manual"
     },
     "select_cover_image_accessibility" : {
       "localizations" : {
@@ -166377,19 +166383,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a look and an icon. You can change both later in Settings."
+            "value" : "Pick a style and an icon. You can change both later in Settings."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kies een stijl en een icoon. Je kunt beide later aanpassen in Instellingen."
+            "value" : "Kies een stijl en een icoon. Je kunt beide later wijzigen in Instellingen."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle einen Look und ein Symbol. Beides kannst du später in den Einstellungen ändern."
+            "value" : "Wähl einen Stil und ein Symbol. Beides kannst du später in den Einstellungen ändern."
           }
         },
         "fr" : {
@@ -166401,49 +166407,49 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige un estilo y un icono. Puedes cambiarlos después en Ajustes."
+            "value" : "Elige un estilo y un icono. Puedes cambiar ambos más tarde en Ajustes."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli uno stile e un'icona. Puoi cambiarli in seguito nelle Impostazioni."
+            "value" : "Scegli uno stile e un’icona. Puoi cambiarli più tardi in Impostazioni."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha um visual e um ícone. Você pode mudar ambos depois em Ajustes."
+            "value" : "Escolhe um estilo e um ícone. Podes mudar ambos mais tarde em Definições."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wybierz wygląd i ikonę. Oba możesz później zmienić w Ustawieniach."
+            "value" : "Wybierz styl i ikonę. Oba możesz później zmienić w Ustawieniach."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir görünüm ve simge seç. İkisini de daha sonra Ayarlar'dan değiştirebilirsin."
+            "value" : "Bir stil ve simge seç. İkisini de daha sonra Ayarlar’dan değiştirebilirsin."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "見た目とアイコンを選びましょう。どちらも後から設定で変更できます。"
+            "value" : "スタイルとアイコンを選びましょう。どちらもあとで「設定」から変更できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모양과 아이콘을 고르세요. 둘 다 나중에 설정에서 바꿀 수 있습니다."
+            "value" : "스타일과 아이콘을 고르세요. 둘 다 나중에 설정에서 바꿀 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择外观和图标。之后都可以在设置中更改。"
+            "value" : "选择风格和图标，之后都可以在“设置”中更改。"
           }
         }
       }
