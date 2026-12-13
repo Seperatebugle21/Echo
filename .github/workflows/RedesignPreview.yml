@@ -1,0 +1,78 @@
+name: Redesign previews (iOS)
+
+# Builds the iOS app for a simulator, captures the main screens in light and dark
+# and pushes the PNGs (or the compiler errors) to the claude/ios-redesign-shots branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/ios-redesign]
+    paths:
+      - 'Echo.swiftpm/**'
+      - 'EchoWidget/**'
+      - 'project.yml'
+      - '.github/workflows/RedesignPreview.yml'
+      - '.github/scripts/capture-redesign.sh'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: redesign-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache idevice (Bridge)
+        uses: actions/cache@v4
+        with:
+          path: IDevice
+          key: idevice-${{ runner.os }}-${{ hashFiles('Scripts/build-idevice.sh') }}
+
+      - name: Build app for an iPhone simulator
+        id: build
+        run: |
+          Scripts/fetch-python.sh
+          Scripts/build-idevice.sh
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          SIMULATOR_ID=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); ids=[x["udid"] for r,entries in d["devices"].items() if "iOS-" in r and int(r.split("iOS-")[-1].split("-")[0]) >= 26 for x in entries if x.get("isAvailable") and x["name"].startswith("iPhone 1") and "Pro" in x["name"] and "Max" not in x["name"]] or [x["udid"] for r,entries in d["devices"].items() if "iOS-" in r and int(r.split("iOS-")[-1].split("-")[0]) >= 26 for x in entries if x.get("isAvailable") and "iPhone" in x["name"]]; assert ids; print(ids[0])')
+          echo "SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          mkdir -p build/shots
+          set -o pipefail
+          xcodebuild build -project Echo.xcodeproj -scheme Echo -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath build/Preview CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build/xcodebuild.log
+
+      - name: Capture screens
+        id: capture
+        if: steps.build.outcome == 'success'
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          bash .github/scripts/capture-redesign.sh "$SIMULATOR_ID" build/Preview/Build/Products/Debug-iphonesimulator/Echo.app build/shots
+
+      - name: Collect compiler errors
+        if: always() && steps.build.outcome != 'success'
+        run: |
+          mkdir -p build/shots
+          grep -E "error:" build/xcodebuild.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -300 > build/shots/build-errors.txt || true
+          tail -60 build/xcodebuild.log > build/shots/build-tail.txt || true
+
+      - name: Push results to claude/ios-redesign-shots
+        if: always()
+        run: |
+          cd build/shots
+          echo "${{ github.sha }}" > commit.txt
+          echo "build=${{ steps.build.outcome }} capture=${{ steps.capture.outcome }}" > status.txt
+          git init -q -b shots
+          git config user.name "github-actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Previews for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots:claude/ios-redesign-shots

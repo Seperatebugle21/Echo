@@ -221,6 +221,11 @@ struct NowPlayingView: View {
         .sensoryFeedback(.impact(flexibility: .soft), trigger: nextBounce) { _, _ in EchoHaptics.allows(essential: false) }
         .sensoryFeedback(.impact(flexibility: .soft), trigger: previousBounce) { _, _ in EchoHaptics.allows(essential: false) }
         .sensoryFeedback(.selection, trigger: panelHaptic) { _, _ in EchoHaptics.allows(essential: false) }
+        .task {
+            guard let preview = EchoPreview.panel else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            panel = preview
+        }
         // The screen stays on while the lyrics are open in the visible player.
         .onChange(of: panel == .lyrics && tracksSliderGeometry, initial: true) { _, reading in
             UIApplication.shared.isIdleTimerDisabled = reading

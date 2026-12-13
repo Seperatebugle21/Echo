@@ -151,6 +151,7 @@ struct ContentView: View {
             }
         }
         .environment(presentation)
+        .modifier(EchoPreviewModifier(presentation: presentation))
         .sheet(item: $routedSheet) { item in
             switch item {
             case .fetch: FetchView()
