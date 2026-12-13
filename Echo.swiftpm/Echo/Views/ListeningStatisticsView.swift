@@ -367,7 +367,7 @@ struct ListeningStatisticsView: View {
 
     private func rank(_ index: Int) -> some View {
         Text("\(index + 1)")
-            .font(.system(.headline, design: .rounded).weight(.bold))
+            .font(.headline.monospacedDigit())
             .foregroundStyle(index == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
             .frame(width: 24)
     }

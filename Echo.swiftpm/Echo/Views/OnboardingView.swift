@@ -21,7 +21,7 @@ struct EchoOnboardingView: View {
             case .together: .social
             }
         }
-        var tint: Color { EchoDesign.ink(for: tab, forText: true) }
+        @MainActor var tint: Color { EchoDesign.ink(for: tab, forText: true) }
     }
 
     let onFinished: () -> Void

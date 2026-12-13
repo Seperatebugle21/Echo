@@ -128,7 +128,7 @@ struct EchoShareQRView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Text(verbatim: formatted(server.code))
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .font(.system(size: 34, weight: .bold).monospacedDigit())
                                 .monospacedDigit()
                                 .textSelection(.enabled)
                         }

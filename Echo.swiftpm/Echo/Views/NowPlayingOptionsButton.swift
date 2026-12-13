@@ -291,7 +291,7 @@ struct SleepTimerView: View {
                 Button { start(duration) } label: {
                     VStack(spacing: 0) {
                         Text(duration, format: .number)
-                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .font(.title2.weight(.semibold).monospacedDigit())
                             .monospacedDigit()
                         Text("sleep_minutes_unit").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     }
@@ -314,7 +314,7 @@ struct SleepTimerView: View {
             stepButton("minus", delta: -1).disabled(minutes <= 1)
             VStack(spacing: 0) {
                 Text("sleep_minutes \(minutes)")
-                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .font(.title3.weight(.semibold).monospacedDigit())
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(minutes)))
                 Text("sleep_custom").font(.caption2).foregroundStyle(.secondary)
