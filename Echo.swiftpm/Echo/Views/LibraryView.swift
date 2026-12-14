@@ -22,32 +22,13 @@ struct LibraryView: View {
     /// Grouped off the main thread when the library changes, not in every body pass.
     @State private var albumGroups: [AlbumGroup] = []
 
-    private var recentlyAddedSongs: [Song] {
+    /// The newest and last played songs, picked off the main thread when the library
+    /// changes: sorting every song in each body pass made the library stutter.
+    @State private var recent = LibraryRecentSongs()
 
-        Array(
-            library.songs
-                .sorted {
-                    $0.dateAdded > $1.dateAdded
-                }
-                .prefix(4)
-        )
-    }
+    private var recentlyAddedSongs: [Song] { recent.added }
 
-    private var recentlyPlayedSongs: [Song] {
-
-        Array(
-            library.songs
-                .filter {
-                    $0.lastPlayed != nil
-                }
-                .sorted {
-                    ($0.lastPlayed ?? .distantPast)
-                    >
-                    ($1.lastPlayed ?? .distantPast)
-                }
-                .prefix(4)
-        )
-    }
+    private var recentlyPlayedSongs: [Song] { recent.played }
 
     private var recentAddedSubtitle: String {
 
@@ -399,6 +380,12 @@ struct LibraryView: View {
             .sheet(isPresented: $showCreate) { CreatePlaylistView() }
             .sheet(isPresented: $showSmart) { SmartPlaylistEditor() }
             .task(id: library.songRevision) {
+                let songs = library.songs
+                let picked = await Task.detached(priority: .userInitiated) { LibraryRecentSongs(songs) }.value
+                guard !Task.isCancelled else { return }
+                if picked.added != recent.added || picked.played != recent.played { recent = picked }
+            }
+            .task(id: library.contentRevision) {
                 let songs = library.songs
                 let grouped = await Task.detached(priority: .utility) { LibraryAlbums.groups(from: songs) }.value
                 guard !Task.isCancelled else { return }
@@ -1230,7 +1217,7 @@ struct ArtistDetailView: View {
         }
         .navigationTitle(artist.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: library.songRevision) { sortedCache = Self.sortedByTitle(songs) }
+        .task(id: library.contentRevision) { sortedCache = Self.sortedByTitle(songs) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if !songs.isEmpty {
@@ -1401,7 +1388,7 @@ struct AlbumsView: View {
         .navigationTitle(
             "libraryview_albums"
         )
-        .task(id: library.songRevision) {
+        .task(id: library.contentRevision) {
             let all = library.songs
             let grouped = await Task.detached(priority: .userInitiated) { LibraryAlbums.groups(from: all) }.value
             guard !Task.isCancelled else { return }
@@ -1509,12 +1496,12 @@ struct AlbumDetailView: View {
         }
         .navigationTitle(album.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: library.songRevision) {
+        .task(id: library.contentRevision) {
             // The album handed in was just grouped from the library: regrouping it
             // right away only redrew every row in the middle of the push animation.
-            guard let previous = groupedRevision else { groupedRevision = library.songRevision; return }
-            guard previous != library.songRevision else { return }
-            groupedRevision = library.songRevision
+            guard let previous = groupedRevision else { groupedRevision = library.contentRevision; return }
+            guard previous != library.contentRevision else { return }
+            groupedRevision = library.contentRevision
             let all = library.songs
             let id = album.id
             let grouped = await Task.detached(priority: .userInitiated) {
@@ -1884,5 +1871,31 @@ struct ArtistArtworkView: View {
             )
             .clipped()
         }
+    }
+}
+
+/// The four newest and four last played songs, found in one pass over the library.
+struct LibraryRecentSongs: Sendable {
+    var added: [Song] = []
+    var played: [Song] = []
+
+    init() {}
+
+    init(_ songs: [Song], count: Int = 4) {
+        added = Self.top(songs, count: count) { $0.dateAdded }
+        played = Self.top(songs.lazy.filter { $0.lastPlayed != nil }, count: count) { $0.lastPlayed ?? .distantPast }
+    }
+
+    /// The `count` songs with the latest date, newest first, without sorting them all.
+    private static func top<S: Sequence>(_ songs: S, count: Int, by date: (Song) -> Date) -> [Song] where S.Element == Song {
+        var best: [Song] = []
+        for song in songs {
+            let value = date(song)
+            if best.count == count, let last = best.last, date(last) >= value { continue }
+            let index = best.firstIndex { date($0) < value } ?? best.count
+            best.insert(song, at: index)
+            if best.count > count { best.removeLast() }
+        }
+        return best
     }
 }

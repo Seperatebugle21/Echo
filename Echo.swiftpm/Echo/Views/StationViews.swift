@@ -176,9 +176,6 @@ struct HomeStationsSection: View {
                 }
             }
         }
-        .task(id: "\(available.count)|\(EchoStations.day())") {
-            await stations.prepare(songs: available)
-        }
     }
 }
 

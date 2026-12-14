@@ -71,7 +71,9 @@ struct SongsView: View {
     }
 
     private var listKey: ListKey {
-        ListKey(revision: library.songRevision, search: searchText, sort: sortOption)
+        // A new play date only reorders the list when it is sorted by last played.
+        ListKey(revision: sortOption == .lastPlayed ? library.songRevision : library.contentRevision,
+                search: searchText, sort: sortOption)
     }
 
     nonisolated private static func arrange(
@@ -100,8 +102,9 @@ struct SongsView: View {
 
     private func refreshShownSongs(_ key: ListKey) async {
         let songs = library.songs
-        if !hasShownSongs && key.search.isEmpty {
-            // First appearance: show the list in the first frame.
+        if !hasShownSongs && key.search.isEmpty && songs.count <= 800 {
+            // First appearance of a small library: show the list in the first frame.
+            // A big one is sorted off the main thread, so opening the list does not hang.
             shownSongs = Self.arrange(songs, words: [:], search: "", sort: key.sort)
             hasShownSongs = true
             return

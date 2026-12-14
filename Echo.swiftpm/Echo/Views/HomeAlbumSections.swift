@@ -44,10 +44,10 @@ struct HomeLocalAlbumSection: View {
                 .scrollClipDisabled()
                 .scrollTargetBehavior(.viewAligned)
             }
-            .task(id: library.songRevision) { await refresh() }
+            .task(id: library.contentRevision) { await refresh() }
         } else {
             Color.clear.frame(height: 0)
-                .task(id: library.songRevision) { await refresh() }
+                .task(id: library.contentRevision) { await refresh() }
         }
     }
 }

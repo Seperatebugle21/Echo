@@ -128,7 +128,7 @@ struct SearchView: View {
     private func rebuildIndex() async {
 
         let songs = library.songs
-        let revision = library.songRevision
+        let revision = library.contentRevision
 
         let index =
             await Task.detached(
@@ -254,7 +254,7 @@ struct SearchView: View {
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) { SettingsView() }
             .onChange(of: searchText) { showAllSongs = false }
-            .task(id: library.songRevision) { await rebuildIndex() }
+            .task(id: library.contentRevision) { await rebuildIndex() }
             .task(id: searchText) { await refreshResults(debounce: true) }
         }
     }

@@ -40,7 +40,7 @@ class MusicLibraryManager {
         didSet {
             songRevision &+= 1
             // Play dates do not change who the artists are.
-            if !playDateOnlyChange { scheduleArtistUpdate() }
+            if !playDateOnlyChange { contentRevision &+= 1; scheduleArtistUpdate() }
             if !isRestoringLibrary { saveSongs() }
         }
     }
@@ -48,6 +48,10 @@ class MusicLibraryManager {
     @ObservationIgnored private var isRestoringLibrary = true
     @ObservationIgnored private var playDateOnlyChange = false
     private(set) var songRevision: UInt64 = 0
+    /// Changes with the songs themselves (added, removed, edited), not with a new
+    /// play date. Views that group, sort or index the whole library follow this one,
+    /// so a song change does not redo that work for every song.
+    private(set) var contentRevision: UInt64 = 0
     private(set) var favoriteRevision: UInt64 = 0
     @ObservationIgnored private lazy var songPersistence = SongLibraryPersistence(url: songsFileURL)
     @ObservationIgnored private var backgroundSaveTask: UIBackgroundTaskIdentifier = .invalid
@@ -169,14 +173,15 @@ class MusicLibraryManager {
     
     func removeAllLyrics() {
         
-        for index in songs.indices {
-            songs[index].lyrics = nil
-            songs[index].syncedLyrics = nil
-            songs[index].lyricsSource = nil
-            songs[index].lyricsSourceURL = nil
+        // One library change for all songs, not four per song.
+        var updated = songs
+        for index in updated.indices {
+            updated[index].lyrics = nil
+            updated[index].syncedLyrics = nil
+            updated[index].lyricsSource = nil
+            updated[index].lyricsSourceURL = nil
         }
-        
-        saveSongs()
+        publishKeepingContent(updated)
         
         print("Alle opgeslagen lyrics verwijderd")
     }
@@ -199,18 +204,16 @@ class MusicLibraryManager {
             return
         }
         
-        songs[index].lyrics = lyrics
-        songs[index].syncedLyrics = syncedLyrics
-        songs[index].lyricsSource = source?.rawValue
-        songs[index].lyricsSourceURL = sourceURL
-        
-        // Meteen permanent opslaan
-        saveSongs()
-        
-        print(
-            "Lyrics permanent opgeslagen voor:",
-            songs[index].title
-        )
+        // One library change (saved right away), not four: every change makes the
+        // library's views look at all songs again.
+        var updated = songs[index]
+        updated.lyrics = lyrics
+        updated.syncedLyrics = syncedLyrics
+        updated.lyricsSource = source?.rawValue
+        updated.lyricsSourceURL = sourceURL
+        playDateOnlyChange = true
+        songs[index] = updated
+        playDateOnlyChange = false
     }
     
     
@@ -650,6 +653,12 @@ class MusicLibraryManager {
             if let date = dates[updated[index].id] { updated[index].lastPlayed = date; changed = true }
         }
         guard changed else { return }
+        publishKeepingContent(updated)
+    }
+
+    /// Publishes songs whose titles, artists, albums, genres and files stay the same
+    /// (play dates, lyrics, inspected flags): saved, but nothing is regrouped or re-sorted.
+    func publishKeepingContent(_ updated: [Song]) {
         playDateOnlyChange = true
         songs = updated
         playDateOnlyChange = false
@@ -660,7 +669,7 @@ class MusicLibraryManager {
     @ObservationIgnored private var searchIndex: [UUID: [String]] = [:]
 
     var songSearchIndex: [UUID: [String]] {
-        let revision = songRevision
+        let revision = contentRevision
         if searchIndexRevision != revision {
             var index: [UUID: [String]] = [:]
             index.reserveCapacity(songs.count)

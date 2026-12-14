@@ -165,7 +165,7 @@ final class AccountPlaylistSync {
     private func fingerprint() -> String {
         library.playlists.map { playlist in
             "\(playlist.id)|\(playlist.name)|\(playlist.accountID?.uuidString ?? "-")|\(playlist.songIDs.count)|\(playlist.songIDs.last?.uuidString ?? "")|\(playlist.accountTracks?.count ?? -1)"
-        }.joined(separator: ";") + "|\(library.songRevision)"
+        }.joined(separator: ";") + "|\(library.contentRevision)"
     }
 
     func sync() async {
@@ -595,9 +595,9 @@ final class AccountPlaylistSync {
 
     /// The library's songs by name, rebuilt only when the library changed.
     private func currentResolver() -> AccountTrackResolver {
-        if let cached = resolverCache, cached.revision == library.songRevision { return cached.resolver }
+        if let cached = resolverCache, cached.revision == library.contentRevision { return cached.resolver }
         let resolver = AccountTrackResolver(songs: library.songs)
-        resolverCache = (library.songRevision, resolver)
+        resolverCache = (library.contentRevision, resolver)
         return resolver
     }
 

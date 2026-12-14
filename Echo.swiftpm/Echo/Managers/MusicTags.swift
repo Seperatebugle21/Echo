@@ -31,22 +31,35 @@ extension MusicLibraryManager {
         isEnrichingTags = true
         defer { isEnrichingTags = false }
         var inspected = Set<UUID>()
+        // Every library change makes Home, the library and search look at all songs
+        // again. Publishing every 24 songs did that hundreds of times in a big library:
+        // the tags found are collected and published a few times a minute instead.
+        var pending: [SongMetadataUpdate] = []
+        var lastPublish = Date()
+        func publish() {
+            guard !pending.isEmpty else { return }
+            var updated = songs
+            let result = SongMetadataUpdates.apply(pending, to: &updated)
+            pending.removeAll()
+            lastPublish = Date()
+            guard result.changed else { return }
+            if result.content { songs = updated } else { publishKeepingContent(updated) }
+        }
         while !Task.isCancelled {
             // Also pick up imports that arrived while the previous batch was loading.
             let batch = Array(songs.lazy.filter { $0.tagsInspected != true && !inspected.contains($0.id) }.prefix(24))
             guard !batch.isEmpty else { break }
-            var updates: [SongMetadataUpdate] = []
             for song in batch {
                 guard !Task.isCancelled else { break }
                 inspected.insert(song.id)
                 guard let url = getURL(for: song) else { continue }
                 let tags = await MusicTags.read(url)
-                updates.append(SongMetadataUpdate(id: song.id, fileName: song.fileName,
+                pending.append(SongMetadataUpdate(id: song.id, fileName: song.fileName,
                     genre: tags.genre, year: tags.year, readable: tags.readable))
             }
-            var updated = songs
-            if SongMetadataUpdates.apply(updates, to: &updated) { songs = updated }
+            if pending.count >= 400 || Date().timeIntervalSince(lastPublish) > 20 { publish() }
             await Task.yield()
         }
+        publish()
     }
 }

@@ -26,7 +26,7 @@ struct SmartAlbumsOverview: View {
                     }
                 }.albumFavoriteActions(FavoriteAlbum(album: album), swipe: true)
         }.echoBackground().navigationTitle("smart_revisit").navigationBarTitleDisplayMode(.inline)
-            .task(id: library.songRevision) {
+            .task(id: library.contentRevision) {
                 let songs = library.songs, ids = albums.map(\.id)
                 resolved = await Task.detached(priority: .utility) {
                     let groups = Dictionary(uniqueKeysWithValues: LibraryAlbums.groups(from: songs).map { ($0.id, $0) })

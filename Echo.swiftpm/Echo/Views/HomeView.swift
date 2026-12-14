@@ -77,7 +77,8 @@ struct HomeView: View {
             .sheet(isPresented: Bindable(library).showEditSheet) {
                 if let song = library.editingSong { EditSongView(song: song) }
             }
-            .task(id: library.songRevision) { await smartModel.prepare(library: library); await smartModel.updateListening() }
+            // Smart sections and stations follow the songs themselves, not each new play date.
+            .task(id: library.contentRevision) { await smartModel.prepare(library: library); await smartModel.updateListening() }
             .task(id: library.favoriteRevision) { await smartModel.prepare(library: library) }
             .task(id: recommendations.revision) { await smartModel.updateListening() }
             .task(id: recommendations.revision) { await smartModel.updateTaste(library: library) }

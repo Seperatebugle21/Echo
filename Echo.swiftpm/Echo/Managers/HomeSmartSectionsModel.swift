@@ -19,6 +19,8 @@ final class HomeSmartSectionsModel {
     private(set) var errorKey: String?
     var selectedPeriod = 1
     @ObservationIgnored private var fingerprint: [String] = []
+    /// Song → file name found on disk, so a file is checked once.
+    @ObservationIgnored private var presentFiles: [UUID: String] = [:]
     @ObservationIgnored private var albumDay: Date?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var listeningGeneration = 0
@@ -28,17 +30,41 @@ final class HomeSmartSectionsModel {
 
     func prepare(library: MusicLibraryManager) async {
         generation += 1; let token = generation
+        // Downloads and imports change the library in quick succession: wait for a pause.
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, token == generation else { return }
         let songs = library.songs, favorites = library.favoriteSongIDs
-        let selection = RecommendationManager.shared.selectionSnapshot(songs: songs, favorites: favorites, seed: seed)
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let result = await Task.detached(priority: .utility) {
-            let local = songs.filter { $0.podcastEpisodeID == nil && FileManager.default.fileExists(atPath: documents.appendingPathComponent($0.fileName).path) }
-            let signature = local.map { [$0.id.uuidString, $0.title, $0.artist, $0.album ?? "", $0.genre ?? "", String($0.releaseYear ?? 0), $0.fileName].joined(separator: "\u{1F}") } + favorites.map(\.uuidString).sorted()
-            let filtered = SmartMusicSelection(songs: local, favorites: selection.favorites, learning: selection.learning, now: selection.now, seed: selection.seed, taste: selection.taste, blocked: selection.blocked)
-            return (local, signature, filtered)
+        let known = presentFiles
+        let checked = await Task.detached(priority: .utility) {
+            // Only files not seen before touch the disk; a big library otherwise checked
+            // thousands of files each time.
+            var present = known
+            let local = songs.filter { song in
+                guard song.podcastEpisodeID == nil else { return false }
+                if present[song.id] == song.fileName { return true }
+                guard FileManager.default.fileExists(atPath: documents.appendingPathComponent(song.fileName).path) else { return false }
+                present[song.id] = song.fileName
+                return true
+            }
+            // One short, stable signature instead of a line per song (it is also saved).
+            var hash = StableHash()
+            for song in local {
+                for field in [song.id.uuidString, song.title, song.artist, song.album ?? "", song.genre ?? "", String(song.releaseYear ?? 0), song.fileName] {
+                    hash.add(field)
+                }
+            }
+            for id in favorites.map(\.uuidString).sorted() { hash.add(id) }
+            return (local, [hash.hex], present)
         }.value
         guard !Task.isCancelled, token == generation else { return }
+        presentFiles = checked.2
+        let selection = RecommendationManager.shared.selectionSnapshot(songs: checked.0, favorites: favorites, seed: seed)
+        let result = (checked.0, checked.1, selection)
         available = result.0
+        // Stations are built here, not by their section: an empty section never appeared,
+        // so it never asked for today's stations.
+        Task { await EchoStations.shared.prepare(songs: result.0) }
         await applyTaste(result.2)
         guard !Task.isCancelled, token == generation else { return }
         let changed = fingerprint != result.1
@@ -75,8 +101,9 @@ final class HomeSmartSectionsModel {
     /// Recomputes the taste rows from the current library without waiting for a library change.
     func updateTaste(library: MusicLibraryManager) async {
         guard !available.isEmpty else { return }
-        let ids = Set(available.map(\.id))
-        let songs = library.songs.filter { ids.contains($0.id) }
+        // Listening data comes from the recommendation engine; the songs on this device
+        // are already known, so the library is not filtered again after every song.
+        let songs = available
         await applyTaste(RecommendationManager.shared.selectionSnapshot(songs: songs, favorites: library.favoriteSongIDs, seed: seed))
     }
     private func applyTaste(_ selection: SmartMusicSelection) async {
@@ -129,4 +156,16 @@ final class HomeSmartSectionsModel {
     }
     func dismissError() { errorKey = nil }
     func reportPlaybackError(_ key: String) { errorKey = key }
+}
+
+/// FNV-1a over strings: the same value on every launch, unlike Swift's Hasher.
+struct StableHash: Sendable {
+    private var value: UInt64 = 0xcbf29ce484222325
+
+    mutating func add(_ text: String) {
+        for byte in text.utf8 { value = (value ^ UInt64(byte)) &* 0x100000001b3 }
+        value = (value ^ 0x1F) &* 0x100000001b3
+    }
+
+    var hex: String { String(value, radix: 16) }
 }

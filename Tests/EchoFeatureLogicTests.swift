@@ -189,12 +189,12 @@ final class EchoFeatureLogicTests: XCTestCase {
         }
         var current = [edited, empty, replaced]
         current[2].fileName = "new-file.wav"
-        XCTAssertTrue(SongMetadataUpdates.apply(updates, to: &current))
+        XCTAssertTrue(SongMetadataUpdates.apply(updates, to: &current).changed)
         XCTAssertEqual(current[0].genre, "My genre"); XCTAssertEqual(current[0].releaseYear, 1987)
         XCTAssertEqual(current[1].genre, "Rock"); XCTAssertEqual(current[1].releaseYear, 2001)
         XCTAssertNil(current[2].genre); XCTAssertNil(current[2].tagsInspected)
         XCTAssertEqual(current.count, 3)
-        XCTAssertFalse(SongMetadataUpdates.apply(updates, to: &current))
+        XCTAssertFalse(SongMetadataUpdates.apply(updates, to: &current).changed)
     }
     func testPrecomputedCountsMatchWindowsAndSort() {
         var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(secondsFromGMT: 0)!

@@ -25,8 +25,7 @@ struct HomeDiscoverySection: View {
     }
 
     private var songs: [Song] {
-        let byID = Dictionary(library.songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return songIDs.compactMap { byID[$0] }.filter { $0.lastPlayed == nil }
+        songIDs.compactMap { library.song(withID: $0) }.filter { $0.lastPlayed == nil }
     }
 
     private var newEpisode: PodcastEpisode? {
@@ -47,9 +46,11 @@ struct HomeDiscoverySection: View {
         }
     }
 
-    // Only meaningful eligibility changes restart the task, never playback ticks.
-    private var musicTaskID: [String] {
-        library.songs.map { "\($0.id):\($0.lastPlayed == nil)" } + library.artistGroups.map(\.id)
+    // Only meaningful eligibility changes restart the task, never playback ticks: a new
+    // or removed song or artist, or a shown song that has now been played. Built from a
+    // few numbers; a key with every song in it was rebuilt in each body pass.
+    private var musicTaskID: String {
+        "\(library.contentRevision)|\(library.artistGroups.count)|\(songs.count)"
     }
 
     private var podcastTaskID: [String] {
