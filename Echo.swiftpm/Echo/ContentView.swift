@@ -544,25 +544,20 @@ struct PlayerCoverLaunchSource: ViewModifier {
     // Geometry is only needed when tapping. Updating it must not redraw cards
     // (and decode their artwork) on every scrolling frame.
     @State private var geometry = CoverLaunchGeometry()
-    @State private var launchImage: UIImage?
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { geometry.frame = $0 }
-            .task(id: SongArtworkKey(song, pixels: 500)) {
-                launchImage = nil
-                let image = await SongArtworkLoader.image(for: song, key: SongArtworkKey(song, pixels: 500))
-                guard !Task.isCancelled else { return }
-                launchImage = image
-            }
             .onTapGesture {
                 let frame = geometry.frame
                 if audioPlayer.currentSong == nil && !reduceMotion && frame.width > 0 {
                     presentation.entranceFrame = CGRect(origin: frame.origin,
                         size: CGSize(width: coverSize, height: coverSize))
-                    presentation.entranceImage = launchImage
+                    // The cover on screen is already decoded: every card used to decode
+                    // a second, larger copy ahead of a tap that rarely comes.
+                    presentation.entranceImage = SongArtworkLoader.anyCachedImage(for: song)
                     presentation.entranceSong = song
                 }
                 action()

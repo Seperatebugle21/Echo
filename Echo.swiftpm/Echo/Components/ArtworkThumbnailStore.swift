@@ -101,30 +101,76 @@ enum SongArtworkLoader {
         return await Task.detached(priority: .userInitiated) { song.coverData ?? song.imageData }.value
     }
 
+    /// The song's cover as it is already decoded at any size, for a tap that needs it
+    /// at once (the player's entrance animation). Never reads or decodes anything.
+    static func anyCachedImage(for song: Song) -> UIImage? {
+        for pixels in [500, 800, 320, 1200, 160] {
+            if let image = cachedImage(SongArtworkKey(song, pixels: pixels)) { return image }
+        }
+        return nil
+    }
+
+    /// Loads in progress, so the same cover in several places is read once.
+    @MainActor private static var loading: [NSString: Task<UIImage?, Never>] = [:]
+
     /// The song's cover at `key.pixels`, read and decoded off the main thread.
-    static func image(for song: Song, key: SongArtworkKey) async -> UIImage? {
+    @MainActor static func image(for song: Song, key: SongArtworkKey) async -> UIImage? {
         if let hit = cachedImage(key) { return hit }
-        let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+        let cacheKey = key.cacheKey
+        if let running = loading[cacheKey] { return await running.value }
+        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard SongArtworkStore.shared.hasArtwork(for: song.id) else { return nil }
-            if let small = SongThumbnailDiskCache.image(for: key) { return small }
-            guard let data = song.coverData ?? song.imageData else { return nil }
-            let decoded: UIImage? = autoreleasepool {
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: key.pixels,
-                        kCGImageSourceShouldCacheImmediately: true
-                      ] as CFDictionary) else { return nil }
-                return UIImage(cgImage: pixels)
-            }
-            if let decoded { SongThumbnailDiskCache.store(decoded, for: key) }
-            return decoded
-        }.value
+            // A few covers at a time: dozens decoding at once while scrolling Home
+            // took every core and the main thread with them.
+            await ArtworkDecodeGate.shared.enter()
+            let image = Self.read(song, key: key)
+            await ArtworkDecodeGate.shared.leave()
+            return image
+        }
+        loading[cacheKey] = task
+        let image = await task.value
+        loading[cacheKey] = nil
         if let image, let cg = image.cgImage {
-            decoded.setObject(image, forKey: key.cacheKey, cost: cg.bytesPerRow * cg.height)
+            decoded.setObject(image, forKey: cacheKey, cost: cg.bytesPerRow * cg.height)
         }
         return image
+    }
+
+    private static func read(_ song: Song, key: SongArtworkKey) -> UIImage? {
+        if let small = SongThumbnailDiskCache.image(for: key) { return small }
+        guard let data = song.coverData ?? song.imageData else { return nil }
+        let decoded: UIImage? = autoreleasepool {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: key.pixels,
+                    kCGImageSourceShouldCacheImmediately: true
+                  ] as CFDictionary) else { return nil }
+            return UIImage(cgImage: pixels)
+        }
+        if let decoded { SongThumbnailDiskCache.store(decoded, for: key) }
+        return decoded
+    }
+}
+
+/// Lets a few covers decode at once. The newest request goes first: while scrolling,
+/// the covers coming into view matter more than the ones already scrolled past.
+actor ArtworkDecodeGate {
+    static let shared = ArtworkDecodeGate(limit: 3)
+    private let limit: Int
+    private var running = 0
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) { self.limit = limit }
+
+    func enter() async {
+        if running < limit { running += 1; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func leave() {
+        if waiting.isEmpty { running -= 1 } else { waiting.removeLast().resume() }
     }
 }
 
@@ -144,7 +190,8 @@ struct SongCoverImage: View {
             if let shown {
                 Image(uiImage: shown).resizable().scaledToFill()
             } else {
-                Rectangle().fill(.thinMaterial)
+                // A plain fill: a material blurs what is behind every empty cover.
+                Rectangle().fill(Color(.secondarySystemFill))
                     .overlay { Image(systemName: "music.note").font(symbolFont).foregroundStyle(.secondary) }
             }
         }
@@ -163,7 +210,8 @@ struct SongCoverImage: View {
 /// The key holds the artwork revision, so a new cover gets a new file. iOS may clear
 /// Caches at any time; the cover is then made again from the original.
 enum SongThumbnailDiskCache {
-    static let maxPixels = 320
+    /// Covers up to Home's large cards; bigger ones (the player) are read from the original.
+    static let maxPixels = 800
     private static let folder: URL = {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("EchoArtworkThumbnails", isDirectory: true)

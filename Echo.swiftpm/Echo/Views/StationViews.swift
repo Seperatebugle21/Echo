@@ -106,7 +106,7 @@ struct EchoStationCover: View {
         } else if let song = MusicLibraryManager.shared.song(withID: id) {
             SongCoverImage(song: song, pixels: pixels)
         } else {
-            Rectangle().fill(.thinMaterial)
+            Rectangle().fill(Color(.secondarySystemFill))
         }
     }
 }

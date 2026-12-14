@@ -128,7 +128,6 @@ private struct HomeSongTile: View {
     @Environment(MiniPlayerPresentation.self) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var source = HomeCoverGeometry()
-    @State private var launchImage: UIImage?
 
     var body: some View {
         Button(action: launch) {
@@ -142,11 +141,6 @@ private struct HomeSongTile: View {
         }
         .buttonStyle(HomePressStyle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { source.frame = $0 }
-        .task(id: SongArtworkKey(song, pixels: 500)) {
-            let image = await SongArtworkLoader.image(for: song, key: SongArtworkKey(song, pixels: 500))
-            guard !Task.isCancelled else { return }
-            launchImage = image
-        }
         .highPriorityGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in options() })
         .accessibilityLabel(Text("\(song.title), \(song.artist)"))
         .accessibilityHint("home_song_options_hint")
@@ -156,7 +150,8 @@ private struct HomeSongTile: View {
     private func launch() {
         if player.currentSong == nil && !reduceMotion && source.frame.width > 0 {
             presentation.entranceFrame = CGRect(origin: source.frame.origin, size: CGSize(width: width, height: width))
-            presentation.entranceImage = launchImage
+            // The cover on screen is already decoded; nothing was loaded ahead for a tap.
+            presentation.entranceImage = SongArtworkLoader.anyCachedImage(for: song)
             presentation.entranceSong = song
         }
         play()
