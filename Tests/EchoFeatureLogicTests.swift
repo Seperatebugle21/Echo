@@ -337,4 +337,26 @@ final class EchoFeatureLogicTests: XCTestCase {
         XCTAssertEqual(result.bpm, 120, accuracy: 3); XCTAssertGreaterThan(result.confidence, 0.35)
         XCTAssertEqual(BeatDetector.analyze([Float](repeating: 0, count: 50000), sampleRate: rate).confidence, 0)
     }
+
+    func testWhitespaceCollapsingMatchesRegularExpression() {
+        let samples = ["", " ", "a", "a b", "a  b", " a ", "a\tb", "a\nb", "a\u{00A0}b", "a \u{3000} b",
+                       "Ünïcode  name", "a\u{2003}\u{2003}b", "\u{0085}", "AC/DC", "a\u{200B}b"]
+        for sample in samples {
+            XCTAssertEqual(sample.collapsingWhitespaceRuns(),
+                           sample.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression), sample.debugDescription)
+        }
+    }
+
+    func testAlbumGroupKeepsItsIdentityWhenSongsAreRefreshed() {
+        let song = Song(title: "One", artist: "Ana  Lee", fileName: "one.mp3", album: "Café")
+        let group = AlbumGroup(name: "Café", artist: "Ana  Lee", songs: [song])
+        XCTAssertEqual(group.id, LibraryAlbumDestination(name: "Café", artist: "Ana  Lee").identity)
+        var played = song
+        played.lastPlayed = Date()
+        let refreshed = group.replacingSongs([played])
+        XCTAssertEqual(refreshed.id, group.id)
+        XCTAssertEqual(refreshed.songs.first?.lastPlayed, played.lastPlayed)
+        XCTAssertEqual(LibraryAlbums.groups(from: [song]).first?.id, group.id)
+    }
 }
+

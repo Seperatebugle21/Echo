@@ -71,4 +71,76 @@ final class HomeMusicSelectionTests: XCTestCase {
         XCTAssertTrue(restored.isCurrent(at: morning.addingTimeInterval(12 * 3600), calendar: calendar))
         XCTAssertFalse(restored.isCurrent(at: morning.addingTimeInterval(24 * 3600), calendar: calendar))
     }
+
+    // MARK: - Same results as the original (slow) selection rules
+
+    /// The selection as it was written before artist keys were cached.
+    private func referenceDiverse(_ ranked: [Song], limit: Int) -> [Song] {
+        guard limit > 0 else { return [] }
+        var remaining = ranked, result: [Song] = [], seen = Set<UUID>(), counts: [String: Int] = [:]
+        while !remaining.isEmpty && result.count < limit {
+            let least = remaining.map { counts[ArtistCredits.key($0.artist), default: 0] }.min() ?? 0
+            let index = remaining.firstIndex {
+                counts[ArtistCredits.key($0.artist), default: 0] == least
+                    && (result.last.map { ArtistCredits.key($0.artist) } != ArtistCredits.key($0.artist))
+            } ?? remaining.firstIndex { counts[ArtistCredits.key($0.artist), default: 0] == least } ?? 0
+            let song = remaining.remove(at: index)
+            guard seen.insert(song.id).inserted else { continue }
+            result.append(song)
+            counts[ArtistCredits.key(song.artist), default: 0] += 1
+        }
+        return result
+    }
+
+    private func referenceSimilar(_ songs: [Song], favorites: Set<UUID>, plays: [UUID: Int], limit: Int = 24) -> [Song] {
+        let seeds = songs.filter { favorites.contains($0.id) || $0.lastPlayed != nil }
+        let artists = Set(seeds.flatMap { ArtistCredits.names(for: $0).map(ArtistCredits.key) })
+        let genres = Set(seeds.compactMap { $0.genre?.lowercased() })
+        func score(_ song: Song) -> Int {
+            let related = ArtistCredits.names(for: song).contains { artists.contains(ArtistCredits.key($0)) }
+            return (related ? 10 : 0) + (song.genre.map { genres.contains($0.lowercased()) } == true ? 5 : 0)
+                + (favorites.contains(song.id) ? 3 : 0) + min(plays[song.id, default: 0], 5)
+        }
+        return referenceDiverse(songs.sorted { score($0) > score($1) }, limit: limit)
+    }
+
+    private func varied(_ count: Int) -> [Song] {
+        // Names that fold together ("ÉMILE" and "émile", extra spaces) and shared credits.
+        let artists = ["Émile", "ÉMILE", "émile ", "Ana  Lee", "Ana Lee", "Duo & Friend", "Solo feat. Duo",
+                       "AC/DC", "Tyler, The Creator", "Band"]
+        let genres = ["Pop", "pop", "Rock", nil]
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        return (0..<count).map { index in
+            var item = song("Song \(index)", artist: artists[index % artists.count],
+                            played: index % 3 == 0 ? now.addingTimeInterval(-Double(index) * 86_400) : nil)
+            item.genre = genres[index % genres.count]
+            if index % 7 == 0 { item.artistNames = ["Band", "Guest \(index % 3)"] }
+            return item
+        }
+    }
+
+    func testDiverseMatchesOriginalRules() {
+        let songs = varied(60)
+        let ranked = songs + Array(songs.prefix(10)) // duplicates, as quick picks pass them
+        for limit in [0, 1, 5, 12, 24, 80] {
+            XCTAssertEqual(HomeMusicSelection.diverse(ranked, limit: limit).map(\.id),
+                           referenceDiverse(ranked, limit: limit).map(\.id), "limit \(limit)")
+        }
+        XCTAssertTrue(HomeMusicSelection.diverse([], limit: 5).isEmpty)
+    }
+
+    func testSimilarMatchesOriginalRules() {
+        let songs = varied(50)
+        let favorites = Set(songs.enumerated().filter { $0.offset % 5 == 1 }.map(\.element.id))
+        let plays = Dictionary(uniqueKeysWithValues: songs.enumerated().map { ($0.element.id, $0.offset % 9) })
+        XCTAssertEqual(HomeMusicSelection.similar(songs, favorites: favorites, plays: plays).map(\.id),
+                       referenceSimilar(songs, favorites: favorites, plays: plays).map(\.id))
+    }
+
+    func testResolveWithIndexMatchesResolveWithSongs() {
+        let songs = varied(10)
+        let ids = [songs[3].id, UUID(), songs[1].id, songs[3].id]
+        let index = Dictionary(uniqueKeysWithValues: songs.map { ($0.id, $0) })
+        XCTAssertEqual(HomeMusicSelection.resolve(ids, in: index).map(\.id), HomeMusicSelection.resolve(ids, in: songs).map(\.id))
+    }
 }
