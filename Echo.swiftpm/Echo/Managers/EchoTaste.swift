@@ -200,15 +200,23 @@ final class EchoTaste {
     func snapshot(for songs: [Song], at now: Date = Date()) -> [UUID: Double] {
         guard enabled else { return [:] }
         var artistCache: [String: Double] = [:], genreCache: [String: Double] = [:], result: [UUID: Double] = [:]
+        // Names repeat across songs: fold each distinct one once.
+        var folded: [String: String] = [:]
+        func key(_ value: String) -> String {
+            if let known = folded[value] { return known }
+            let result = Self.key(value)
+            folded[value] = result
+            return result
+        }
         for song in songs {
-            let artistKey = Self.key(song.artist)
+            let artistKey = key(song.artist)
             let artist = artistCache[artistKey] ?? {
                 let value = stored.artists[artistKey]?.value(at: now) ?? 0
                 artistCache[artistKey] = value
                 return value
             }()
             var genre = 0.0
-            if let genreName = song.genre.map(Self.key), !genreName.isEmpty {
+            if let genreName = song.genre.map(key), !genreName.isEmpty {
                 genre = genreCache[genreName] ?? {
                     let value = stored.genres[genreName]?.value(at: now) ?? 0
                     genreCache[genreName] = value
@@ -269,6 +277,15 @@ extension EchoTaste {
     /// the listener's recent taste come first, with enough randomness that
     /// autoplay doesn't repeat the same picks every time.
     nonisolated static func autoplayOrder(_ candidates: [Song], anchor: Song?, taste: [UUID: Double], blocked: Set<UUID>, recent: Set<UUID> = []) -> [Song] {
+        // Runs on the main thread whenever a song starts: each distinct artist, genre and
+        // album name is folded once, not three times for every song in the library.
+        var folded: [String: String] = [:]
+        func key(_ value: String) -> String {
+            if let known = folded[value] { return known }
+            let result = EchoTaste.key(value)
+            folded[value] = result
+            return result
+        }
         let anchorArtist = anchor.map { key($0.artist) }
         let anchorGenre = anchor?.genre.map(key).flatMap { $0.isEmpty ? nil : $0 }
         let anchorAlbum = anchor?.album.map(key).flatMap { $0.isEmpty ? nil : $0 }

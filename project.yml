@@ -282,6 +282,7 @@ targets:
       - path: Echo.swiftpm/Echo/Models/SleepTimerState.swift
       - path: Tests/EchoArtworkTests.swift
       - path: Echo.swiftpm/Echo/Components/ArtworkThumbnailStore.swift
+      - path: Echo.swiftpm/Echo/Utilities/EchoPerformance.swift
       - path: Echo.swiftpm/Echo/Models/ArtistCredits.swift
       - path: Tests/EchoReleaseDetectionTests.swift
       - path: Tests/EchoAudioEngineTests.swift

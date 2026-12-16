@@ -24,7 +24,6 @@ enum ArtistCredits {
         "The Mamas & The Papas", "Mumford & Sons", "CHAGE and ASKA"
     ].sorted { $0.count > $1.count }
 
-    private static let whitespace = try! NSRegularExpression(pattern: #"\s+"#)
     private static let featured = try! NSRegularExpression(
         pattern: #"(?i)\s*[\[(](?:feat\.?|ft\.?|featuring)\s+([^\])]+)[\])]"#
     )
@@ -48,7 +47,9 @@ enum ArtistCredits {
     }
 
     static func key(_ name: String) -> String {
-        replacing(whitespace, in: name.trimmingCharacters(in: .whitespacesAndNewlines), with: " ")
+        // Collapses whitespace like the `\s+` expression did, but skips the expression
+        // for names that only have single spaces.
+        name.trimmingCharacters(in: .whitespacesAndNewlines).collapsingWhitespaceRuns()
             .replacingOccurrences(of: "’", with: "'")
             .folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }

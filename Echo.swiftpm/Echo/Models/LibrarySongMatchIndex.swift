@@ -9,10 +9,15 @@ struct LibrarySongMatchIndex {
             self.title = Self.normalize(title)
             self.artist = Self.normalize(artist)
         }
-        private static func normalize(_ value: String) -> String {
+        /// For callers that already normalized (and cached) one of the values.
+        init(normalizedTitle: String, normalizedArtist: String) {
+            title = normalizedTitle
+            artist = normalizedArtist
+        }
+        static func normalize(_ value: String) -> String {
             value.trimmingCharacters(in: .whitespacesAndNewlines)
                 .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-                .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).lowercased()
+                .collapsingWhitespaceRuns().lowercased()
         }
     }
     private let songs: [Key: Song]

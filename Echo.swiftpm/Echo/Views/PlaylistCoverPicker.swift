@@ -22,6 +22,9 @@ actor CoverThumbnailCache {
     nonisolated static let memory: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 96
+        // Without a cost limit 96 large covers (900 px, about 3 MB each) could stay decoded.
+        cache.totalCostLimit = 24 * 1024 * 1024
+        ArtworkMemoryPressure.register { cache.removeAllObjects() }
         return cache
     }()
 
@@ -46,7 +49,7 @@ actor CoverThumbnailCache {
             kCGImageSourceThumbnailMaxPixelSize: pixels, kCGImageSourceShouldCacheImmediately: true
         ] as CFDictionary) else { return nil }
         let image = UIImage(cgImage: cg)
-        Self.memory.setObject(image, forKey: key)
+        Self.memory.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
         return image
     }
 }

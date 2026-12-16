@@ -1,4 +1,5 @@
 import UIKit
+import ImageIO
 
 /// Decoded artwork survives lazy row recycling and is shared between tabs.
 @MainActor
@@ -9,6 +10,27 @@ final class PodcastArtworkCache {
 
     private init() {
         images.totalCostLimit = 32 * 1_024 * 1_024
+        ArtworkMemoryPressure.register { [images] in images.removeAllObjects() }
+    }
+
+    /// Podcast covers are often 1400–3000 px. `UIImage(data:)` decoded them at full size
+    /// (up to 36 MB each) on the main thread when first drawn; the largest place they
+    /// appear is 210 points, so 640 px is enough and decoding happens in the background.
+    nonisolated static let maxPixels = 640
+
+    nonisolated static func decode(_ data: Data) -> UIImage? {
+        autoreleasepool {
+            if let source = CGImageSourceCreateWithData(data as CFData, nil),
+               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                   kCGImageSourceCreateThumbnailFromImageAlways: true,
+                   kCGImageSourceCreateThumbnailWithTransform: true,
+                   kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+                   kCGImageSourceShouldCacheImmediately: true
+               ] as CFDictionary) {
+                return UIImage(cgImage: image)
+            }
+            return UIImage(data: data)
+        }
     }
 
     func cachedImage(for url: URL?) -> UIImage? {
@@ -23,12 +45,14 @@ final class PodcastArtworkCache {
         // A disappearing row must not cancel a request another row is using.
         let request = Task<UIImage?, Never> {
             if let data = PodcastStore.shared.artwork(for: url),
-               let image = UIImage(data: data) { return image }
+               let image = await Task.detached(priority: .userInitiated, operation: { Self.decode(data) }).value {
+                return image
+            }
             do {
                 let (data, response) = try await URLSession.shared.data(from: url)
                 guard let response = response as? HTTPURLResponse,
                       (200...299).contains(response.statusCode) else { return nil }
-                return UIImage(data: data)
+                return await Task.detached(priority: .userInitiated) { Self.decode(data) }.value
             } catch {
                 return nil
             }

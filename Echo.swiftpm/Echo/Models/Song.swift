@@ -10,12 +10,38 @@ struct LibraryAlbumDestination: Codable, Hashable, Sendable {
     private static func normalize(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).lowercased()
+            .collapsingWhitespaceRuns().lowercased()
     }
 
     static func unique(_ albums: [Self]) -> [Self] {
         var seen: Set<String> = []
         return albums.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0.identity).inserted }
+    }
+}
+
+extension String {
+    /// The same text as replacing the regular expression `\s+` with one space, without
+    /// running the expression when there is nothing to collapse, which is nearly always.
+    /// Names are normalized like this for every song when the library is grouped.
+    func collapsingWhitespaceRuns() -> String {
+        var previousWasSpace = false
+        for scalar in unicodeScalars {
+            if scalar == " " {
+                if previousWasSpace { return collapsedWithExpression }
+                previousWasSpace = true
+                continue
+            }
+            previousWasSpace = false
+            // Every character `\s` matches is in this set, so text without them is unchanged.
+            if scalar.isASCII ? (9...13).contains(scalar.value) : CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                return collapsedWithExpression
+            }
+        }
+        return self
+    }
+
+    private var collapsedWithExpression: String {
+        replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
     }
 }
 
@@ -184,7 +210,9 @@ final class SongArtworkStore: @unchecked Sendable {
 
     init(directory: URL) {
         self.directory = directory
-        cache.totalCostLimit = 48 * 1024 * 1024
+        // Encoded bytes; decoded covers are cached separately at the size they are shown,
+        // and small covers come from the thumbnail files, so few originals are reread.
+        cache.totalCostLimit = 24 * 1024 * 1024
     }
 
     var artworkDirectory: URL {
@@ -279,6 +307,12 @@ final class SongArtworkStore: @unchecked Sendable {
             else { continue }
             set(nil, for: id, kind: kind)
         }
+    }
+
+    /// Forgets artwork bytes kept in memory (memory warning). Changes that are not on
+    /// disk yet stay, so nothing is lost; everything else is read again when needed.
+    func removeCachedData() {
+        cache.removeAllObjects()
     }
 
     /// Blocks until all queued artwork writes are on disk.

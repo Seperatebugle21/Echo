@@ -84,8 +84,11 @@ class MusicLibraryManager {
     /// Albums grouped once per library change. Opening an album from the player or
     /// from favorites used to regroup the whole library for one lookup.
     @ObservationIgnored private var albumIndexRevision: UInt64?
+    @ObservationIgnored private var albumIndexContentRevision: UInt64?
     @ObservationIgnored private var albumIndexGroups: [AlbumGroup] = []
     @ObservationIgnored private var albumIndexByID: [String: AlbumGroup] = [:]
+    /// Favorite albums are matched by their own identity; built on first use per index.
+    @ObservationIgnored private var albumIndexByFavoriteID: [String: AlbumGroup]?
 
     var albumGroups: [AlbumGroup] {
         refreshAlbumIndex()
@@ -97,11 +100,32 @@ class MusicLibraryManager {
         return albumIndexByID[id]
     }
 
+    /// The library's album for a favorite album, without comparing it with every album.
+    func albumGroup(favorite album: FavoriteAlbum) -> AlbumGroup? {
+        refreshAlbumIndex()
+        if albumIndexByFavoriteID == nil {
+            // First match wins, like `FavoriteAlbum.localAlbum(in:)`.
+            albumIndexByFavoriteID = Dictionary(albumIndexGroups.map { (FavoriteAlbum.identity(title: $0.name, artist: $0.artist), $0) },
+                                                uniquingKeysWith: { first, _ in first })
+        }
+        return albumIndexByFavoriteID?[album.id]
+    }
+
     private func refreshAlbumIndex() {
         let revision = songRevision
         guard albumIndexRevision != revision else { return }
-        albumIndexGroups = LibraryAlbums.groups(from: songs)
+        if albumIndexContentRevision == contentRevision {
+            // Only play dates, lyrics or inspected flags changed: the albums stay the
+            // same, so their songs are refreshed instead of grouping the library again
+            // after every song that plays.
+            let index = songsByID
+            albumIndexGroups = albumIndexGroups.map { $0.replacingSongs($0.songs.compactMap { index[$0.id] }) }
+        } else {
+            albumIndexGroups = EchoPerformance.measure("Album index") { LibraryAlbums.groups(from: songs) }
+            albumIndexContentRevision = contentRevision
+        }
         albumIndexByID = Dictionary(albumIndexGroups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        albumIndexByFavoriteID = nil
         albumIndexRevision = revision
     }
 
@@ -262,15 +286,23 @@ class MusicLibraryManager {
                 options: .skipsHiddenFiles
             )
             
-            let audioExtensions = ["mp3", "m4a", "wav", "flac"]
-            
+            let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "flac"]
+            // Runs on every return to Echo: one set lookup per file instead of comparing
+            // every file with every song.
+            let known = Set(songs.map(\.fileName))
+
+            // New songs join the library in one change at the end, so Home, the library
+            // views, the artist index and the save run once and not once per file.
+            beginImportBatch()
+            defer { commitImportBatch(ending: true) }
+
             for url in fileURLs {
                 let extensionName = url.pathExtension.lowercased()
                 let fileName = url.lastPathComponent
                 
                 guard audioExtensions.contains(extensionName) else { continue }
                 
-                if !songs.contains(where: { $0.fileName == fileName }) {
+                if !known.contains(fileName) {
                     importSong(from: url)
                     
                     // Als er een dubbel nummer is gevonden en de gebruiker moet nog kiezen,
@@ -285,6 +317,31 @@ class MusicLibraryManager {
         }
     }
     
+    /// Songs imported by `syncDocumentsFolder` that are not in `songs` yet.
+    @ObservationIgnored private var importBatch: [Song]?
+
+    private func beginImportBatch() {
+        if importBatch == nil { importBatch = [] }
+    }
+
+    /// Adds the batched songs to the library in one change.
+    private func commitImportBatch(ending: Bool = false) {
+        guard let batch = importBatch else { return }
+        importBatch = ending ? nil : []
+        guard !batch.isEmpty else { return }
+        songs.append(contentsOf: batch)
+        Task { @MainActor in await self.enrichMissingTags() }
+    }
+
+    private func addImportedSong(_ song: Song) {
+        if importBatch != nil {
+            importBatch?.append(song)
+        } else {
+            songs.append(song)
+            Task { @MainActor in await self.enrichMissingTags() }
+        }
+    }
+
     func importSong(from url: URL) {
         let accessGranted = url.startAccessingSecurityScopedResource()
         
@@ -298,7 +355,9 @@ class MusicLibraryManager {
         let isInternalFile = url.deletingLastPathComponent().path == FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].path
         
         // Controleer of het nummer al bestaat in de bibliotheek
-        if songs.contains(where: { $0.fileName == fileName }) {
+        if songs.contains(where: { $0.fileName == fileName }) || importBatch?.contains(where: { $0.fileName == fileName }) == true {
+            // Duplicates are resolved against the library itself, as before batching.
+            commitImportBatch()
             
             // Als "Pas toe op alle" eerder gekozen is, voer die keuze direct uit
             if applyToAllDuplicates, let choice = lastDuplicateChoice {
@@ -351,10 +410,12 @@ class MusicLibraryManager {
             }
             
             // Dubbele titel/artiest check
-            if songs.contains(where: {
+            let isSameRecording: (Song) -> Bool = {
                 $0.title.caseInsensitiveCompare(title) == .orderedSame &&
                 $0.artist.caseInsensitiveCompare(artist) == .orderedSame
-            }) {
+            }
+            if songs.contains(where: isSameRecording) || importBatch?.contains(where: isSameRecording) == true {
+                commitImportBatch()
                 if applyToAllDuplicates, let choice = lastDuplicateChoice {
                     resolveDuplicate(choice: choice, incomingURL: destination, fileName: fileName, isInternal: true)
                     return
@@ -375,8 +436,7 @@ class MusicLibraryManager {
                 coverData: coverData
             )
             
-            songs.append(song)
-            Task { @MainActor in await self.enrichMissingTags() }
+            addImportedSong(song)
             print("Opgeslagen:", song.title)
             
         } catch {
@@ -671,6 +731,8 @@ class MusicLibraryManager {
     var songSearchIndex: [UUID: [String]] {
         let revision = contentRevision
         if searchIndexRevision != revision {
+            let interval = EchoPerformance.begin("Search index")
+            defer { EchoPerformance.end(interval) }
             var index: [UUID: [String]] = [:]
             index.reserveCapacity(songs.count)
             for song in songs {
@@ -881,7 +943,7 @@ class MusicLibraryManager {
 
             // Artwork lives in separate files next to the JSON;
             // the persistence layer reattaches it here.
-            guard let loaded = try songPersistence.load() else {
+            guard let loaded = try EchoPerformance.measure("Library load", { try songPersistence.load() }) else {
                 return
             }
 

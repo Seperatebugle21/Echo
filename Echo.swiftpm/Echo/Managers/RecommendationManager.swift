@@ -101,17 +101,34 @@ final class RecommendationManager {
 
         let favoriteIDs = Set(favoriteSongIDs)
 
+        // Artist and album names are folded once per distinct name, not twice per song.
+        var folded: [String: String] = [:]
+        func key(_ value: String) -> String {
+            if let known = folded[value] { return known }
+            let result = normalized(value)
+            folded[value] = result
+            return result
+        }
+        let artistKeys = songs.map { key($0.artist) }
+        let albumKeys = songs.map { $0.album.map(key) }
+
         let artistAffinity = makeArtistAffinity(
             songs: songs,
+            keys: artistKeys,
             favoriteIDs: favoriteIDs
         )
 
         let albumAffinity = makeAlbumAffinity(
             songs: songs,
+            keys: albumKeys,
             favoriteIDs: favoriteIDs
         )
 
-        let scored = songs.map { song -> (song: Song, score: Double) in
+        let now = Date()
+
+        let scored = songs.indices.map { index -> (song: Song, score: Double) in
+
+            let song = songs[index]
 
             let data =
                 learningData[song.id]
@@ -129,21 +146,18 @@ final class RecommendationManager {
             }
 
             // Artiest- en albumvoorkeur.
-            let artistKey = normalized(song.artist)
+            let artistKey = artistKeys[index]
 
             score +=
                 (artistAffinity[artistKey] ?? 0)
                 * 0.55
 
-            if let album = song.album,
-               !album
-                .trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                )
-                .isEmpty {
+            // A trimmed, non-empty album folds to a non-empty key.
+            if let albumKey = albumKeys[index],
+               !albumKey.isEmpty {
 
                 score +=
-                    (albumAffinity[normalized(album)] ?? 0)
+                    (albumAffinity[albumKey] ?? 0)
                     * 0.35
             }
 
@@ -159,7 +173,7 @@ final class RecommendationManager {
             if let lastStartedAt = data.lastStartedAt {
 
                 let age =
-                    Date()
+                    now
                         .timeIntervalSince(lastStartedAt)
 
                 if age < 60 * 30 {
@@ -435,6 +449,7 @@ final class RecommendationManager {
 
     private func makeArtistAffinity(
         songs: [Song],
+        keys: [String],
         favoriteIDs: Set<UUID>
     ) -> [String: Double] {
 
@@ -444,10 +459,7 @@ final class RecommendationManager {
         var counts:
             [String: Int] = [:]
 
-        for song in songs {
-
-            let key =
-                normalized(song.artist)
+        for (song, key) in zip(songs, keys) {
 
             guard !key.isEmpty else {
                 continue
@@ -504,6 +516,7 @@ final class RecommendationManager {
 
     private func makeAlbumAffinity(
         songs: [Song],
+        keys: [String?],
         favoriteIDs: Set<UUID>
     ) -> [String: Double] {
 
@@ -513,16 +526,13 @@ final class RecommendationManager {
         var counts:
             [String: Int] = [:]
 
-        for song in songs {
+        for (song, albumKey) in zip(songs, keys) {
 
-            guard let album =
-                    song.album
+            guard let key =
+                    albumKey
             else {
                 continue
             }
-
-            let key =
-                normalized(album)
 
             guard !key.isEmpty else {
                 continue

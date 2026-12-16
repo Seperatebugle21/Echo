@@ -26,6 +26,7 @@ struct PlaylistDetailView: View {
     @State private var heroImage: UIImage?
     @State private var searching = false
     @State private var optionsSong: Song?
+    @State private var memo = PlaylistSongsMemo()
     
     var songs: [Song] {
         _ = clockDate
@@ -35,10 +36,24 @@ struct PlaylistDetailView: View {
             return []
         }
 
-        return library.songs(in: currentPlaylist)
+        // Smart playlists are cached by the library (rules, overrides, clock).
+        // An ordinary one depends only on its song IDs and the library revision,
+        // both read here so the view still follows them.
+        guard currentPlaylist.smartDefinition == nil else { return library.songs(in: currentPlaylist) }
+        return memo.songs(for: .init(songIDs: currentPlaylist.songIDs, revision: library.songRevision)) {
+            library.songs(in: currentPlaylist)
+        }
     }
     
     var processedSongs: [Song] {
+        let songs = songs
+        let key = PlaylistSongsMemo.ProcessedKey(ids: songs.map(\.id), revision: library.songRevision,
+                                                 search: searchText, sort: sortOption)
+        return memo.processed(for: key) { arrange(songs) }
+    }
+
+    /// Filters and sorts; remembered by `processedSongs`, so a redraw does not sort again.
+    private func arrange(_ songs: [Song]) -> [Song] {
         let filtered = songs.filter { song in
             searchText.isEmpty ||
             song.title.localizedCaseInsensitiveContains(searchText) ||
@@ -236,7 +251,9 @@ struct PlaylistDetailView: View {
             guard !Task.isCancelled else { return }
             heroImage = image
         }
-        .onReceive(clock) { clockDate = $0 }
+        // Only smart playlists change with the time of day; an ordinary playlist
+        // was rebuilt and redrawn every minute for nothing.
+        .onReceive(clock) { if isSmart { clockDate = $0 } }
         .sheet(isPresented: $showSmartEditor) { SmartPlaylistEditor(playlist: currentPlaylist) }
         .sheet(isPresented: $showCoverGallery, onDismiss: saveCover) {
             PlaylistCoverGallery(imageData: $coverData, builtinCoverID: $builtinCover)
@@ -460,7 +477,9 @@ struct PlaylistDetailView: View {
             guard !Task.isCancelled else { return }
             heroImage = image
         }
-        .onReceive(clock) { clockDate = $0 }
+        // Only smart playlists change with the time of day; an ordinary playlist
+        // was rebuilt and redrawn every minute for nothing.
+        .onReceive(clock) { if isSmart { clockDate = $0 } }
         .sheet(isPresented: $showSmartEditor) { SmartPlaylistEditor(playlist: currentPlaylist) }
         .sheet(isPresented: $showCoverGallery, onDismiss: saveCover) {
             PlaylistCoverGallery(imageData: $coverData, builtinCoverID: $builtinCover)
@@ -605,5 +624,44 @@ struct PlaylistDetailView: View {
     func moveSongs(from source: IndexSet, to destination: Int) {
         guard let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         library.playlists[index].songIDs.move(fromOffsets: source, toOffset: destination)
+    }
+}
+
+/// Remembers a playlist page's songs and their filtered, sorted order between redraws.
+/// The page reads them about ten times per redraw, and sorting a long playlist by
+/// title on each read cost frames while scrolling and during playback.
+@MainActor
+final class PlaylistSongsMemo {
+    struct BaseKey: Equatable {
+        let songIDs: [UUID]
+        let revision: UInt64
+    }
+
+    struct ProcessedKey: Equatable {
+        let ids: [UUID]
+        let revision: UInt64
+        let search: String
+        let sort: FavoritesSortOption
+    }
+
+    private var baseKey: BaseKey?
+    private var base: [Song] = []
+    private var processedKey: ProcessedKey?
+    private var processedSongs: [Song] = []
+
+    func songs(for key: BaseKey, build: () -> [Song]) -> [Song] {
+        if key != baseKey {
+            base = build()
+            baseKey = key
+        }
+        return base
+    }
+
+    func processed(for key: ProcessedKey, build: () -> [Song]) -> [Song] {
+        if key != processedKey {
+            processedSongs = build()
+            processedKey = key
+        }
+        return processedSongs
     }
 }

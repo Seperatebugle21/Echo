@@ -347,6 +347,8 @@ struct HomeView: View {
             lists = await Task.detached(priority: .userInitiated) { HomeSongLists(local) }.value
             guard !Task.isCancelled else { return }
         }
+        let interval = EchoPerformance.begin("Home prepare")
+        defer { EchoPerformance.end(interval) }
         let localIDs = Set(local.map(\.id))
         localSongs = local
         favorites = library.favoriteSongs.filter { localIDs.contains($0.id) }

@@ -9,8 +9,12 @@ actor ArtworkThumbnailStore {
     private var pending: [Data: Task<UIImage?, Never>] = [:]
 
     init() {
-        cache.totalCostLimit = 24 * 1024 * 1024
+        // Only pages that hand over raw artwork bytes use this (collection heroes,
+        // Bridge); song covers have their own cache below.
+        cache.totalCostLimit = 12 * 1024 * 1024
         cache.countLimit = 64
+        // NSCache is thread-safe, so a memory warning empties it without the actor.
+        ArtworkMemoryPressure.register { [cache] in cache.removeAllObjects() }
     }
 
     func thumbnail(_ data: Data?) async -> UIImage? {
@@ -87,12 +91,20 @@ enum SongArtworkLoader {
     static let decoded: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 400
-        cache.totalCostLimit = 96 * 1024 * 1024
+        // About 400 list covers (160 px, 100 KB each) or some 45 Home cards (500 px).
+        // Covers that fall out are read again from the small JPEGs in Caches, which is
+        // quick; the full-size originals are not decoded again.
+        cache.totalCostLimit = 48 * 1024 * 1024
+        ArtworkMemoryPressure.register { cache.removeAllObjects() }
+        // The raw artwork bytes kept by the store are not needed under pressure either.
+        ArtworkMemoryPressure.register { SongArtworkStore.shared.removeCachedData() }
         return cache
     }()
 
     static func cachedImage(_ key: SongArtworkKey) -> UIImage? {
-        decoded.object(forKey: key.cacheKey)
+        let image = decoded.object(forKey: key.cacheKey)
+        EchoPerformance.countArtworkLookup(hit: image != nil)
+        return image
     }
 
     /// The song's artwork bytes, read off the main thread.
@@ -105,35 +117,75 @@ enum SongArtworkLoader {
     /// at once (the player's entrance animation). Never reads or decodes anything.
     static func anyCachedImage(for song: Song) -> UIImage? {
         for pixels in [500, 800, 320, 1200, 160] {
-            if let image = cachedImage(SongArtworkKey(song, pixels: pixels)) { return image }
+            if let image = decoded.object(forKey: SongArtworkKey(song, pixels: pixels).cacheKey) { return image }
         }
         return nil
     }
 
+    /// A load in progress and how many views still wait for it, so the same cover in
+    /// several places is read once, and a cover nobody waits for is not decoded.
+    private struct Load {
+        let task: Task<UIImage?, Never>
+        var waiting: Int
+    }
+
     /// Loads in progress, so the same cover in several places is read once.
-    @MainActor private static var loading: [NSString: Task<UIImage?, Never>] = [:]
+    @MainActor private static var loading: [NSString: Load] = [:]
 
     /// The song's cover at `key.pixels`, read and decoded off the main thread.
     @MainActor static func image(for song: Song, key: SongArtworkKey) async -> UIImage? {
         if let hit = cachedImage(key) { return hit }
         let cacheKey = key.cacheKey
-        if let running = loading[cacheKey] { return await running.value }
-        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
-            guard SongArtworkStore.shared.hasArtwork(for: song.id) else { return nil }
-            // A few covers at a time: dozens decoding at once while scrolling Home
-            // took every core and the main thread with them.
-            await ArtworkDecodeGate.shared.enter()
-            let image = Self.read(song, key: key)
-            await ArtworkDecodeGate.shared.leave()
-            return image
+        let task: Task<UIImage?, Never>
+        if let running = loading[cacheKey] {
+            task = running.task
+            loading[cacheKey]?.waiting += 1
+        } else {
+            task = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                let cacheKey = key.cacheKey
+                guard SongArtworkStore.shared.hasArtwork(for: song.id) else { return nil }
+                // A few covers at a time: dozens decoding at once while scrolling Home
+                // took every core and the main thread with them.
+                await ArtworkDecodeGate.shared.enter()
+                // Scrolled past while waiting for its turn: leave the slot to covers on screen.
+                guard !Task.isCancelled else {
+                    await ArtworkDecodeGate.shared.leave()
+                    EchoPerformance.countArtworkSkipped()
+                    return nil
+                }
+                let state = EchoPerformance.beginArtworkDecode()
+                let image = Self.read(song, key: key)
+                EchoPerformance.endArtworkDecode(state)
+                await ArtworkDecodeGate.shared.leave()
+                // Kept even when its view has gone, so scrolling back shows it at once.
+                if let image, let cg = image.cgImage {
+                    decoded.setObject(image, forKey: cacheKey, cost: cg.bytesPerRow * cg.height)
+                }
+                return image
+            }
+            loading[cacheKey] = Load(task: task, waiting: 1)
         }
-        loading[cacheKey] = task
-        let image = await task.value
-        loading[cacheKey] = nil
-        if let image, let cg = image.cgImage {
-            decoded.setObject(image, forKey: cacheKey, cost: cg.bytesPerRow * cg.height)
+        let image = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { @MainActor in stopWaiting(for: key, task: task) }
         }
+        if !Task.isCancelled { stopWaiting(for: key, task: task) }
         return image
+    }
+
+    /// One view no longer waits for a cover. When none do, a load that has not started
+    /// decoding is cancelled and forgotten, so a later request starts a fresh one.
+    @MainActor private static func stopWaiting(for key: SongArtworkKey, task: Task<UIImage?, Never>) {
+        let cacheKey = key.cacheKey
+        guard var load = loading[cacheKey], load.task == task else { return }
+        load.waiting -= 1
+        if load.waiting > 0 {
+            loading[cacheKey] = load
+        } else {
+            loading[cacheKey] = nil
+            task.cancel()
+        }
     }
 
     private static func read(_ song: Song, key: SongArtworkKey) -> UIImage? {
@@ -235,5 +287,33 @@ enum SongThumbnailDiskCache {
     static func store(_ image: UIImage, for key: SongArtworkKey) {
         guard key.pixels <= maxPixels, let data = image.jpegData(compressionQuality: 0.85) else { return }
         try? data.write(to: url(for: key), options: .atomic)
+    }
+}
+
+/// Empties Echo's artwork caches when iOS reports memory pressure. NSCache also gives
+/// memory back on its own, but not before the system has to ask apps to quit. Each
+/// cache registers how it is emptied; images already on screen stay where they are.
+enum ArtworkMemoryPressure {
+    private static let lock = NSLock()
+    /// Guarded by `lock`; handlers run on the main thread.
+    nonisolated(unsafe) private static var handlers: [() -> Void] = []
+    private static let observer: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+    ) { _ in purge() }
+
+    /// Adds a cache to empty under memory pressure.
+    static func register(_ handler: @escaping () -> Void) {
+        _ = observer
+        lock.lock()
+        handlers.append(handler)
+        lock.unlock()
+    }
+
+    static func purge() {
+        lock.lock()
+        let current = handlers
+        lock.unlock()
+        current.forEach { $0() }
+        EchoPerformance.logArtworkStatistics(reason: "memory warning")
     }
 }

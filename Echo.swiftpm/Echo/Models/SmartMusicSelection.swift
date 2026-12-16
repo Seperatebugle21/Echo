@@ -127,8 +127,11 @@ struct SmartMusicSelection: Sendable {
     static func diverse(_ ranked: [Song], limit: Int) -> [Song] {
         guard limit > 0 else { return [] }
         var result: [Song] = [], deferred: [Song] = [], counts: [String: Int] = [:], seen: Set<UUID> = []
+        // Autoplay passes the whole library: fold each artist once.
+        var folded: [String: String] = [:]
         for song in ranked where seen.insert(song.id).inserted {
-            let key = artistKey(song.artist)
+            let key = folded[song.artist] ?? artistKey(song.artist)
+            folded[song.artist] = key
             if counts[key, default: 0] < 2 { result.append(song); counts[key, default: 0] += 1 }
             else { deferred.append(song) }
             if result.count == limit { return result }

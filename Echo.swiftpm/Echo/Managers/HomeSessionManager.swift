@@ -6,7 +6,6 @@ final class HomeSessionManager {
     static let shared = HomeSessionManager()
 
     private(set) var recommendedSongs: [Song]?
-    private(set) var recentlyPlayedSongs: [Song]?
     private(set) var favoriteSongs: [Song]?
     private var dailyMix: HomeDailyMix?
     private var similarIDs: [UUID]?
@@ -44,16 +43,18 @@ final class HomeSessionManager {
                 UserDefaults.standard.set(data, forKey: "EchoHomeDailyMixV1")
             }
         }
-        if similarIDs == nil || HomeMusicSelection.resolve(similarIDs ?? [], in: songs).isEmpty {
+        // One ID index for the mixes instead of one per lookup.
+        let byID = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if similarIDs == nil || HomeMusicSelection.resolve(similarIDs ?? [], in: byID).isEmpty {
             similarIDs = HomeMusicSelection.similar(songs, favorites: Set(favoriteSongIDs),
                 plays: recommendationManager.learningData.mapValues(\.playCount)).map(\.id)
         }
         if rediscoveryIDs == nil {
             rediscoveryIDs = HomeMusicSelection.rediscover(songs, now: now).map(\.id)
         }
-        return [HomeMusicSelection.resolve(dailyMix?.songIDs ?? [], in: songs),
-                HomeMusicSelection.resolve(similarIDs ?? [], in: songs),
-                HomeMusicSelection.resolve(rediscoveryIDs ?? [], in: songs).filter {
+        return [HomeMusicSelection.resolve(dailyMix?.songIDs ?? [], in: byID),
+                HomeMusicSelection.resolve(similarIDs ?? [], in: byID),
+                HomeMusicSelection.resolve(rediscoveryIDs ?? [], in: byID).filter {
                     ($0.lastPlayed ?? .distantPast) < now.addingTimeInterval(-14 * 24 * 60 * 60)
                 }]
     }
@@ -83,7 +84,6 @@ final class HomeSessionManager {
 
         guard !songs.isEmpty else {
             recommendedSongs = nil
-            recentlyPlayedSongs = nil
             favoriteSongs = nil
             return
         }
@@ -115,9 +115,8 @@ final class HomeSessionManager {
                 ), songs: songs)
         }
 
-
-        recentlyPlayedSongs = Array(songs.filter { $0.lastPlayed != nil }
-            .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }.prefix(12))
+        // (A sorted list of recently played songs was also built here on every call,
+        // for the widget and Home alike; nothing read it.)
         favoriteSongs = Array(favorites.prefix(12))
     }
 }

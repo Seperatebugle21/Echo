@@ -1,10 +1,27 @@
 import Foundation
 
 struct AlbumGroup: Identifiable, Sendable {
-    var id: String { LibraryAlbumDestination(name: name, artist: artist).identity }
+    /// Normalized once: lists, lookups and zoom transitions read it for every row.
+    let id: String
     let name: String
     let artist: String
     let songs: [Song]
+
+    init(name: String, artist: String, songs: [Song]) {
+        self.init(id: LibraryAlbumDestination(name: name, artist: artist).identity, name: name, artist: artist, songs: songs)
+    }
+
+    init(id: String, name: String, artist: String, songs: [Song]) {
+        self.id = id
+        self.name = name
+        self.artist = artist
+        self.songs = songs
+    }
+
+    /// The same album with up-to-date copies of its songs (for example new play dates).
+    func replacingSongs(_ songs: [Song]) -> AlbumGroup {
+        AlbumGroup(id: id, name: name, artist: artist, songs: songs)
+    }
 }
 
 enum LibraryAlbums {
@@ -40,25 +57,56 @@ enum LibraryAlbums {
     }
 
     static func groups(from songs: [Song]) -> [AlbumGroup] {
-        struct Group {
+        // Reference buckets, and every name normalized once per distinct value: the
+        // same artists and albums repeat across thousands of songs.
+        final class Group {
             let destination: LibraryAlbumDestination
+            let identity: String
             var tracks: [Song] = []
             var songIDs: Set<UUID> = []
             var recordings: Set<LibrarySongMatchIndex.Key> = []
-        }
-        var albums: [String: Group] = [:]
-        for song in songs {
-            let recording = LibrarySongMatchIndex.Key(title: song.title, artist: song.artist)
-            for destination in destinations(for: song) {
-                let identity = destination.identity
-                guard albums[identity]?.songIDs.contains(song.id) != true,
-                      albums[identity]?.recordings.contains(recording) != true else { continue }
-                albums[identity, default: Group(destination: destination)].tracks.append(song)
-                albums[identity]?.songIDs.insert(song.id)
-                albums[identity]?.recordings.insert(recording)
+            init(destination: LibraryAlbumDestination, identity: String) {
+                self.destination = destination
+                self.identity = identity
             }
         }
-        return albums.values.map { AlbumGroup(name: $0.destination.name, artist: $0.destination.artist, songs: $0.tracks) }
+        var albums: [String: Group] = [:]
+        var identities: [LibraryAlbumDestination: String] = [:]
+        var normalizedArtists: [String: String] = [:]
+        func identity(_ destination: LibraryAlbumDestination) -> String {
+            if let known = identities[destination] { return known }
+            let value = destination.identity
+            identities[destination] = value
+            return value
+        }
+        for song in songs where song.podcastEpisodeID == nil {
+            // The same albums as `destinations(for:)`, in the same order.
+            var candidates = (song.additionalAlbums ?? [])
+            if let album = song.album { candidates.insert(LibraryAlbumDestination(name: album, artist: song.artist), at: 0) }
+            var seen: Set<String> = []
+            var recording: LibrarySongMatchIndex.Key?
+            for destination in candidates where !destination.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let id = identity(destination)
+                guard seen.insert(id).inserted else { continue }
+                let key: LibrarySongMatchIndex.Key
+                if let recording { key = recording } else {
+                    let artist = normalizedArtists[song.artist] ?? LibrarySongMatchIndex.Key.normalize(song.artist)
+                    normalizedArtists[song.artist] = artist
+                    key = LibrarySongMatchIndex.Key(normalizedTitle: LibrarySongMatchIndex.Key.normalize(song.title), normalizedArtist: artist)
+                    recording = key
+                }
+                let group: Group
+                if let existing = albums[id] { group = existing } else {
+                    group = Group(destination: destination, identity: id)
+                    albums[id] = group
+                }
+                guard !group.songIDs.contains(song.id), !group.recordings.contains(key) else { continue }
+                group.tracks.append(song)
+                group.songIDs.insert(song.id)
+                group.recordings.insert(key)
+            }
+        }
+        return albums.values.map { AlbumGroup(id: $0.identity, name: $0.destination.name, artist: $0.destination.artist, songs: $0.tracks) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

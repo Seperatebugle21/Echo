@@ -116,7 +116,9 @@ struct SongsView: View {
         }
         let words = key.search.isEmpty ? [:] : library.songSearchIndex
         let arranged = await Task.detached(priority: .userInitiated) {
-            Self.arrange(songs, words: words, search: key.search, sort: key.sort)
+            EchoPerformance.measure("Songs list arrange") {
+                Self.arrange(songs, words: words, search: key.search, sort: key.sort)
+            }
         }.value
         guard !Task.isCancelled else { return }
         shownSongs = arranged
